@@ -2,6 +2,7 @@
 
 # Flow-control primitives (loaded first — wrappers reference Halt/HaltInterceptor)
 require_relative "operation/halt"
+require_relative "operation/result_coder"
 
 # Wrapper modules (loaded before class body so `include`/`use` can find them)
 require_relative "operation/result_wrapper"

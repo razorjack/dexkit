@@ -95,8 +95,12 @@ module Dex
 
         case status
         when "completed"
-          value = unwrap_result(record.result)
-          value = coerce_typed_result(value)
+          klass = record.name&.safe_constantize
+          value = begin
+            ResultCoder.decode(record.result, klass)
+          rescue
+            ResultCoder.unwrap(record.result)
+          end
           Ok.new(symbolize_keys(value))
         when "error"
           code = record.error_code&.to_sym
@@ -164,7 +168,7 @@ module Dex
 
         case status
         when "completed"
-          result = unwrap_result(record.result)
+          result = ResultCoder.unwrap(record.result)
           data["result"] = result unless result.nil?
         when "error"
           data["error"] = {
@@ -227,26 +231,6 @@ module Dex
         return true if defined?(ActiveSupport::Duration) && value.is_a?(ActiveSupport::Duration)
 
         false
-      end
-
-      def coerce_typed_result(value)
-        return value if value.nil?
-
-        klass = record.name&.safe_constantize
-        return value unless klass
-
-        success_type = klass.respond_to?(:_success_type) && klass._success_type
-        return value unless success_type
-
-        klass.send(:_coerce_value, success_type, value)
-      rescue
-        value
-      end
-
-      def unwrap_result(result)
-        return result unless result.is_a?(Hash) && result.key?("_dex_value")
-
-        result["_dex_value"]
       end
 
       def symbolize_keys(value)

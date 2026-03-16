@@ -134,7 +134,7 @@ module Dex
 
     def _record_success_attrs(result)
       attrs = { status: "completed", performed_at: _record_current_time }
-      attrs[:result] = _record_result(result) if _record_result?
+      attrs[:result] = Operation::ResultCoder.encode(result, self.class) if _record_result?
       attrs
     end
 
@@ -143,7 +143,7 @@ module Dex
         status: "error",
         error_code: code.to_s,
         error_message: message || code.to_s,
-        error_details: _record_sanitize_details(details),
+        error_details: Operation::ResultCoder.sanitize(details),
         performed_at: _record_current_time
       }
     end
@@ -160,46 +160,8 @@ module Dex
       self.class.settings_for(:record).fetch(:result, true)
     end
 
-    def _record_result(result)
-      success_type = self.class.respond_to?(:_success_type) && self.class._success_type
-
-      if success_type
-        result.nil? ? nil : self.class.send(:_serialize_value, success_type, result)
-      else
-        case result
-        when nil then nil
-        when Hash then _record_sanitize_value(result)
-        else { "_dex_value" => _record_sanitize_value(result) } # namespaced key so replay can distinguish wrapped primitives from user hashes
-        end
-      end
-    end
-
     def _record_current_time
       Time.respond_to?(:current) ? Time.current : Time.now
-    end
-
-    def _record_sanitize_details(details)
-      _record_sanitize_value(details)
-    end
-
-    def _record_sanitize_value(value)
-      case value
-      when NilClass, String, Integer, Float, TrueClass, FalseClass then value
-      when Symbol then value.to_s
-      when Hash
-        value.each_with_object({}) do |(key, nested_value), result|
-          result[key.to_s] = _record_sanitize_value(nested_value)
-        end
-      when Array then value.map { |v| _record_sanitize_value(v) }
-      when Exception then "#{value.class}: #{value.message}"
-      else
-        if value.respond_to?(:as_json)
-          serialized = value.as_json
-          return _record_sanitize_value(serialized) unless serialized.equal?(value)
-        end
-
-        value.to_s
-      end
     end
 
     def _record_handle_error(error)

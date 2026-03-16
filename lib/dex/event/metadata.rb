@@ -18,9 +18,9 @@ module Dex
         id = Dex::Id.generate("ev_")
         trace_id = Dex::Trace.trace_id || Dex::Id.generate("tr_")
         current_event = Dex::Trace.current_event_context
-        caused = current_event&.dig(:id)
+        caused = current_event&.id
         ancestry = if current_event
-          Array(current_event[:event_ancestry]) + [caused].compact
+          Array(current_event.event_ancestry) + [caused].compact
         else
           []
         end

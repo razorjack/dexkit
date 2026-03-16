@@ -223,15 +223,7 @@ module Dex
 
     def _once_replay_success(record)
       stored = record.respond_to?(:result) ? record.result : nil
-      success_type = self.class.respond_to?(:_success_type) && self.class._success_type
-
-      if success_type && stored
-        self.class.send(:_coerce_value, success_type, stored)
-      elsif stored.is_a?(Hash) && stored.key?("_dex_value")
-        stored["_dex_value"]
-      else
-        stored
-      end
+      Operation::ResultCoder.decode(stored, self.class)
     end
 
     def _once_replay_error(record)
