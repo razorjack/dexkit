@@ -87,7 +87,10 @@ lib/
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
       outcome.rb         # Operation::Ok, Err, SafeProxy
       async_proxy.rb     # Operation::AsyncProxy
-      record_backend.rb  # Operation::RecordBackend + adapters
+      record_backend.rb  # Operation::RecordBackend (factory + Base class)
+      record_backend/
+        active_record_adapter.rb # RecordBackend::ActiveRecordAdapter
+        mongoid_adapter.rb       # RecordBackend::MongoidAdapter
       transaction_adapter.rb # Operation::TransactionAdapter (ActiveRecord adapter)
       jobs.rb            # const_missing + lazy DirectJob/RecordJob
       ticket.rb          # Dex::Operation::Ticket (async handle, outcome reconstruction, wait/wait!)
@@ -109,6 +112,7 @@ lib/
         assertions.rb    # assert_event_published, refute_event_published, etc.
     form.rb              # Form class orchestrator (requires all parts)
     form/
+      field_def.rb       # Dex::Form::FieldDef, ValidationError, FIELD_DEFAULT_UNSET
       context.rb         # Dex::Form::Context (context DSL + ActiveModel attribute check)
       export.rb          # Dex::Form::Export (to_h, to_json_schema)
       nesting.rb         # Dex::Form::Nesting (nested_one, nested_many DSL)
@@ -119,6 +123,7 @@ lib/
       export.rb          # Dex::Query::Export (to_h, to_json_schema)
       filtering.rb       # Dex::Query::Filtering (filter DSL, registry, _apply_filters)
       sorting.rb         # Dex::Query::Sorting (sort DSL, registry, _apply_sort)
+      param_coercion.rb  # Dex::Query::ParamCoercion (type coercion for from_params)
     tool.rb              # Dex::Tool orchestrator (ruby-llm integration, lazy-loaded)
     tool/
       operation_builder.rb  # Operation tool builder
