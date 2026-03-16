@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Flow-control primitives (loaded first — wrappers reference Halt/HaltInterceptor)
+require_relative "operation/halt"
+
 # Wrapper modules (loaded before class body so `include`/`use` can find them)
 require_relative "operation/result_wrapper"
 require_relative "operation/once_wrapper"
@@ -15,65 +18,12 @@ require_relative "operation/guard_wrapper"
 
 module Dex
   class Operation
-    Halt = Struct.new(:type, :value, :error_code, :error_message, :error_details, keyword_init: true) do
-      def success? = type == :success
-      def error? = type == :error
-    end
-
-    class HaltInterceptor
-      attr_reader :result, :halt
-
-      def initialize
-        raw = catch(:_dex_halt) { yield }
-        if raw.is_a?(Halt)
-          @halt = raw
-          @result = raw.success? ? raw.value : nil
-        else
-          @halt = nil
-          @result = raw
-        end
-      end
-
-      def halted? = !@halt.nil?
-      def success? = !error?
-      def error? = @halt&.error? || false
-
-      def rethrow!
-        throw(:_dex_halt, @halt) if halted?
-      end
-    end
-
     RESERVED_PROP_NAMES = %i[call perform async safe once initialize].to_set.freeze
 
     include Executable
     include PropsSetup
     include TypeCoercion
     include ContextSetup
-
-    Contract = Data.define(:params, :success, :errors, :guards) do
-      attr_reader :source_class
-
-      def initialize(params:, success:, errors:, guards:, source_class: nil)
-        @source_class = source_class
-        super(params: params, success: success, errors: errors, guards: guards)
-      end
-
-      def to_h
-        if @source_class
-          Operation::Export.build_hash(@source_class, self)
-        else
-          super
-        end
-      end
-
-      def to_json_schema(**options)
-        unless @source_class
-          raise ArgumentError, "to_json_schema requires a source_class (use OperationClass.contract.to_json_schema)"
-        end
-
-        Operation::Export.build_json_schema(@source_class, self, **options)
-      end
-    end
 
     extend Registry
 
@@ -161,6 +111,7 @@ require_relative "operation/jobs"
 require_relative "operation/ticket"
 require_relative "operation/explain"
 require_relative "operation/export"
+require_relative "operation/contract"
 
 Dex::Operation.extend(Dex::Operation::Explain)
 

@@ -70,6 +70,8 @@ lib/
     # === Feature Areas ===
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
+      halt.rb            # Dex::Operation::Halt + HaltInterceptor (flow-control primitives)
+      contract.rb        # Dex::Operation::Contract (introspection Data class)
       trace_wrapper.rb   # Dex::TraceWrapper
       result_wrapper.rb  # Dex::ResultWrapper
       once_wrapper.rb    # Dex::OnceWrapper
