@@ -123,9 +123,9 @@ module Dex
       attrs = {
         name: self.class.name,
         trace_id: Dex::Trace.trace_id,
-        trace: trace_snapshot,
-        actor_type: actor_frame&.dig(:actor_type),
-        actor_id: actor_frame&.dig(:id)&.to_s
+        trace: trace_snapshot.map(&:to_h),
+        actor_type: actor_frame&.actor_type,
+        actor_id: actor_frame&.id&.to_s
       }
       attrs[:id] = @_dex_execution_id if include_id && defined?(@_dex_execution_id) && @_dex_execution_id
       attrs[:params] = _record_params? ? _record_params : nil

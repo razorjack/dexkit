@@ -77,7 +77,7 @@ class Order::Place < Dex::Operation
   def perform
     Dex::Trace.trace_id     # => "tr_..." or external ID
     Dex::Trace.current_id   # => "op_..." (this operation's ID)
-    Dex::Trace.current      # => [actor_frame, parent_op_frame, this_op_frame]
+    Dex::Trace.current      # => [Frame::Actor, Frame::Operation, ...]
     Dex::Trace.to_s
     # => "user:123 > Order::Validate(op_2nFg7K)
     #     > Order::Place(op_3kPm8N)"

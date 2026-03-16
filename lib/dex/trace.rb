@@ -1,15 +1,16 @@
 # frozen_string_literal: true
 
+require_relative "trace/frame"
+
 module Dex
   module Trace
     FIBER_KEY = :_dex_trace
-    FRAME_TYPES = %i[actor operation handler].freeze
 
     class << self
       def start(actor: nil, trace_id: nil)
         previous = dump_state
         set_state(trace_id: (trace_id || Dex::Id.generate("tr_")).to_s, frames: [], event_context: nil)
-        state[:frames] << normalize_actor(actor) if actor
+        state[:frames] << Frame::Actor.from_user_hash(actor) if actor
         yield
       ensure
         restore_state(previous)
@@ -52,7 +53,7 @@ module Dex
         effective_trace_id = trace_id&.to_s || state[:trace_id]
         set_state(
           trace_id: effective_trace_id,
-          frames: normalize_frames(state[:frames]),
+          frames: state[:frames].dup,
           event_context: {
             id: event_id&.to_s,
             trace_id: effective_trace_id,
@@ -66,7 +67,7 @@ module Dex
       end
 
       def push(frame)
-        state[:frames] << normalize_frame(frame)
+        state[:frames] << (frame.is_a?(Data) ? frame : Frame.build(frame))
       end
 
       def pop
@@ -74,7 +75,7 @@ module Dex
       end
 
       def current
-        deep_copy(state[:frames])
+        state[:frames].dup
       end
 
       def trace_id
@@ -82,12 +83,11 @@ module Dex
       end
 
       def current_id
-        state[:frames].last&.dig(:id)
+        state[:frames].last&.id
       end
 
       def actor
-        frame = state[:frames].find { |entry| entry[:type] == :actor }
-        frame ? deep_copy(frame) : nil
+        state[:frames].find { |entry| entry.type == :actor }
       end
 
       def current_event_id
@@ -98,14 +98,14 @@ module Dex
         context = state[:event_context]
         return deep_copy(context) if context
 
-        handler = state[:frames].reverse.find { |frame| frame[:type] == :handler && frame[:event_id] }
+        handler = state[:frames].reverse.find { |frame| frame.type == :handler && frame.event_id }
         return nil unless handler
 
         {
-          id: handler[:event_id],
+          id: handler.event_id,
           trace_id: trace_id,
-          event_class: handler[:event_class],
-          event_ancestry: deep_copy(Array(handler[:event_ancestry]))
+          event_class: handler.event_class,
+          event_ancestry: Array(handler.event_ancestry).dup
         }
       end
 
@@ -114,7 +114,7 @@ module Dex
 
         data = {
           trace_id: trace_id,
-          frames: current
+          frames: state[:frames].map(&:to_h)
         }
         data[:event_context] = deep_copy(state[:event_context]) if state[:event_context]
         data
@@ -126,7 +126,7 @@ module Dex
         previous = dump_state
         set_state(
           trace_id: fetch_value(data, :trace_id)&.to_s,
-          frames: normalize_frames(fetch_value(data, :frames)),
+          frames: build_frames(fetch_value(data, :frames)),
           event_context: normalize_event_context(fetch_value(data, :event_context))
         )
         yield
@@ -135,7 +135,7 @@ module Dex
       end
 
       def to_s
-        current.filter_map { |frame| format_frame(frame) }.join(" > ")
+        state[:frames].map(&:to_s).reject(&:empty?).join(" > ")
       end
 
       def clear!
@@ -163,7 +163,7 @@ module Dex
 
         {
           trace_id: s[:trace_id],
-          frames: deep_copy(s[:frames]),
+          frames: s[:frames].dup,
           event_context: deep_copy(s[:event_context])
         }
       end
@@ -172,51 +172,16 @@ module Dex
         if previous
           set_state(
             trace_id: previous[:trace_id],
-            frames: normalize_frames(previous[:frames]),
-            event_context: normalize_event_context(previous[:event_context])
+            frames: previous[:frames],
+            event_context: previous[:event_context]
           )
         else
           clear!
         end
       end
 
-      def normalize_frames(frames)
-        Array(frames).map { |frame| normalize_frame(frame) }
-      end
-
-      def normalize_actor(actor)
-        raise ArgumentError, "actor must be a Hash" unless actor.is_a?(Hash)
-
-        normalized = symbolize(actor)
-        actor_type = normalized[:type]
-        raise ArgumentError, "actor must include :type" if actor_type.nil? || actor_type.to_s.strip.empty?
-
-        frame = { type: :actor, actor_type: actor_type.to_s }
-        frame[:id] = normalized[:id].to_s if normalized.key?(:id) && !normalized[:id].nil?
-
-        normalized.each do |key, value|
-          next if %i[type id].include?(key)
-
-          frame[key] = deep_copy(value)
-        end
-
-        frame
-      end
-
-      def normalize_frame(frame)
-        raise ArgumentError, "trace frame must be a Hash" unless frame.is_a?(Hash)
-
-        normalized = symbolize(frame)
-        type = normalized[:type]&.to_sym
-        raise ArgumentError, "trace frame type is required" unless type
-        raise ArgumentError, "unknown trace frame type: #{type.inspect}" unless FRAME_TYPES.include?(type)
-
-        normalized[:type] = type
-        normalized[:id] = normalized[:id].to_s if normalized.key?(:id) && !normalized[:id].nil?
-        normalized[:actor_type] = normalized[:actor_type].to_s if normalized.key?(:actor_type) && !normalized[:actor_type].nil?
-        normalized[:event_id] = normalized[:event_id].to_s if normalized.key?(:event_id) && !normalized[:event_id].nil?
-        normalized[:event_ancestry] = Array(normalized[:event_ancestry]).compact.map(&:to_s) if normalized.key?(:event_ancestry)
-        normalized
+      def build_frames(frames)
+        Array(frames).map { |frame| frame.is_a?(Data) ? frame : Frame.build(frame) }
       end
 
       def normalize_event_context(context)
@@ -239,12 +204,6 @@ module Dex
         }
       end
 
-      def symbolize(hash)
-        hash.each_with_object({}) do |(key, value), result|
-          result[key.respond_to?(:to_sym) ? key.to_sym : key] = deep_copy(value)
-        end
-      end
-
       def deep_copy(value)
         case value
         when Hash
@@ -258,33 +217,6 @@ module Dex
 
       def fetch_value(hash, key)
         hash[key] || hash[key.to_s]
-      end
-
-      def format_frame(frame)
-        case frame[:type]
-        when :actor
-          return nil unless frame[:actor_type]
-
-          frame[:id] ? "#{frame[:actor_type]}:#{frame[:id]}" : frame[:actor_type]
-        when :operation
-          name = frame[:class] || "Operation"
-          id = display_id(frame[:id])
-          id ? "#{name}(#{id})" : name
-        when :handler
-          event_class = frame[:event_class] || "Event"
-          handler_name = frame[:class] || "Handler"
-          id = display_id(frame[:id])
-          id ? "[#{event_class}] #{handler_name}(#{id})" : "[#{event_class}] #{handler_name}"
-        end
-      end
-
-      def display_id(id)
-        return nil unless id
-
-        prefix, suffix = id.split("_", 2)
-        return id[0, 10] unless suffix
-
-        "#{prefix}_#{suffix[0, 7]}"
       end
     end
   end

@@ -227,8 +227,8 @@ class TestEventTrace < Minitest::Test
       end
     end
 
-    assert_equal "user", actor[:actor_type]
-    assert_equal "7", actor[:id]
+    assert_equal "user", actor.actor_type
+    assert_equal "7", actor.id
     assert_equal parent.id, child2.caused_by_id
     assert_equal parent.trace_id, child2.trace_id
   end

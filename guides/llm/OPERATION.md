@@ -605,7 +605,7 @@ Dex::Trace.start(actor: { type: :user, id: current_user.id }) do
 end
 
 Dex::Trace.trace_id   # => "tr_..."
-Dex::Trace.current    # => [{ type: :actor, ... }, { type: :operation, ... }]
+Dex::Trace.current    # => [Frame::Actor, Frame::Operation, ...]
 Dex::Trace.to_s       # => "user:42 > Order::Place(op_2nFg7K)"
 Dex.actor             # => { type: "user", id: "123" } or nil
 ```

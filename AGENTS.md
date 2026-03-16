@@ -42,7 +42,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 ## Implementation Standards
 
 - **Validate at entry, not deep inside.** DSL methods validate arguments at declaration time. Public methods validate at the top. Internal methods trust their callers.
-- **Deep-copy mutable state on public readers.** Methods that return internal state (trace stacks, frame arrays, context hashes) return copies. Internal methods can read `_state` directly.
+- **Deep-copy mutable state on public readers.** Methods that return internal state (context hashes) return copies. Trace frames are typed frozen Data classes (`Dex::Trace::Frame::Actor`, `Operation`, `Handler`) — no deep-copy needed. Internal methods can read `_state` directly.
 - **`ensure` for cleanup.** Every `push` must have a `pop` in `ensure`. Every fiber-local write must have a restore path. No relying on happy-path cleanup.
 - **Graceful degradation for optional infrastructure.** The `safe_attributes` pattern: if a DB column or optional feature isn't available, silently omit it. Core functionality works without optional dependencies.
 - **No ambient coupling.** Don't read from fiber keys you didn't define. If module A needs data from module B, pass it explicitly or go through a shared module (like `Dex::Trace`).
@@ -127,7 +127,9 @@ lib/
 
     # === Standalone Features ===
     id.rb                # Dex::Id (Stripe-style prefixed ID generator)
-    trace.rb             # Dex::Trace (unified fiber-local trace stack)
+    trace.rb             # Dex::Trace orchestrator (unified fiber-local trace stack)
+    trace/
+      frame.rb           # Dex::Trace::Frame (typed Data classes: Actor, Operation, Handler)
     match.rb             # Dex::Ok, Dex::Err aliases + Dex::Match
 
     # === Exceptions ===

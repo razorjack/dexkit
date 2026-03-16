@@ -31,6 +31,7 @@
 
 ### Changed
 
+- **Typed trace frames** — `Dex::Trace.current` now returns frozen `Data` objects (`Dex::Trace::Frame::Actor`, `Frame::Operation`, `Frame::Handler`) instead of mutable hashes. Each frame has typed accessors (`.type`, `.id`, `.class_name`, `.actor_type`, `.event_class`, etc.) and polymorphic `.to_s`. `push` still accepts hashes (converted internally). `dump` still returns serializable hashes. Code that reads frame fields via `frame[:class]` should use `frame.class_name`; `frame[:type]` becomes `frame.type`. Recorded traces (DB JSON column) are unaffected — they remain hash arrays
 - **`async.call` returns `Ticket` instead of ActiveJob instance** – callers that previously captured the return value of `async.call` to access the raw job must use `ticket.job` instead. The job is still accessible via the ticket. Code that ignores the return value (`op.async.call` without assignment) is unaffected
 - **`safe` and `async` are non-composable** – `op.safe.async` raises `NoMethodError` with a prescriptive message guiding toward `wait`/`wait!`. `op.async.safe` raises the same. Previously both raised generic `NoMethodError`
 

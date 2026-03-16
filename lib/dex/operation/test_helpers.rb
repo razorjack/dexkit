@@ -97,11 +97,12 @@ module Dex
           Dex::Operation::Ok.new(result)
         end
 
-        trace = Dex::Trace.current + [{
-          type: :operation,
-          id: @_dex_execution_id,
-          class: self.class.name || self.class.to_s
-        }]
+        trace = Dex::Trace.current + [
+          Dex::Trace::Frame::Operation.new(
+            id: @_dex_execution_id,
+            class_name: self.class.name || self.class.to_s
+          )
+        ]
 
         entry = Dex::TestLog::Entry.new(
           type: "Operation",

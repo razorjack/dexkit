@@ -47,8 +47,8 @@ class TestTestLog < Minitest::Test
     entry = Dex::TestLog.calls.first
     assert_match(/\Aop_[1-9A-HJ-NP-Za-km-z]{20}\z/, entry.execution_id)
     assert_match(/\Atr_[1-9A-HJ-NP-Za-km-z]{20}\z/, entry.trace_id)
-    assert_equal :actor, entry.trace.first[:type]
-    assert_equal op.name || op.to_s, entry.trace.last[:class]
+    assert_equal :actor, entry.trace.first.type
+    assert_equal op.name || op.to_s, entry.trace.last.class_name
   end
 
   def test_entry_contains_params

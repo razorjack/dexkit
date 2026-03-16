@@ -84,9 +84,9 @@ module Dex
       frame = Dex::Trace.actor
       return nil unless frame
 
-      payload = frame.dup
-      payload.delete(:type)
-      payload[:type] = payload.delete(:actor_type) if payload.key?(:actor_type)
+      payload = { type: frame.actor_type }
+      payload[:id] = frame.id if frame.id
+      payload.merge!(frame.extra) if frame.extra
       payload
     end
 

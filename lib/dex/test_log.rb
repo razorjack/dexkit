@@ -90,12 +90,6 @@ module Dex
 
       private
 
-      def frame_type(frame)
-        return unless frame
-
-        (frame[:type] || frame["type"])&.to_sym
-      end
-
       def display_id(id)
         prefix, suffix = id.to_s.split("_", 2)
         return id.to_s unless suffix
@@ -105,8 +99,8 @@ module Dex
 
       def parent_operation_id(entry)
         frames = Array(entry.trace)[0...-1]
-        parent = frames.reverse.find { |frame| frame_type(frame) == :operation }
-        parent && (parent[:id] || parent["id"])
+        parent = frames.reverse.find { |frame| frame.type == :operation }
+        parent&.id
       end
     end
   end

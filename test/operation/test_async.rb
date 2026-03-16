@@ -229,7 +229,7 @@ class TestOperationAsync < Minitest::Test
         seen = {
           trace_id: Dex::Trace.trace_id,
           actor: Dex::Trace.actor,
-          classes: Dex::Trace.current.map { |frame| frame[:class] }.compact
+          classes: Dex::Trace.current.select { |f| f.type == :operation }.map(&:class_name)
         }
       end
     end
@@ -249,8 +249,8 @@ class TestOperationAsync < Minitest::Test
     end
 
     assert_match(/\Atr_[1-9A-HJ-NP-Za-km-z]{20}\z/, seen[:trace_id])
-    assert_equal "user", seen[:actor][:actor_type]
-    assert_equal "7", seen[:actor][:id]
+    assert_equal "user", seen[:actor].actor_type
+    assert_equal "7", seen[:actor].id
     assert_equal %w[AsyncTraceParent AsyncTraceChild], seen[:classes]
   end
 
