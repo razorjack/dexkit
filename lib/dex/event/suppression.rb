@@ -9,7 +9,7 @@ module Dex
         include ExecutionState
 
         def suppress(*classes, &block)
-          previous = _suppressed_set
+          previous = suppressed_set
           new_set = previous.dup
           if classes.empty?
             new_set << :all
@@ -19,14 +19,14 @@ module Dex
               new_set << klass
             end
           end
-          _set_suppressed(new_set)
+          set_suppressed(new_set)
           yield
         ensure
-          _set_suppressed(previous)
+          set_suppressed(previous)
         end
 
         def suppressed?(event_class)
-          set = _suppressed_set
+          set = suppressed_set
           set.include?(:all) || set.any? { |k| k != :all && event_class <= k }
         end
 
@@ -36,11 +36,11 @@ module Dex
 
         private
 
-        def _suppressed_set
+        def suppressed_set
           _execution_state[SUPPRESSED_KEY] ||= Set.new
         end
 
-        def _set_suppressed(set)
+        def set_suppressed(set)
           _execution_state[SUPPRESSED_KEY] = set
         end
       end

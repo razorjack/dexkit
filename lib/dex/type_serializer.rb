@@ -15,9 +15,9 @@ module Dex
       when Literal::Types::ArrayType
         "Array(#{to_string(type.type)})"
       when Literal::Types::UnionType
-        _union_string(type)
+        union_string(type)
       when Literal::Types::ConstraintType
-        _constraint_string(type)
+        constraint_string(type)
       when Literal::Types::BooleanType
         "Boolean"
       when Class
@@ -32,33 +32,33 @@ module Dex
     BIGDECIMAL_PATTERN = '^-?\d+\.?\d*$'
 
     def to_json_schema(type, desc: nil)
-      schema = _type_to_schema(type)
+      schema = type_to_schema(type)
       schema[:description] = desc if desc
       schema
     end
 
-    def _type_to_schema(type) # rubocop:disable Metrics/MethodLength,Metrics/CyclomaticComplexity
+    def type_to_schema(type) # rubocop:disable Metrics/MethodLength,Metrics/CyclomaticComplexity
       case type
       when Dex::RefType
         { type: "string", description: "#{type.model_class.name} ID" }
       when Literal::Types::NilableType
-        { oneOf: [_type_to_schema(type.type), { type: "null" }] }
+        { oneOf: [type_to_schema(type.type), { type: "null" }] }
       when Literal::Types::ArrayType
-        { type: "array", items: _type_to_schema(type.type) }
+        { type: "array", items: type_to_schema(type.type) }
       when Literal::Types::UnionType
-        _union_schema(type)
+        union_schema(type)
       when Literal::Types::ConstraintType
-        _constraint_schema(type)
+        constraint_schema(type)
       when Literal::Types::BooleanType
         { type: "boolean" }
       when Class
-        _class_schema(type)
+        class_schema(type)
       else
         {}
       end
     end
 
-    def _union_string(type)
+    def union_string(type)
       items = if type.primitives&.any?
         type.primitives.map(&:inspect)
       else
@@ -67,7 +67,7 @@ module Dex
       "Union(#{items.join(", ")})"
     end
 
-    def _constraint_string(type)
+    def constraint_string(type)
       constraints = type.object_constraints
       return "{}" if constraints.empty?
 
@@ -81,25 +81,25 @@ module Dex
       end
     end
 
-    def _union_schema(type)
+    def union_schema(type)
       if type.primitives&.any?
         { enum: type.primitives.to_a }
       else
-        { oneOf: type.types.map { |t| _type_to_schema(t) } }
+        { oneOf: type.types.map { |t| type_to_schema(t) } }
       end
     end
 
-    def _constraint_schema(type)
+    def constraint_schema(type)
       constraints = type.object_constraints
       return {} if constraints.empty?
 
       base = constraints.first
-      schema = base.is_a?(Class) ? _class_schema(base) : {}
-      _apply_range_constraints(schema, constraints[1..])
+      schema = base.is_a?(Class) ? class_schema(base) : {}
+      apply_range_constraints(schema, constraints[1..])
       schema
     end
 
-    def _apply_range_constraints(schema, constraints)
+    def apply_range_constraints(schema, constraints)
       constraints.each do |c|
         next unless c.is_a?(Range)
 
@@ -110,7 +110,7 @@ module Dex
       end
     end
 
-    def _class_schema(type) # rubocop:disable Metrics/MethodLength
+    def class_schema(type) # rubocop:disable Metrics/MethodLength
       case type.name
       when "String" then { type: "string" }
       when "Integer" then { type: "integer" }
@@ -126,7 +126,7 @@ module Dex
       end
     end
 
-    private_class_method :_type_to_schema, :_union_string, :_constraint_string,
-      :_union_schema, :_constraint_schema, :_apply_range_constraints, :_class_schema
+    private_class_method :type_to_schema, :union_string, :constraint_string,
+      :union_schema, :constraint_schema, :apply_range_constraints, :class_schema
   end
 end

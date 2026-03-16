@@ -59,7 +59,7 @@ module Dex
         roots = []
 
         nodes.each do |node|
-          parent_id = _parent_operation_id(node[:entry])
+          parent_id = parent_operation_id(node[:entry])
           if parent_id && by_id[parent_id]
             children[parent_id] << node
           else
@@ -74,7 +74,7 @@ module Dex
           status = entry.result.ok? ? "OK" : "ERR(#{entry.result.code})"
           duration_ms = entry.duration ? format("%.1fms", entry.duration * 1000) : "n/a"
           indent = "   " * depth
-          id = entry.execution_id ? " (#{_display_id(entry.execution_id)})" : ""
+          id = entry.execution_id ? " (#{display_id(entry.execution_id)})" : ""
 
           lines << "  #{indent}#{counter}. #{entry.name}#{id} [#{status}] #{duration_ms}"
           lines << "  #{indent}   params: #{entry.params.inspect}" unless entry.params.nil? || entry.params.empty?
@@ -90,22 +90,22 @@ module Dex
 
       private
 
-      def _frame_type(frame)
+      def frame_type(frame)
         return unless frame
 
         (frame[:type] || frame["type"])&.to_sym
       end
 
-      def _display_id(id)
+      def display_id(id)
         prefix, suffix = id.to_s.split("_", 2)
         return id.to_s unless suffix
 
         "#{prefix}_#{suffix[0, 7]}"
       end
 
-      def _parent_operation_id(entry)
+      def parent_operation_id(entry)
         frames = Array(entry.trace)[0...-1]
-        parent = frames.reverse.find { |frame| _frame_type(frame) == :operation }
+        parent = frames.reverse.find { |frame| frame_type(frame) == :operation }
         parent && (parent[:id] || parent["id"])
       end
     end

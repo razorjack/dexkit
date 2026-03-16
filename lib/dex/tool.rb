@@ -7,39 +7,39 @@ module Dex
     module_function
 
     def from(klass, **opts)
-      _require_ruby_llm!
+      require_ruby_llm!
 
       if klass < Dex::Query
-        _validate_query_tool_options!(klass, opts)
-        _build_query_tool(klass, **opts)
+        validate_query_tool_options!(klass, opts)
+        build_query_tool(klass, **opts)
       elsif klass < Dex::Operation
-        _reject_unknown_options!(klass, opts)
-        _build_tool(klass)
+        reject_unknown_options!(klass, opts)
+        build_tool(klass)
       else
         raise ArgumentError, "expected a Dex::Operation or Dex::Query subclass, got #{klass}"
       end
     end
 
     def all
-      _require_ruby_llm!
-      Operation.registry.sort_by(&:name).map { |klass| _build_tool(klass) }
+      require_ruby_llm!
+      Operation.registry.sort_by(&:name).map { |klass| build_tool(klass) }
     end
 
     def from_namespace(namespace)
-      _require_ruby_llm!
+      require_ruby_llm!
       prefix = "#{namespace}::"
       Operation.registry
         .select { |op| op.name&.start_with?(prefix) }
         .sort_by(&:name)
-        .map { |klass| _build_tool(klass) }
+        .map { |klass| build_tool(klass) }
     end
 
     def explain_tool
-      _require_ruby_llm!
-      _build_explain_tool
+      require_ruby_llm!
+      build_explain_tool
     end
 
-    def _require_ruby_llm!
+    def require_ruby_llm!
       require "ruby_llm"
     rescue LoadError
       raise LoadError,
@@ -48,10 +48,10 @@ module Dex
 
     # --- Operation tools ---
 
-    def _build_tool(operation_class)
+    def build_tool(operation_class)
       op = operation_class
       schema = op.contract.to_json_schema
-      tool_description = _tool_description(op)
+      tool_description = tool_description_for(op)
 
       Class.new(RubyLLM::Tool) do
         define_method(:name) { "dex_#{op.name.gsub("::", "_").downcase}" }
@@ -72,7 +72,7 @@ module Dex
       end.new
     end
 
-    def _tool_description(op)
+    def tool_description_for(op)
       parts = []
       desc = op.description
       parts << desc if desc
@@ -90,7 +90,7 @@ module Dex
       parts.join("\n")
     end
 
-    def _reject_unknown_options!(_klass, opts)
+    def reject_unknown_options!(_klass, opts)
       return if opts.empty?
 
       raise ArgumentError, "#{opts.keys.first}: is not a valid option for Operation tools"
@@ -98,7 +98,7 @@ module Dex
 
     # --- Query tools ---
 
-    def _validate_query_tool_options!(klass, opts)
+    def validate_query_tool_options!(klass, opts)
       unknown = opts.keys - QUERY_TOOL_OPTIONS
       unless unknown.empty?
         raise ArgumentError, "unknown option#{"s" if unknown.size > 1}: #{unknown.map { |k| "#{k}:" }.join(", ")}"
@@ -157,7 +157,7 @@ module Dex
           end
 
           prop = klass.literal_properties.find { |p| p.name == f_sym }
-          if prop && _ref_type?(prop.type)
+          if prop && ref_type?(prop.type)
             raise ArgumentError, "filter :#{f} backs a _Ref prop and is automatically excluded from " \
               "tool schema. Remove it from only_filters:"
           end
@@ -199,22 +199,22 @@ module Dex
         end
       end
 
-      _validate_satisfiable_props!(klass, opts)
+      validate_satisfiable_props!(klass, opts)
     end
 
-    def _validate_satisfiable_props!(klass, opts)
+    def validate_satisfiable_props!(klass, opts)
       return unless klass.respond_to?(:literal_properties)
 
       context_keys = klass.context_mappings.keys.to_set
-      visible = _compute_visible_filters(klass, opts[:only_filters], opts[:except_filters])
-      excluded = _query_excluded_prop_names(klass, visible)
+      visible = compute_visible_filters(klass, opts[:only_filters], opts[:except_filters])
+      excluded = query_excluded_prop_names(klass, visible)
 
       klass.literal_properties.each do |prop|
         next unless excluded.include?(prop.name)
         next unless prop.required?
         next if context_keys.include?(prop.name)
 
-        if _ref_type?(prop.type)
+        if ref_type?(prop.type)
           raise ArgumentError, "prop :#{prop.name} (_Ref) is auto-excluded from the tool schema " \
             "but is required with no default and no context mapping — the tool could never execute"
         else
@@ -224,16 +224,16 @@ module Dex
       end
     end
 
-    def _build_query_tool(klass, scope:, serialize:, limit: 50, only_filters: nil, except_filters: nil, only_sorts: nil)
+    def build_query_tool(klass, scope:, serialize:, limit: 50, only_filters: nil, except_filters: nil, only_sorts: nil)
       max_limit = limit
       scope_lambda = scope
       serialize_lambda = serialize
 
-      visible_filters = _compute_visible_filters(klass, only_filters, except_filters)
+      visible_filters = compute_visible_filters(klass, only_filters, except_filters)
       allowed_sorts = only_sorts ? only_sorts.map(&:to_sym) : klass.sorts
 
-      schema = _query_params_schema(klass, visible_filters, allowed_sorts, max_limit)
-      tool_desc = _query_tool_description(klass, visible_filters, allowed_sorts, max_limit)
+      schema = query_params_schema(klass, visible_filters, allowed_sorts, max_limit)
+      tool_desc = query_tool_description(klass, visible_filters, allowed_sorts, max_limit)
       tool_name = "dex_query_#{(klass.name || "query").gsub("::", "_").downcase}"
 
       stripped_param_keys = klass.context_mappings.keys.to_set
@@ -297,13 +297,13 @@ module Dex
       end.new
     end
 
-    def _query_tool_description(klass, visible_filters, allowed_sorts, max_limit)
+    def query_tool_description(klass, visible_filters, allowed_sorts, max_limit)
       parts = []
       text = klass.description || klass.name || "Query"
       parts << (text.end_with?(".") ? text : "#{text}.")
 
       if visible_filters.any?
-        filter_descs = visible_filters.map { |f| _query_filter_desc(klass, f) }
+        filter_descs = visible_filters.map { |f| query_filter_desc(klass, f) }
         parts << "Filters: #{filter_descs.join(", ")}."
       end
 
@@ -325,7 +325,7 @@ module Dex
       parts.join("\n")
     end
 
-    def _query_filter_desc(klass, filter_name)
+    def query_filter_desc(klass, filter_name)
       descs = klass.respond_to?(:prop_descriptions) ? klass.prop_descriptions : {}
       prop_desc = descs[filter_name]
 
@@ -337,7 +337,7 @@ module Dex
 
       if inner_type.respond_to?(:primitives) && inner_type.primitives&.any?
         values = inner_type.primitives.to_a.map(&:to_s)
-        "#{filter_name} (#{_join_with_or(values)})"
+        "#{filter_name} (#{join_with_or(values)})"
       elsif prop_desc
         "#{filter_name} (#{prop_desc})"
       else
@@ -345,7 +345,7 @@ module Dex
       end
     end
 
-    def _join_with_or(values)
+    def join_with_or(values)
       case values.size
       when 1 then values.first
       when 2 then "#{values.first} or #{values.last}"
@@ -353,11 +353,11 @@ module Dex
       end
     end
 
-    def _query_params_schema(klass, visible_filters, allowed_sorts, max_limit)
+    def query_params_schema(klass, visible_filters, allowed_sorts, max_limit)
       properties = {}
       required = []
 
-      excluded = _query_excluded_prop_names(klass, visible_filters)
+      excluded = query_excluded_prop_names(klass, visible_filters)
       descs = klass.respond_to?(:prop_descriptions) ? klass.prop_descriptions : {}
 
       if klass.respond_to?(:literal_properties)
@@ -407,14 +407,14 @@ module Dex
       result
     end
 
-    def _compute_visible_filters(klass, only_filters, except_filters)
+    def compute_visible_filters(klass, only_filters, except_filters)
       context_keys = klass.context_mappings.keys.to_set
 
       filters = klass.filters.dup
       filters.reject! { |f| context_keys.include?(f) }
       filters.reject! do |f|
         prop = klass.literal_properties.find { |p| p.name == f }
-        prop && _ref_type?(prop.type)
+        prop && ref_type?(prop.type)
       end
 
       if only_filters
@@ -428,7 +428,7 @@ module Dex
       filters
     end
 
-    def _query_excluded_prop_names(klass, visible_filters)
+    def query_excluded_prop_names(klass, visible_filters)
       return Set.new unless klass.respond_to?(:literal_properties)
 
       context_keys = klass.context_mappings.keys.to_set
@@ -439,7 +439,7 @@ module Dex
       excluded.merge(context_keys)
 
       klass.literal_properties.each do |prop|
-        excluded << prop.name if _ref_type?(prop.type)
+        excluded << prop.name if ref_type?(prop.type)
       end
 
       invisible_filters = all_filters - visible_set
@@ -448,16 +448,16 @@ module Dex
       excluded
     end
 
-    def _ref_type?(type)
+    def ref_type?(type)
       return true if type.is_a?(Dex::RefType)
-      return _ref_type?(type.type) if type.respond_to?(:type)
+      return ref_type?(type.type) if type.respond_to?(:type)
 
       false
     end
 
     # --- Explain tool ---
 
-    def _build_explain_tool
+    def build_explain_tool
       Class.new(RubyLLM::Tool) do
         define_method(:name) { "dex_explain" }
         define_method(:description) { "Check if an operation can be executed with given params, without running it." }
@@ -490,9 +490,9 @@ module Dex
       end.new
     end
 
-    private_class_method :_require_ruby_llm!, :_build_tool, :_tool_description, :_build_explain_tool,
-      :_reject_unknown_options!, :_validate_query_tool_options!, :_validate_satisfiable_props!,
-      :_build_query_tool, :_query_tool_description, :_query_filter_desc, :_join_with_or,
-      :_query_params_schema, :_compute_visible_filters, :_query_excluded_prop_names, :_ref_type?
+    private_class_method :require_ruby_llm!, :build_tool, :tool_description_for, :build_explain_tool,
+      :reject_unknown_options!, :validate_query_tool_options!, :validate_satisfiable_props!,
+      :build_query_tool, :query_tool_description, :query_filter_desc, :join_with_or,
+      :query_params_schema, :compute_visible_filters, :query_excluded_prop_names, :ref_type?
   end
 end

@@ -11,7 +11,7 @@ end
 
 silence_redefinition_of_method = $VERBOSE
 $VERBOSE = nil
-Dex::Tool.define_singleton_method(:_require_ruby_llm!) {}
+Dex::Tool.define_singleton_method(:require_ruby_llm!) {}
 $VERBOSE = silence_redefinition_of_method
 
 class TestToolQuery < Minitest::Test
