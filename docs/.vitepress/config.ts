@@ -14,8 +14,8 @@ const SECTION_TITLES: Record<string, string> = {
   event: 'Dex::Event',
   query: 'Dex::Query',
   tool: 'Dex::Tool',
-  tooling: 'Tooling',
-  utilities: 'Utilities'
+  tooling: 'Extras',
+  utilities: 'Extras'
 }
 
 const SECTION_ENTRY_PATHS: Record<string, string> = {
@@ -331,17 +331,11 @@ export default defineConfig({
         ]
       },
       {
-        text: 'Tooling',
+        text: 'Extras',
         collapsed: true,
         items: [
           { text: 'Registry & Export', link: '/tooling/registry' },
-          { text: 'LLM Guides', link: '/tooling/llm-guides' }
-        ]
-      },
-      {
-        text: 'Utilities',
-        collapsed: true,
-        items: [
+          { text: 'LLM Guides', link: '/tooling/llm-guides' },
           { text: 'Stripe-Style IDs', link: '/utilities/prefixed-ids' }
         ]
       }
