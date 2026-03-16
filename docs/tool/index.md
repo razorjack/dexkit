@@ -4,7 +4,53 @@ description: Dex::Tool — turn operations and queries into LLM-callable tools v
 
 # Tool
 
-`Dex::Tool` turns your operations and queries into tools that LLMs can call directly. It builds on [ruby-llm](https://github.com/crmne/ruby-llm) and uses the [registry](/tooling/registry) and [JSON Schema export](/tooling/registry#json-schema) to generate tool definitions automatically.
+`Dex::Tool` turns your operations and queries into LLM-callable tools.
+
+```ruby
+chat = RubyLLM.chat(model: "gpt-5-mini")
+
+chat.with_tools(
+  Dex::Tool.from(Product::Query,
+    scope: -> { Product.active },
+    serialize: ->(r) {
+      r.as_json(only: %i[id name price stock])
+    }),
+  Dex::Tool.from(Order::Place)
+)
+
+Dex.with_context(current_customer: Current.user) do
+  chat.ask("Order 2 units of Wireless Headphones")
+end
+```
+
+The LLM receives two tools. It searches products via `Product::Query`, finds "Wireless Headphones", then calls `Order::Place` with the product ID and quantity. All type info, descriptions, error codes, and security boundaries come from the classes you already have:
+
+```ruby
+class Product::Query < Dex::Query
+  description "Search products by name or category"
+  scope { Product.all }
+  prop? :name, String
+  filter :name, :contains
+  sort :price, :name, default: "name"
+end
+
+class Order::Place < Dex::Operation
+  description "Place a new order"
+  prop :product, _Ref(Product)
+  prop :quantity, Integer
+  prop :customer, _Ref(Customer)
+  error :out_of_stock
+
+  context customer: :current_customer
+
+  def perform
+    error!(:out_of_stock) if product.stock < quantity
+    Order.create!(product:, customer:, quantity:)
+  end
+end
+```
+
+No glue code, no hand-written schemas, no parameter mapping. `Dex::Tool` reads the [contracts](/tooling/registry) and generates everything via [ruby-llm](https://github.com/crmne/ruby-llm).
 
 ## Setup
 
