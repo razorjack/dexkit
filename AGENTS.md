@@ -67,26 +67,7 @@ Tests are scoped per-area, each area in a separate file. Example: `test/operatio
 lib/
   dexkit.rb              # Entry point, configuration, Zeitwerk loader
   dex/
-    version.rb           # Version constant
-    concern.rb           # Dex::Concern (module inclusion helper)
-    ref_type.rb          # Dex::RefType (Literal::Type for model references)
-    type_coercion.rb     # Dex::TypeCoercion (shared serialization/coercion for Operation + Event)
-    props_setup.rb       # Dex::PropsSetup (shared prop/prop?/_Ref DSL for Operation + Event)
-    context_dsl.rb       # Dex::ContextDSL (shared context DSL base module)
-    context_setup.rb     # Dex::ContextSetup (context DSL + injection for Operation + Event)
-    error.rb             # Dex::Error
-    operation_failed.rb  # Dex::OperationFailed (async infrastructure crash exception)
-    timeout.rb           # Dex::Timeout (wait! deadline exceeded exception)
-    settings.rb          # Dex::Settings (set, settings_for, validate_options!)
-    pipeline.rb          # Dex::Pipeline (shared execution pipeline)
-    executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL)
-    registry.rb          # Dex::Registry (shared subclass registry for Operation, Event, Handler)
-    type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
-    id.rb                # Dex::Id (Stripe-style prefixed ID generator)
-    trace.rb             # Dex::Trace (unified fiber-local trace stack)
-    match.rb             # Dex::Ok, Dex::Err aliases + Dex::Match
-    tool.rb              # Dex::Tool (ruby-llm integration, lazy-loaded)
-    railtie.rb           # Dex::Railtie (rake tasks, auto-loaded in Rails)
+    # === Feature Areas ===
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
       trace_wrapper.rb   # Dex::TraceWrapper
@@ -108,6 +89,11 @@ lib/
       transaction_adapter.rb # Operation::TransactionAdapter (ActiveRecord adapter)
       jobs.rb            # const_missing + lazy DirectJob/RecordJob
       ticket.rb          # Dex::Operation::Ticket (async handle, outcome reconstruction, wait/wait!)
+      test_helpers.rb    # Dex::Operation::TestHelpers + Dex::Operation::TestWrapper
+      test_helpers/
+        execution.rb     # call_operation, call_operation!
+        assertions.rb    # All assertion methods
+        stubbing.rb      # stub_operation, spy_on_operation, Spy class
     event.rb             # Event class orchestrator (requires all parts)
     event/
       metadata.rb        # Dex::Event::Metadata (id, timestamp, trace_id, caused_by_id, context)
@@ -116,15 +102,6 @@ lib/
       handler.rb         # Dex::Event::Handler (on, retries, callbacks, transaction, pipeline)
       processor.rb       # Dex::Event::Processor (ActiveJob, lazy-loaded via const_missing)
       export.rb          # Dex::Event::Export (to_h, to_json_schema)
-    test_log.rb          # Dex::TestLog (global activity log for tests)
-    test_helpers.rb      # Dex::TestHelpers (convenience, includes Operation + Event helpers)
-    operation/
-      test_helpers.rb    # Dex::Operation::TestHelpers + Dex::Operation::TestWrapper
-      test_helpers/
-        execution.rb     # call_operation, call_operation!
-        assertions.rb    # All assertion methods
-        stubbing.rb      # stub_operation, spy_on_operation, Spy class
-    event/
       test_helpers.rb    # Dex::Event::TestHelpers + EventTestWrapper
       test_helpers/
         assertions.rb    # assert_event_published, refute_event_published, etc.
@@ -140,6 +117,43 @@ lib/
       export.rb          # Dex::Query::Export (to_h, to_json_schema)
       filtering.rb       # Dex::Query::Filtering (filter DSL, registry, _apply_filters)
       sorting.rb         # Dex::Query::Sorting (sort DSL, registry, _apply_sort)
+    tool.rb              # Dex::Tool orchestrator (ruby-llm integration, lazy-loaded)
+    tool/
+      operation_builder.rb  # Operation tool builder
+      query_builder.rb      # Query tool builder + validation
+      explain_builder.rb    # Explain tool builder
+
+    # === Standalone Features ===
+    id.rb                # Dex::Id (Stripe-style prefixed ID generator)
+    trace.rb             # Dex::Trace (unified fiber-local trace stack)
+    match.rb             # Dex::Ok, Dex::Err aliases + Dex::Match
+
+    # === Exceptions ===
+    error.rb             # Dex::Error
+    operation_failed.rb  # Dex::OperationFailed (async infrastructure crash exception)
+    timeout.rb           # Dex::Timeout (wait! deadline exceeded exception)
+
+    # === Testing ===
+    test_helpers.rb      # Dex::TestHelpers (convenience, includes Operation + Event helpers)
+    test_log.rb          # Dex::TestLog (global activity log for tests)
+
+    # === System ===
+    railtie.rb           # Dex::Railtie (rake tasks, auto-loaded in Rails)
+    version.rb           # Version constant
+
+    # === Internal Infrastructure (support/) ===
+    support/
+      concern.rb           # Dex::Concern (module inclusion helper)
+      ref_type.rb          # Dex::RefType (Literal::Type for model references)
+      type_coercion.rb     # Dex::TypeCoercion (shared serialization/coercion for Operation + Event)
+      props_setup.rb       # Dex::PropsSetup (shared prop/prop?/_Ref DSL for Operation + Event)
+      context_dsl.rb       # Dex::ContextDSL (shared context DSL base module)
+      context_setup.rb     # Dex::ContextSetup (context DSL + injection for Operation + Event)
+      settings.rb          # Dex::Settings (set, settings_for, validate_options!)
+      pipeline.rb          # Dex::Pipeline (shared execution pipeline)
+      executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL)
+      registry.rb          # Dex::Registry (shared subclass registry for Operation, Event, Handler)
+      type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
 
 test/
   test_helper.rb         # Minitest setup
