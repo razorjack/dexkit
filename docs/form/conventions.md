@@ -14,8 +14,8 @@ Define a class method that maps record attributes to form attributes and binds t
 class Employee::Form < Dex::Form
   model Employee
 
-  attribute :name, :string
-  attribute :email, :string
+  field :name, :string
+  field :email, :string
 
   def self.for(employee)
     new(name: employee.name, email: employee.email).with_record(employee)
@@ -35,30 +35,27 @@ This is where form objects really shine. When a single form spans multiple model
 
 ```ruby
 class Employee::OnboardingForm < Dex::Form
-  attribute :first_name, :string
-  attribute :last_name, :string
-  attribute :email, :string
-  attribute :department, :string
-  attribute :position, :string
-  attribute :start_date, :date
+  field :first_name, :string
+  field :last_name, :string
+  field :email, :string
+  field :department, :string
+  field :position, :string
+  field :start_date, :date
 
   normalizes :email, with: -> { it&.strip&.downcase.presence }
 
-  validates :email, presence: true, uniqueness: { model: Employee }
-  validates :first_name, :last_name, :department, :position, presence: true
+  validates :email, uniqueness: { model: Employee }
 
   nested_one :address do
-    attribute :street, :string
-    attribute :city, :string
-    attribute :postal_code, :string
-    attribute :country, :string
-    validates :street, :city, :country, presence: true
+    field :street, :string
+    field :city, :string
+    field? :postal_code, :string
+    field :country, :string
   end
 
   nested_many :emergency_contacts do
-    attribute :name, :string
-    attribute :phone, :string
-    validates :name, :phone, presence: true
+    field :name, :string
+    field :phone, :string
   end
 
   def self.for(employee)
@@ -160,7 +157,7 @@ end
 
 ## Controller pattern
 
-No `permit` needed – the form's attribute declarations are the whitelist. Just `require` the top-level key:
+No `permit` needed – the form's field declarations are the whitelist. Just `require` the top-level key:
 
 ```ruby
 class EmployeesController < ApplicationController

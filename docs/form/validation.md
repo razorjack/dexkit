@@ -10,13 +10,13 @@ description: Dex::Form validation — ActiveModel validators, custom rules, vali
 
 ```ruby
 class Employee::Form < Dex::Form
-  attribute :email, :string
-  attribute :name, :string
-  attribute :age, :integer
-  attribute :role, :string
+  field :email, :string
+  field :name, :string
+  field? :age, :integer
+  field :role, :string
 
-  validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
-  validates :name, presence: true, length: { minimum: 2, maximum: 100 }
+  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :name, length: { minimum: 2, maximum: 100 }
   validates :age, numericality: { greater_than: 0 }, allow_nil: true
   validates :role, inclusion: { in: %w[admin user] }
 end
@@ -42,10 +42,9 @@ Use `validate` with a method name for cross-field checks:
 
 ```ruby
 class Leave::RequestForm < Dex::Form
-  attribute :start_date, :date
-  attribute :end_date, :date
+  field :start_date, :date
+  field :end_date, :date
 
-  validates :start_date, :end_date, presence: true
   validate :end_date_after_start_date
 
   private
@@ -61,10 +60,9 @@ end
 
 ```ruby
 class Product::Form < Dex::Form
-  attribute :title, :string
-  attribute :description, :string
+  field :title, :string
+  field? :description, :string
 
-  validates :title, presence: true
   validates :description, presence: true, on: :launch
 end
 
@@ -95,7 +93,7 @@ If you want a field to be optional until a specific context, declare it with `fi
 class Employee::Form < Dex::Form
   model Employee
 
-  attribute :email, :string
+  field :email, :string
   validates :email, uniqueness: true
 end
 ```
@@ -129,8 +127,8 @@ If none of these resolve to a model, the validation silently passes.
 class Employee::InviteForm < Dex::Form
   model Employee
 
-  attribute :email, :string
-  attribute :department_id, :integer
+  field :email, :string
+  field :department_id, :integer
 
   validates :email, uniqueness: { scope: :department_id }
 end

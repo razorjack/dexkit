@@ -69,7 +69,7 @@ When you declare `model Employee` on your form, `model_name` delegates to `Emplo
 ```ruby
 class Employee::Form < Dex::Form
   model Employee
-  attribute :name, :string
+  field :name, :string
 end
 
 form = Employee::Form.new(name: "Alice")
@@ -94,7 +94,7 @@ form.to_param    # => @employee.to_param
 
 ## Strong parameters are optional
 
-The form's `attribute` declarations are the whitelist – you don't need `permit`. Pass `params.require(...)` directly:
+The form's field declarations are the whitelist – you don't need `permit`. Pass `params.require(...)` directly:
 
 ```ruby
 @form = Employee::Form.new(params.require(:employee))

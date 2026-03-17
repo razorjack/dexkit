@@ -12,14 +12,12 @@ Defines a single nested form:
 
 ```ruby
 class Order::Form < Dex::Form
-  attribute :notes, :string
+  field? :notes, :string
 
   nested_one :shipping_address do
-    attribute :street, :string
-    attribute :city, :string
-    attribute :zip, :string
-
-    validates :street, :city, :zip, presence: true
+    field :street, :string
+    field :city, :string
+    field :zip, :string
   end
 end
 ```
@@ -66,14 +64,12 @@ Defines a collection of nested forms:
 
 ```ruby
 class Order::InvoiceForm < Dex::Form
-  attribute :number, :string
+  field :number, :string
 
   nested_many :line_items do
-    attribute :description, :string
-    attribute :quantity, :integer
-    attribute :price, :decimal
-
-    validates :description, :quantity, :price, presence: true
+    field :description, :string
+    field :quantity, :integer
+    field :price, :decimal
   end
 end
 ```
@@ -162,7 +158,7 @@ form.errors[:"line_items[1].quantity"]     # => ["can't be blank"]
 
 ```ruby
 nested_one :address, class_name: "HomeAddress" do
-  attribute :street, :string
+  field :street, :string
 end
 # Creates Order::Form::HomeAddress instead of Order::Form::Address
 ```
@@ -210,13 +206,13 @@ Nested definitions are safely inherited. Adding nested forms to a child class do
 ```ruby
 class BaseForm < Dex::Form
   nested_one :address do
-    attribute :street, :string
+    field :street, :string
   end
 end
 
 class ExtendedForm < BaseForm
   nested_one :billing do
-    attribute :card_number, :string
+    field :card_number, :string
   end
 end
 
