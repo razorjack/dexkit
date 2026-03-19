@@ -163,6 +163,7 @@ lib/
       executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL)
       registry.rb          # Dex::Registry (shared subclass registry for Operation, Event, Handler)
       type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
+      props_export.rb      # Dex::PropsExport (shared props → hash and JSON Schema for Event + Query exports)
 
 test/
   test_helper.rb         # Minitest setup
