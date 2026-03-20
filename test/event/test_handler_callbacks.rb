@@ -82,16 +82,16 @@ class TestEventHandlerCallbacks < Minitest::Test
     log = []
     event_class = build_event { prop :name, String }
 
-    wrapper = Module.new do
-      define_method(:_custom_wrap) do |&block|
+    layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :wrapped
-        block.call
+        next_step.call
       end
     end
 
     build_handler do
       on event_class
-      use wrapper, as: :custom
+      use layer, as: :custom
       define_method(:perform) { log << :perform }
     end
 
@@ -100,8 +100,8 @@ class TestEventHandlerCallbacks < Minitest::Test
   end
 
   def test_handler_pipeline_default_steps
-    steps = Dex::Event::Handler.pipeline.steps.map(&:name)
-    assert_equal %i[transaction callback], steps
+    layers = Dex::Event::Handler.pipeline.layers.map(&:name)
+    assert_equal %i[transaction callback], layers
   end
 
   def test_defining_call_on_handler_raises

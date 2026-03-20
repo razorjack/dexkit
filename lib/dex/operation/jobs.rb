@@ -34,7 +34,7 @@ module Dex
             pipeline_started = true
             Dex::Trace.restore(trace) { op.call }
           rescue => e
-            # RecordWrapper handles failures during op.call via its own rescue.
+            # Layer::Record handles failures during op.call via its own rescue.
             # This catches pre-pipeline failures (find_record, deserialization, etc.)
             mark_failed(record_id, e) unless pipeline_started
             raise

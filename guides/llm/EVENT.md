@@ -162,11 +162,11 @@ Transactions are **disabled by default** on handlers (unlike operations). Opt in
 
 ### Custom Pipeline
 
-Handlers support the same `use` DSL as operations for adding custom wrappers:
+Handlers support the same `use` DSL as operations for adding custom layers:
 
 ```ruby
 class Monitored < Dex::Event::Handler
-  use MetricsWrapper, as: :metrics
+  use MetricsLayer, as: :metrics
 
   def perform
     # ...

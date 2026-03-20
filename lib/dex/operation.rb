@@ -1,21 +1,25 @@
 # frozen_string_literal: true
 
-# Flow-control primitives (loaded first — wrappers reference Halt/HaltInterceptor)
+# Flow-control primitives (loaded first — layers reference Halt/HaltInterceptor)
 require_relative "operation/halt"
 require_relative "operation/result_coder"
 
-# Wrapper modules (loaded before class body so `include`/`use` can find them)
-require_relative "operation/result_wrapper"
-require_relative "operation/once_wrapper"
-require_relative "operation/record_wrapper"
-require_relative "operation/trace_wrapper"
-require_relative "operation/transaction_wrapper"
-require_relative "operation/lock_wrapper"
+# Layer classes (loaded before class body so `use` can find them)
+require_relative "layer"
+require_relative "execution"
+require_relative "layer/trace"
+require_relative "layer/result"
+require_relative "layer/guard"
+require_relative "layer/once"
+require_relative "layer/lock"
+require_relative "layer/record"
+require_relative "layer/transaction"
+require_relative "layer/rescue"
+require_relative "layer/callback"
+
+# Async/Safe stay as simple includes — they're proxy factories, not pipeline participants
 require_relative "operation/async_wrapper"
 require_relative "operation/safe_wrapper"
-require_relative "operation/rescue_wrapper"
-require_relative "operation/callback_wrapper"
-require_relative "operation/guard_wrapper"
 
 module Dex
   class Operation
@@ -91,15 +95,15 @@ module Dex
     include AsyncWrapper
     include SafeWrapper
 
-    use TraceWrapper, at: :outer
-    use ResultWrapper
-    use GuardWrapper
-    use OnceWrapper
-    use LockWrapper
-    use RecordWrapper
-    use TransactionWrapper
-    use RescueWrapper
-    use CallbackWrapper
+    use Layer::Trace, at: :outer
+    use Layer::Result
+    use Layer::Guard
+    use Layer::Once
+    use Layer::Lock
+    use Layer::Record
+    use Layer::Transaction
+    use Layer::Rescue
+    use Layer::Callback
   end
 end
 

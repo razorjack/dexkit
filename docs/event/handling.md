@@ -127,14 +127,14 @@ Without `transaction`, `after_commit` blocks still defer until the handler pipel
 
 ## Custom pipeline
 
-Handlers have the same `use` DSL as operations for adding custom wrapper modules:
+Handlers have the same `use` DSL as operations for adding custom layers:
 
 ```ruby
 class Monitored < Dex::Event::Handler
-  use MetricsWrapper, as: :metrics
+  use MetricsLayer, as: :metrics
 
   def perform
-    # wrapped by MetricsWrapper#_metrics_wrap
+    # wrapped by MetricsLayer#call
   end
 end
 ```

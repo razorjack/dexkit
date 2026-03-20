@@ -17,20 +17,25 @@ module Dex
         @_pipeline ||= Pipeline.new
       end
 
-      def use(mod, as: nil, wrap: nil, before: nil, after: nil, at: nil)
-        step_name = as || _derive_step_name(mod)
-        wrap_method = wrap || :"_#{step_name}_wrap"
-        pipeline.add(step_name, method: wrap_method, before: before, after: after, at: at)
-        include mod
+      def use(layer_class, as: nil, before: nil, after: nil, at: nil)
+        unless layer_class.is_a?(Class) && layer_class <= Dex::Layer
+          raise ArgumentError,
+            "use expects a Dex::Layer subclass, got: #{layer_class.inspect}. " \
+            "Wrapper modules are no longer supported — see Dex::Layer for the new pattern."
+        end
+        layer_name = as || _derive_layer_name(layer_class)
+        pipeline.add(layer_name, layer: layer_class, before: before, after: after, at: at)
+        extend(layer_class::DSL) if defined?(layer_class::DSL)
+        include(layer_class::InstanceMethods) if defined?(layer_class::InstanceMethods)
       end
 
       private
 
-      def _derive_step_name(mod)
-        base = mod.name&.split("::")&.last
-        raise ArgumentError, "anonymous modules require explicit as: parameter" unless base
+      def _derive_layer_name(layer_class)
+        base = layer_class.name&.split("::")&.last
+        raise ArgumentError, "anonymous layer classes require explicit as: parameter" unless base
 
-        base.sub(/Wrapper\z/, "")
+        base.sub(/Layer\z/, "")
           .gsub(/([a-z])([A-Z])/, '\1_\2')
           .downcase
           .to_sym
@@ -38,7 +43,14 @@ module Dex
     end
 
     def call
-      self.class.pipeline.execute(self) { perform }
+      record_id = defined?(@_dex_record_id) ? @_dex_record_id : nil
+      execution_id = defined?(@_dex_execution_id) ? @_dex_execution_id : nil
+      ctx = Execution.new(self, id: execution_id, record_id: record_id)
+      self.class.pipeline.execute(ctx) { perform }
+    ensure
+      @_dex_execution_id = ctx&.id
+      @_dex_trace_id = ctx&.trace_id
+      @_dex_record_id = ctx&.record_id
     end
   end
 end

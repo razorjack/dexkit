@@ -55,7 +55,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 
 **Test the error messages.** `assert_match /declared codes/, error.message` — the message *is* the DX when something breaks.
 
-**Integration over isolation for wrappers.** A wrapper is meaningless in isolation. Test it through `Operation#call`.
+**Integration over isolation for layers.** A layer is meaningless in isolation. Test it through `Operation#call`.
 
 **Edge cases are first-class.** Nil inputs, empty collections, missing columns, concurrent access patterns. Not afterthoughts.
 
@@ -68,21 +68,24 @@ lib/
   dexkit.rb              # Entry point, configuration, Zeitwerk loader
   dex/
     # === Feature Areas ===
+    layer.rb             # Dex::Layer base class
+    execution.rb         # Dex::Execution (per-execution context for layers)
+    layer/
+      trace.rb           # Dex::Layer::Trace
+      result.rb          # Dex::Layer::Result (error!/success! DSL + halt interception)
+      guard.rb           # Dex::Layer::Guard (inline preconditions)
+      once.rb            # Dex::Layer::Once (idempotency)
+      lock.rb            # Dex::Layer::Lock (advisory locking)
+      record.rb          # Dex::Layer::Record (DB recording)
+      transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
+      rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
+      callback.rb        # Dex::Layer::Callback (before/after/around)
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
       halt.rb            # Dex::Operation::Halt + HaltInterceptor (flow-control primitives)
       contract.rb        # Dex::Operation::Contract (introspection Data class)
-      trace_wrapper.rb   # Dex::TraceWrapper
-      result_wrapper.rb  # Dex::ResultWrapper
-      once_wrapper.rb    # Dex::OnceWrapper
-      record_wrapper.rb  # Dex::RecordWrapper
-      transaction_wrapper.rb # Dex::TransactionWrapper
-      lock_wrapper.rb    # Dex::LockWrapper
-      async_wrapper.rb   # Dex::AsyncWrapper
-      safe_wrapper.rb    # Dex::SafeWrapper
-      rescue_wrapper.rb  # Dex::RescueWrapper
-      callback_wrapper.rb # Dex::CallbackWrapper
-      guard_wrapper.rb   # Dex::GuardWrapper
+      async_wrapper.rb   # Dex::AsyncWrapper (proxy factory, not a pipeline layer)
+      safe_wrapper.rb    # Dex::SafeWrapper (proxy factory, not a pipeline layer)
       explain.rb         # Dex::Operation::Explain (preflight introspection)
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
       outcome.rb         # Operation::Ok, Err, SafeProxy
@@ -203,11 +206,11 @@ test/
 
 ## Development Conventions
 
-`Dex::Executable` (`lib/dex/executable.rb`) is the shared execution skeleton providing Settings, Pipeline, `use` DSL, `inherited` hook, and `call`. Both `Dex::Operation` and `Dex::Event::Handler` include it. `Dex::Pipeline` (`lib/dex/pipeline.rb`) is the shared pipeline class.
+`Dex::Executable` (`lib/dex/support/executable.rb`) is the shared execution skeleton providing Settings, Pipeline, `use` DSL, `inherited` hook, and `call`. Both `Dex::Operation` and `Dex::Event::Handler` include it. `Dex::Pipeline` (`lib/dex/support/pipeline.rb`) is the shared pipeline class. `Dex::Execution` (`lib/dex/execution.rb`) is the per-execution context passed to layers.
 
-Operation logic is split into per-module files under `lib/dex/operation/`. The orchestrator `lib/dex/operation.rb` requires all parts. Each behavior is a separate module registered as a named pipeline step via `use`. New wrapper modules follow the pattern: `self.included` + `ClassMethods` for DSL + `_name_wrap` instance method that calls `yield` to proceed. New wrappers go in `lib/dex/operation/` as their own file. See existing wrappers for reference. Wrappers shared between Operation and Handler (currently `CallbackWrapper` and `TransactionWrapper`) stay in `lib/dex/operation/` but are included in both via `use`.
+Pipeline behaviors are implemented as `Dex::Layer` subclasses under `lib/dex/layer/`. Each layer is a class with `call(ctx, &next_step)` that wraps execution. `ctx` is a `Dex::Execution` with `.operation` (the instance) and `.id` (execution ID). Layers provide DSL via a `DSL` module (extended onto Operation by `use`) and user-facing methods via an `InstanceMethods` module (included into Operation by `use`). Layer classes shared between Operation and Handler (currently `Layer::Transaction` and `Layer::Callback`) are used by both via `use`. New layers go in `lib/dex/layer/` as their own file. See existing layers for reference.
 
-**Naming internal methods**: The `_underscore` prefix is used exclusively on private methods that end up in a class the user inherits from — `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, `Dex::Form`, or `Dex::Query`. This includes wrapper modules mixed in via `include`/`use` (e.g., `RecordWrapper` → `_record_enabled?`, `_record_save!`), modules `extend`ed onto those classes (e.g., `Operation::Export`), and direct definitions on those classes. The prefix prevents collisions with user-defined methods in subclasses. Standalone classes and modules that users never inherit from (e.g., `Ticket`, `AsyncProxy`, `Pipeline`, `Tool`, `TypeSerializer`, `Trace`, `TestLog`) use plain method names — no underscore prefix.
+**Naming internal methods**: The `_underscore` prefix is used exclusively on private methods that end up in a class the user inherits from — `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, `Dex::Form`, or `Dex::Query`. This includes DSL modules extended onto those classes (e.g., `Layer::Record::DSL` → `_record_required_fields`), modules `extend`ed onto those classes (e.g., `Operation::Export`), and direct definitions on those classes. The prefix prevents collisions with user-defined methods in subclasses. Layer classes themselves (`Dex::Layer::Record`, etc.) use plain method names — `enabled?`, `save!`, `base_attrs` — because they have full namespace isolation. Standalone classes and modules that users never inherit from (e.g., `Ticket`, `AsyncProxy`, `Pipeline`, `Tool`, `TypeSerializer`, `Trace`, `TestLog`) use plain method names — no underscore prefix.
 
 ## Process
 

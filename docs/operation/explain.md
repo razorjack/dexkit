@@ -87,13 +87,13 @@ Order::Place.explain(
 | `error` | Core | Present only when props are invalid; error message string |
 | `props` | Core | Resolved and coerced property values |
 | `context` | ContextSetup | Resolution details per mapped prop |
-| `guards` | GuardWrapper | Per-guard pass/fail results |
-| `once` | OnceWrapper | Key, status, expiry |
-| `lock` | LockWrapper | Key, timeout |
-| `record` | RecordWrapper | Enabled flag, params/result capture settings |
-| `transaction` | TransactionWrapper | Enabled flag |
-| `rescue_from` | RescueWrapper | Exception-to-code mappings |
-| `callbacks` | CallbackWrapper | Callback counts by type |
+| `guards` | Layer::Guard | Per-guard pass/fail results |
+| `once` | Layer::Once | Key, status, expiry |
+| `lock` | Layer::Lock | Key, timeout |
+| `record` | Layer::Record | Enabled flag, params/result capture settings |
+| `transaction` | Layer::Transaction | Enabled flag |
+| `rescue_from` | Layer::Rescue | Exception-to-code mappings |
+| `callbacks` | Layer::Callback | Callback counts by type |
 | `pipeline` | Core | Ordered list of active step names |
 | `callable` | Core | Boolean: guards pass and once status is not blocking |
 
@@ -175,26 +175,24 @@ Class-level information (record, transaction, rescue, callbacks, pipeline) is al
 
 The `error` key is absent when props are valid.
 
-## Custom middleware
+## Custom layers
 
-Custom middleware can contribute to explain by defining a `_name_explain` class method:
+Custom layers can contribute to explain by defining an `explain(ctx)` method:
 
 ```ruby
-module RateLimitWrapper
-  module ClassMethods
-    def _rate_limit_explain(instance, info)
-      settings = instance.class.settings_for(:rate_limit)
-      info[:rate_limit] = {
-        key: settings[:key],
-        max: settings[:max],
-        period: settings[:period]
-      }
-    end
+class RateLimitLayer < Dex::Layer
+  def explain(ctx)
+    settings = ctx.operation.class.settings_for(:rate_limit)
+    {
+      key: settings[:key],
+      max: settings[:max],
+      period: settings[:period]
+    }
   end
 end
 ```
 
-The explain system calls `_name_explain(instance, info)` for each pipeline step that defines it.
+Any layer with an `explain` method that returns a non-nil value automatically appears in the explain output under its pipeline name.
 
 ## Use cases
 

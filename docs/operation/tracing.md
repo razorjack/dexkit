@@ -8,7 +8,7 @@ Every operation automatically gets a unique execution ID and participates in a f
 
 ## How it works
 
-When an operation runs, `TraceWrapper` (the outermost pipeline step):
+When an operation runs, `Layer::Trace` (the outermost pipeline layer):
 
 1. Generates a Stripe-style execution ID (`op_...`)
 2. Auto-starts a trace if none exists (generates a `tr_...` trace ID)

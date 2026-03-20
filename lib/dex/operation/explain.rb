@@ -12,8 +12,10 @@ module Dex
           nil
         end
 
+        ctx = instance ? Execution.new(instance) : nil
+
         info = {}
-        active = pipeline.steps.map(&:name).to_set
+        active = pipeline.layers.map(&:name).to_set
 
         info[:operation] = name || "(anonymous)"
         desc = description
@@ -21,22 +23,28 @@ module Dex
         info[:error] = "#{error.class}: #{error.message}" if error
         info[:props] = _explain_props(instance)
         info[:context] = _explain_context(instance, kwargs)
-        info[:guards] = active.include?(:guard) ? _explain_guards(instance) : { passed: true, results: [] }
-        info[:once] = active.include?(:once) ? _explain_once(instance) : { active: false }
-        info[:lock] = active.include?(:lock) ? _explain_lock(instance) : { active: false }
+
+        # Layer-provided explain data
+        info[:guards] = active.include?(:guard) ? _explain_guards(ctx) : { passed: true, results: [] }
+        info[:once] = active.include?(:once) ? _explain_once(ctx) : { active: false }
+        info[:lock] = active.include?(:lock) ? _explain_lock(ctx) : { active: false }
         info[:record] = active.include?(:record) ? _explain_record : { enabled: false }
         info[:transaction] = active.include?(:transaction) ? _explain_transaction : { enabled: false }
         info[:rescue_from] = active.include?(:rescue) ? _explain_rescue : {}
         info[:callbacks] = active.include?(:callback) ? _explain_callbacks : { before: 0, after: 0, around: 0 }
 
-        if instance
-          pipeline.steps.each do |step|
-            method_name = :"_#{step.name}_explain"
-            send(method_name, instance, info) if respond_to?(method_name, true)
+        # Custom layers with explain
+        if ctx
+          pipeline.layers.each do |entry|
+            next if %i[trace result guard once lock record transaction rescue callback].include?(entry.name)
+
+            layer = entry.layer.new
+            layer_info = layer.explain(ctx)
+            info[entry.name] = layer_info if layer_info
           end
         end
 
-        info[:pipeline] = pipeline.steps.map(&:name)
+        info[:pipeline] = pipeline.layers.map(&:name)
         info[:callable] = instance ? _explain_callable?(info) : false
         info.freeze
       end
@@ -89,24 +97,21 @@ module Dex
         { resolved: resolved, mappings: mappings, source: source }
       end
 
-      def _explain_guards(instance)
-        return { passed: false, results: [] } unless instance
+      def _explain_guards(ctx)
+        return { passed: false, results: [] } unless ctx
 
-        all_results = instance.send(:_guard_evaluate_all)
-        results = all_results.map do |r|
-          entry = { name: r[:name], passed: r[:passed] }
-          entry[:message] = r[:message] if r[:message]
-          entry[:skipped] = true if r[:skipped]
-          entry
-        end
-        { passed: results.all? { |r| r[:passed] }, results: results }
+        layer = Layer::Guard.new
+        explain_data = layer.explain(ctx)
+        explain_data || { passed: true, results: [] }
       end
 
-      def _explain_once(instance)
+      def _explain_once(ctx)
         settings = settings_for(:once)
         return { active: false } unless settings.fetch(:defined, false)
 
-        key = instance&.send(:_once_derive_key)
+        key = if ctx
+          Layer::Once.new.derive_key(ctx)
+        end
         {
           active: true,
           key: key,
@@ -118,7 +123,7 @@ module Dex
       def _explain_once_status(key)
         return :invalid if key.nil?
         return :misconfigured if name.nil?
-        return :misconfigured unless pipeline.steps.any? { |s| s.name == :record }
+        return :misconfigured unless pipeline.layers.any? { |e| e.name == :record }
         return :unavailable unless Dex.record_backend
         return :misconfigured unless Dex.record_backend.missing_fields(send(:_once_required_fields)).empty?
 
@@ -136,12 +141,16 @@ module Dex
         :fresh
       end
 
-      def _explain_lock(instance)
+      def _explain_lock(ctx)
         settings = settings_for(:advisory_lock)
         return { active: false } unless settings.fetch(:enabled, false)
 
-        key = if instance
-          instance.send(:_lock_key)
+        key = if ctx
+          begin
+            Layer::Lock.new.resolve_key(ctx)
+          rescue ArgumentError, NoMethodError
+            nil
+          end
         else
           case settings[:key]
           when String then settings[:key]

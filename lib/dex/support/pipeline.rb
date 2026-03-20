@@ -2,43 +2,47 @@
 
 module Dex
   class Pipeline
-    Step = Data.define(:name, :method)
+    Entry = Data.define(:name, :layer)
 
-    def initialize(steps = [])
-      @steps = steps.dup
+    def initialize(entries = [])
+      @entries = entries.dup
     end
 
     def dup
-      self.class.new(@steps)
+      self.class.new(@entries)
     end
 
-    def steps
-      @steps.dup.freeze
+    def layers
+      @entries.dup.freeze
     end
 
-    def add(name, method: :"_#{name}_wrap", before: nil, after: nil, at: nil)
+    def add(name, layer:, before: nil, after: nil, at: nil)
       validate_positioning!(before, after, at)
-      step = Step.new(name: name, method: method)
+      entry = Entry.new(name: name, layer: layer)
 
-      if at == :outer then @steps.unshift(step)
-      elsif at == :inner then @steps.push(step)
-      elsif before then @steps.insert(find_index!(before), step)
-      elsif after then @steps.insert(find_index!(after) + 1, step)
-      else @steps.push(step)
+      if at == :outer then @entries.unshift(entry)
+      elsif at == :inner then @entries.push(entry)
+      elsif before then @entries.insert(find_index!(before), entry)
+      elsif after then @entries.insert(find_index!(after) + 1, entry)
+      else @entries.push(entry)
       end
       self
     end
 
     def remove(name)
-      @steps.reject! { |s| s.name == name }
+      @entries.reject! { |e| e.name == name }
       self
     end
 
-    def execute(target)
-      chain = @steps.reverse_each.reduce(-> { yield }) do |next_step, step|
-        -> { target.send(step.method, &next_step) }
+    def execute(ctx)
+      chain = @entries.reverse_each.reduce(-> { yield }) do |next_step, entry|
+        -> { entry.layer.new.call(ctx, &next_step) }
       end
       chain.call
+    end
+
+    def find(name)
+      @entries.find { |e| e.name == name }
     end
 
     private
@@ -50,7 +54,7 @@ module Dex
     end
 
     def find_index!(name)
-      idx = @steps.index { |s| s.name == name }
+      idx = @entries.index { |e| e.name == name }
       raise ArgumentError, "pipeline step :#{name} not found" unless idx
       idx
     end

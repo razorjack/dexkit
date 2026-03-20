@@ -37,7 +37,7 @@ module Dex
         h[:retries] = retry_config[:count] if retry_config
         tx_s = settings_for(:transaction)
         h[:transaction] = tx_s.fetch(:enabled, false)
-        h[:pipeline] = pipeline.steps.map(&:name)
+        h[:pipeline] = pipeline.layers.map(&:name)
         h
       end
 
@@ -121,8 +121,8 @@ module Dex
         end
       end
 
-      use TransactionWrapper
-      use CallbackWrapper
+      use Layer::Transaction
+      use Layer::Callback
 
       transaction false
       private :call

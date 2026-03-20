@@ -7,7 +7,7 @@ class TestOperationInheritance < Minitest::Test
     setup_test_database
   end
 
-  # --- Wrappers apply at each inheritance level ---
+  # --- Layers apply at each inheritance level ---
 
   def test_child_operation_is_wrapped
     op = build_operation(parent: build_operation) do
@@ -23,36 +23,32 @@ class TestOperationInheritance < Minitest::Test
     assert_equal "ok", op.new.call
   end
 
-  # --- Each wrapper appears once regardless of depth ---
+  # --- Each layer appears once regardless of depth ---
 
-  def test_wrappers_appear_once_in_child_ancestors
+  def test_layers_appear_once_in_child_pipeline
     parent = build_operation
     child = build_operation(parent: parent)
 
-    wrapper_modules = [
-      Dex::CallbackWrapper, Dex::RescueWrapper, Dex::RecordWrapper,
-      Dex::TransactionWrapper, Dex::LockWrapper, Dex::ResultWrapper
-    ]
+    layer_names = child.pipeline.layers.map(&:name)
+    expected = %i[trace result guard once lock record transaction rescue callback]
 
-    wrapper_modules.each do |mod|
-      count = child.ancestors.count(mod)
-      assert_equal 1, count, "#{mod} appears #{count} times in child, expected 1"
+    expected.each do |name|
+      count = layer_names.count(name)
+      assert_equal 1, count, ":#{name} appears #{count} times in child pipeline, expected 1"
     end
   end
 
-  def test_wrappers_appear_once_in_grandchild_ancestors
+  def test_layers_appear_once_in_grandchild_pipeline
     parent = build_operation
     child = build_operation(parent: parent)
     grandchild = build_operation(parent: child)
 
-    wrapper_modules = [
-      Dex::CallbackWrapper, Dex::RescueWrapper, Dex::RecordWrapper,
-      Dex::TransactionWrapper, Dex::LockWrapper, Dex::ResultWrapper
-    ]
+    layer_names = grandchild.pipeline.layers.map(&:name)
+    expected = %i[trace result guard once lock record transaction rescue callback]
 
-    wrapper_modules.each do |mod|
-      count = grandchild.ancestors.count(mod)
-      assert_equal 1, count, "#{mod} appears #{count} times in grandchild, expected 1"
+    expected.each do |name|
+      count = layer_names.count(name)
+      assert_equal 1, count, ":#{name} appears #{count} times in grandchild pipeline, expected 1"
     end
   end
 
@@ -143,9 +139,9 @@ class TestOperationInheritance < Minitest::Test
     assert_equal :bad_arg, err.code
   end
 
-  # --- ResultWrapper catches halt once ---
+  # --- Result layer catches halt once ---
 
-  def test_result_wrapper_catches_error_once_in_child
+  def test_result_layer_catches_error_once_in_child
     parent = build_operation do
       error :not_found
       def perform = error!(:not_found, "gone")
@@ -156,7 +152,7 @@ class TestOperationInheritance < Minitest::Test
     assert_equal :not_found, err.code
   end
 
-  def test_result_wrapper_returns_success_once_in_grandchild
+  def test_result_layer_returns_success_once_in_grandchild
     grandparent = build_operation do
       def perform = success!(42)
     end

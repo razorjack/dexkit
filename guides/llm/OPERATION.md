@@ -273,7 +273,7 @@ info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 - `info[:callable]` is a full preflight verdict — checks guards AND once blocking statuses; always `false` when props are invalid
 - Once status: `:fresh` (new), `:exists` (would replay), `:expired`, `:pending` (in-flight), `:invalid` (nil key), `:misconfigured` (anonymous op, missing record step, missing column), `:unavailable` (no backend)
 - Guard results include `message:` on failures and `skipped: true` when a guard was skipped via `requires:` dependency
-- Custom middleware can contribute via `_name_explain(instance, info)` class methods
+- Custom layers can contribute via `explain(ctx)` method — returns a hash that appears in explain output under the layer's pipeline name
 
 **Use cases:** console debugging, admin tooling, LLM agent preflight, test assertions.
 

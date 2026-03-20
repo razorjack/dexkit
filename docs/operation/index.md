@@ -38,7 +38,7 @@ Both forms do the same thing: instantiate with properties, then execute the pipe
 
 ## What happens when you call
 
-Behind the scenes, `call` doesn't just run `perform` – it runs it through a pipeline of wrapper steps. The default pipeline, from outermost to innermost:
+Behind the scenes, `call` doesn't just run `perform` – it runs it through a pipeline of middleware layers. The default pipeline, from outermost to innermost:
 
 ```
 trace > result > guard > once > lock > record > transaction > rescue > callbacks > perform

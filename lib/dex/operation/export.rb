@@ -16,7 +16,7 @@ module Dex
         h[:guards] = contract.guards unless contract.guards.empty?
         ctx = _serialize_context(source)
         h[:context] = ctx unless ctx.empty?
-        h[:pipeline] = source.pipeline.steps.map(&:name) if source
+        h[:pipeline] = source.pipeline.layers.map(&:name) if source
         h[:settings] = _serialize_settings(source) if source
         h
       end

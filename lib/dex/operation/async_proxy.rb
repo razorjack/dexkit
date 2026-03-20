@@ -38,7 +38,7 @@ module Dex
       end
 
       def enqueue_record_job
-        @operation.send(:_record_validate_backend!, async: true)
+        validate_record_backend!
         execution_id = Dex::Id.generate("op_")
         record = Dex.record_backend.create_record(
           id: execution_id,
@@ -118,6 +118,13 @@ module Dex
           validate_serializable!(hash)
           hash
         end
+      end
+
+      def validate_record_backend!
+        Dex.record_backend.ensure_fields!(
+          @operation.class.send(:_record_required_fields, async: true),
+          feature: "async recording"
+        )
       end
 
       def validate_serializable!(hash, path: "")

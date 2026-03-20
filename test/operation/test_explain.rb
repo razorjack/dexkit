@@ -458,27 +458,21 @@ class TestOperationExplain < Minitest::Test
 
   # Custom middleware
 
-  def test_custom_middleware_explain_hook
-    class_methods = Module.new do
-      def _rate_limit_explain(instance, info)
-        info[:rate_limit] = { key: "custom", max: 100 }
+  def test_custom_layer_explain_hook
+    layer = Class.new(Dex::Layer) do
+      define_singleton_method(:name) { "Dex::Layer::RateLimit" }
+
+      def call(ctx, &next_step)
+        next_step.call
       end
-    end
 
-    wrapper = Module.new do
-      define_singleton_method(:name) { "RateLimitWrapper" }
-
-      define_method(:included) do |base|
-        base.extend(class_methods)
-        super(base)
+      def explain(ctx)
+        { key: "custom", max: 100 }
       end
-      module_function :included
-
-      define_method(:_rate_limit_wrap) { yield }
     end
 
     op = build_operation do
-      use wrapper
+      use layer, as: :rate_limit
       def perform = "ok"
     end
     info = op.explain
@@ -854,25 +848,20 @@ class TestOperationExplain < Minitest::Test
     assert_equal :default, info[:context][:source][:locale]
   end
 
-  def test_partial_custom_middleware_not_called
+  def test_partial_custom_layer_not_called
     hook_called = false
-    class_methods = Module.new do
-      define_method(:_rate_limit_explain) do |_instance, info|
+    layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
+        next_step.call
+      end
+
+      define_method(:explain) do |ctx|
         hook_called = true
-        info[:rate_limit] = { max: 100 }
+        { max: 100 }
       end
-    end
-    wrapper = Module.new do
-      define_singleton_method(:name) { "RateLimitWrapper" }
-      define_method(:included) do |base|
-        base.extend(class_methods)
-        super(base)
-      end
-      module_function :included
-      define_method(:_rate_limit_wrap) { yield }
     end
     op = build_operation do
-      use wrapper
+      use layer, as: :rate_limit
       prop :name, String
       def perform = "ok"
     end

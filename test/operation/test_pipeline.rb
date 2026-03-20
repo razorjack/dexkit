@@ -9,79 +9,91 @@ class TestOperationPipeline < Minitest::Test
 
   # --- Pipeline class ---
 
-  def test_default_pipeline_step_order
-    names = Dex::Operation.pipeline.steps.map(&:name)
+  def test_default_pipeline_layer_order
+    names = Dex::Operation.pipeline.layers.map(&:name)
     assert_equal %i[trace result guard once lock record transaction rescue callback], names
   end
 
-  def test_pipeline_steps_returns_frozen_list
-    steps = Dex::Operation.pipeline.steps
-    assert steps.frozen?
+  def test_pipeline_layers_returns_frozen_list
+    layers = Dex::Operation.pipeline.layers
+    assert layers.frozen?
   end
 
   def test_pipeline_add_with_before_and_after
     pipeline = Dex::Pipeline.new
-    pipeline.add(:a)
-    pipeline.add(:b)
-    pipeline.add(:c, before: :b)
-    assert_equal %i[a c b], pipeline.steps.map(&:name)
+    pipeline.add(:a, layer: Dex::Layer)
+    pipeline.add(:b, layer: Dex::Layer)
+    pipeline.add(:c, layer: Dex::Layer, before: :b)
+    assert_equal %i[a c b], pipeline.layers.map(&:name)
 
     pipeline2 = Dex::Pipeline.new
-    pipeline2.add(:a)
-    pipeline2.add(:b)
-    pipeline2.add(:c, after: :a)
-    assert_equal %i[a c b], pipeline2.steps.map(&:name)
+    pipeline2.add(:a, layer: Dex::Layer)
+    pipeline2.add(:b, layer: Dex::Layer)
+    pipeline2.add(:c, layer: Dex::Layer, after: :a)
+    assert_equal %i[a c b], pipeline2.layers.map(&:name)
   end
 
   def test_pipeline_add_at_outer_and_inner
     pipeline = Dex::Pipeline.new
-    pipeline.add(:a)
-    pipeline.add(:b, at: :outer)
-    assert_equal %i[b a], pipeline.steps.map(&:name)
+    pipeline.add(:a, layer: Dex::Layer)
+    pipeline.add(:b, layer: Dex::Layer, at: :outer)
+    assert_equal %i[b a], pipeline.layers.map(&:name)
 
     pipeline2 = Dex::Pipeline.new
-    pipeline2.add(:a)
-    pipeline2.add(:b, at: :inner)
-    assert_equal %i[a b], pipeline2.steps.map(&:name)
+    pipeline2.add(:a, layer: Dex::Layer)
+    pipeline2.add(:b, layer: Dex::Layer, at: :inner)
+    assert_equal %i[a b], pipeline2.layers.map(&:name)
   end
 
   def test_pipeline_remove
     pipeline = Dex::Pipeline.new
-    pipeline.add(:a)
-    pipeline.add(:b)
-    pipeline.add(:c)
+    pipeline.add(:a, layer: Dex::Layer)
+    pipeline.add(:b, layer: Dex::Layer)
+    pipeline.add(:c, layer: Dex::Layer)
     pipeline.remove(:b)
-    assert_equal %i[a c], pipeline.steps.map(&:name)
+    assert_equal %i[a c], pipeline.layers.map(&:name)
   end
 
   def test_pipeline_error_cases
     # Unknown step in before
     pipeline = Dex::Pipeline.new
-    pipeline.add(:a)
-    err1 = assert_raises(ArgumentError) { pipeline.add(:b, before: :z) }
+    pipeline.add(:a, layer: Dex::Layer)
+    err1 = assert_raises(ArgumentError) { pipeline.add(:b, layer: Dex::Layer, before: :z) }
     assert_match(/pipeline step :z not found/, err1.message)
 
     # Unknown step in after
-    err2 = assert_raises(ArgumentError) { pipeline.add(:b, after: :z) }
+    err2 = assert_raises(ArgumentError) { pipeline.add(:b, layer: Dex::Layer, after: :z) }
     assert_match(/pipeline step :z not found/, err2.message)
 
     # Multiple positioning args
-    err3 = assert_raises(ArgumentError) { pipeline.add(:b, before: :a, after: :a) }
+    err3 = assert_raises(ArgumentError) { pipeline.add(:b, layer: Dex::Layer, before: :a, after: :a) }
     assert_match(/specify only one/, err3.message)
 
     # Invalid at value
     pipeline2 = Dex::Pipeline.new
-    err4 = assert_raises(ArgumentError) { pipeline2.add(:a, at: :middle) }
+    err4 = assert_raises(ArgumentError) { pipeline2.add(:a, layer: Dex::Layer, at: :middle) }
     assert_match(/at: must be :outer or :inner/, err4.message)
   end
 
   def test_pipeline_dup_returns_independent_copy
     original = Dex::Pipeline.new
-    original.add(:a)
+    original.add(:a, layer: Dex::Layer)
     copy = original.dup
-    copy.add(:b)
-    assert_equal %i[a], original.steps.map(&:name)
-    assert_equal %i[a b], copy.steps.map(&:name)
+    copy.add(:b, layer: Dex::Layer)
+    assert_equal %i[a], original.layers.map(&:name)
+    assert_equal %i[a b], copy.layers.map(&:name)
+  end
+
+  def test_pipeline_find
+    pipeline = Dex::Pipeline.new
+    pipeline.add(:a, layer: Dex::Layer)
+    pipeline.add(:b, layer: Dex::Layer)
+
+    entry = pipeline.find(:a)
+    assert_equal :a, entry.name
+    assert_equal Dex::Layer, entry.layer
+
+    assert_nil pipeline.find(:nonexistent)
   end
 
   # --- Pipeline inheritance ---
@@ -90,27 +102,27 @@ class TestOperationPipeline < Minitest::Test
     parent = build_operation
     child = build_operation(parent: parent)
 
-    parent_steps = parent.pipeline.steps.map(&:name)
-    child_steps = child.pipeline.steps.map(&:name)
-    assert_equal parent_steps, child_steps
+    parent_layers = parent.pipeline.layers.map(&:name)
+    child_layers = child.pipeline.layers.map(&:name)
+    assert_equal parent_layers, child_layers
     refute_same parent.pipeline, child.pipeline
   end
 
   # --- use DSL ---
 
-  def test_use_adds_custom_wrapper
+  def test_use_adds_custom_layer
     log = []
-    wrapper = Module.new do
-      define_method(:_custom_wrap) do |&block|
+    layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :before
-        result = block.call
+        result = next_step.call
         log << :after
         result
       end
     end
 
     op = build_operation do
-      use wrapper, as: :custom
+      use layer, as: :custom
       def perform = "done"
     end
 
@@ -119,36 +131,17 @@ class TestOperationPipeline < Minitest::Test
     assert_equal %i[before after], log
   end
 
-  def test_use_with_as_and_wrap_overrides
-    log = []
-    wrapper = Module.new do
-      define_method(:_my_method) do |&block|
-        log << :wrapped
-        block.call
-      end
-    end
-
-    op = build_operation do
-      use wrapper, as: :custom, wrap: :_my_method
-      def perform = "ok"
-    end
-
-    result = op.new.call
-    assert_equal "ok", result
-    assert_equal [:wrapped], log
-  end
-
   def test_use_with_before_positioning
     log = []
-    wrapper = Module.new do
-      define_method(:_audit_wrap) do |&block|
+    layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :audit
-        block.call
+        next_step.call
       end
     end
 
     op = Class.new(Dex::Operation) do
-      use wrapper, as: :audit, before: :callback
+      use layer, as: :audit, before: :callback
       define_method(:perform) do
         log << :perform
         "ok"
@@ -159,65 +152,89 @@ class TestOperationPipeline < Minitest::Test
     assert_equal %i[audit perform], log
   end
 
-  def test_use_derives_step_name_from_module
-    wrapper = Module.new
-    # Anonymous modules need explicit as:
+  def test_use_derives_layer_name_from_class
+    layer = Class.new(Dex::Layer)
+    # Anonymous classes need explicit as:
     err = assert_raises(ArgumentError) do
-      build_operation { use wrapper }
+      build_operation { use layer }
     end
-    assert_match(/anonymous modules require explicit as:/, err.message)
+    assert_match(/anonymous layer classes require explicit as:/, err.message)
+  end
+
+  def test_use_strips_layer_suffix_from_name
+    layer = Class.new(Dex::Layer) do
+      define_singleton_method(:name) { "RateLimitLayer" }
+    end
+    op = build_operation do
+      use layer
+      def perform = "ok"
+    end
+    assert_includes op.pipeline.layers.map(&:name), :rate_limit
+  end
+
+  def test_use_rejects_non_layer_class
+    err = assert_raises(ArgumentError) do
+      build_operation { use Module.new, as: :bad }
+    end
+    assert_match(/Dex::Layer subclass/, err.message)
+
+    err2 = assert_raises(ArgumentError) do
+      build_operation { use String, as: :bad }
+    end
+    assert_match(/Dex::Layer subclass/, err2.message)
   end
 
   def test_use_on_subclass_does_not_affect_parent
     parent = build_operation { def perform = "parent" }
-    parent_step_count = parent.pipeline.steps.size
+    parent_layer_count = parent.pipeline.layers.size
 
     log = []
-    wrapper = Module.new do
-      define_method(:_extra_wrap) do |&block|
+    layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :extra
-        block.call
+        next_step.call
       end
     end
 
     child = build_operation(parent: parent) do
-      use wrapper, as: :extra
+      use layer, as: :extra
       def perform = "child"
     end
 
-    assert_equal parent_step_count, parent.pipeline.steps.size
-    assert_equal parent_step_count + 1, child.pipeline.steps.size
+    assert_equal parent_layer_count, parent.pipeline.layers.size
+    assert_equal parent_layer_count + 1, child.pipeline.layers.size
 
     child.new.call
     assert_equal [:extra], log
   end
 
-  def test_use_with_bad_before_does_not_include_module
-    wrapper = Module.new do
-      def _leaked_wrap(&block) = block.call
+  def test_use_with_bad_before_does_not_add_layer
+    layer = Class.new(Dex::Layer) do
+      module_eval do
+        const_set(:DSL, Module.new)
+      end
     end
 
     op = build_operation
+    original_count = op.pipeline.layers.size
     assert_raises(ArgumentError) do
-      op.use wrapper, as: :leaked, before: :nonexistent
+      op.use layer, as: :leaked, before: :nonexistent
     end
 
-    refute op.ancestors.include?(wrapper)
+    assert_equal original_count, op.pipeline.layers.size
   end
 
   def test_parent_use_after_child_creation_does_not_affect_child
     parent = build_operation
     child = build_operation(parent: parent)
 
-    child_steps_before = child.pipeline.steps.map(&:name)
+    child_layers_before = child.pipeline.layers.map(&:name)
 
-    wrapper = Module.new do
-      def _late_wrap(&block) = block.call
-    end
-    parent.use wrapper, as: :late
+    layer = Class.new(Dex::Layer)
+    parent.use layer, as: :late
 
-    assert_includes parent.pipeline.steps.map(&:name), :late
-    assert_equal child_steps_before, child.pipeline.steps.map(&:name)
+    assert_includes parent.pipeline.layers.map(&:name), :late
+    assert_equal child_layers_before, child.pipeline.layers.map(&:name)
   end
 
   # --- Pipeline execute ---
@@ -226,32 +243,66 @@ class TestOperationPipeline < Minitest::Test
     log = []
     pipeline = Dex::Pipeline.new
 
-    wrapper_mod = Module.new do
-      define_method(:_outer_wrap) do |&block|
+    outer_layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :outer_start
-        result = block.call
+        result = next_step.call
         log << :outer_end
         result
       end
+    end
 
-      define_method(:_inner_wrap) do |&block|
+    inner_layer = Class.new(Dex::Layer) do
+      define_method(:call) do |ctx, &next_step|
         log << :inner_start
-        result = block.call
+        result = next_step.call
         log << :inner_end
         result
       end
     end
 
-    op = build_operation do
-      include wrapper_mod
+    pipeline.add(:outer, layer: outer_layer)
+    pipeline.add(:inner, layer: inner_layer)
 
-      def perform = "done"
+    op = build_operation { def perform = "done" }
+    ctx = Dex::Execution.new(op.new)
+    pipeline.execute(ctx) { "done" }
+    assert_equal %i[outer_start inner_start inner_end outer_end], log
+  end
+
+  # --- Layer with DSL and InstanceMethods ---
+
+  def test_use_wires_dsl_and_instance_methods
+    layer = Class.new(Dex::Layer) do
+      const_set(:DSL, Module.new {
+        def custom_setting(val)
+          set(:custom, value: val)
+        end
+      })
+
+      const_set(:InstanceMethods, Module.new {
+        def custom_note(text)
+          @_custom_notes ||= []
+          @_custom_notes << text
+        end
+      })
+
+      define_method(:call) do |ctx, &next_step|
+        next_step.call
+      end
     end
 
-    pipeline.add(:outer)
-    pipeline.add(:inner)
+    op = build_operation do
+      use layer, as: :custom
+      custom_setting "hello"
+      def perform
+        custom_note "test"
+        "done"
+      end
+    end
 
-    pipeline.execute(op.new) { op.new.send(:perform) }
-    assert_equal %i[outer_start inner_start inner_end outer_end], log
+    assert_equal "hello", op.settings_for(:custom)[:value]
+    result = op.new.call
+    assert_equal "done", result
   end
 end
