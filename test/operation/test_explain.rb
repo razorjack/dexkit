@@ -31,7 +31,7 @@ class TestOperationExplain < Minitest::Test
   def test_all_keys_present
     op = build_operation { def perform = "ok" }
     info = op.explain
-    expected = %i[operation props context guards once lock record transaction rescue_from callbacks pipeline callable]
+    expected = %i[operation props context guards lock transaction rescue_from callbacks pipeline callable]
     assert_equal expected.sort, info.keys.sort
   end
 
@@ -201,91 +201,6 @@ class TestOperationExplain < Minitest::Test
     refute called
   end
 
-  # Once
-
-  def test_once_inactive_when_not_declared
-    op = build_operation { def perform = "ok" }
-    info = op.explain
-    assert_equal({ active: false }, info[:once])
-  end
-
-  def test_once_active_with_key
-    op = build_operation do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    info = op.explain(order_id: 42)
-    assert info[:once][:active]
-    assert_includes info[:once][:key], "order_id=42"
-    assert_nil info[:once][:expires_in]
-  end
-
-  def test_once_with_expires_in
-    op = build_operation do
-      prop :order_id, Integer
-      once :order_id, expires_in: 3600
-      def perform = "ok"
-    end
-    info = op.explain(order_id: 1)
-    assert_equal 3600, info[:once][:expires_in]
-  end
-
-  def test_once_valid_statuses
-    # :unavailable without backend
-    unavailable_op = define_operation(:OnceExplainNoBackend) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    info = unavailable_op.explain(order_id: 1)
-    assert_equal :unavailable, info[:once][:status]
-
-    with_recording do
-      # :fresh — no prior execution
-      fresh_op = define_operation(:OnceExplainFresh) do
-        prop :order_id, Integer
-        once :order_id
-        def perform = "ok"
-      end
-      info = fresh_op.explain(order_id: 999)
-      assert_equal :fresh, info[:once][:status]
-
-      # :exists — after execution
-      exists_op = define_operation(:OnceExplainExists) do
-        prop :order_id, Integer
-        once :order_id
-        def perform = "ok"
-      end
-      exists_op.call(order_id: 77)
-      info = exists_op.explain(order_id: 77)
-      assert_equal :exists, info[:once][:status]
-
-      # :expired — after expiry
-      expired_op = define_operation(:OnceExplainExpired) do
-        prop :order_id, Integer
-        once :order_id, expires_in: 3600
-        def perform = "ok"
-      end
-      expired_op.call(order_id: 55)
-      key = expired_op._once_build_scoped_key(order_id: 55)
-      OperationRecord.where(once_key: key).update_all(once_key_expires_at: Time.now - 7200)
-      info = expired_op.explain(order_id: 55)
-      assert_equal :expired, info[:once][:status]
-
-      # :pending — record exists in pending state
-      pending_op = define_operation(:OnceExplainPending) do
-        prop :order_id, Integer
-        once :order_id
-        def perform = "ok"
-      end
-      key = pending_op._once_build_scoped_key(order_id: 88)
-      OperationRecord.create!(name: "OnceExplainPending", once_key: key, status: "pending")
-      info = pending_op.explain(order_id: 88)
-      assert_equal :pending, info[:once][:status]
-    end
-  end
-
   # Lock
 
   def test_lock_inactive_when_not_declared
@@ -322,61 +237,6 @@ class TestOperationExplain < Minitest::Test
     end
     info = op.explain(order_id: 7)
     assert_equal "order:7", info[:lock][:key]
-  end
-
-  # Record
-
-  def test_record_enabled_by_default_with_backend
-    op = define_operation(:RecordExplainEnabled) { def perform = "ok" }
-    with_recording do
-      info = op.explain
-      assert info[:record][:enabled]
-      assert info[:record][:params]
-      assert info[:record][:result]
-    end
-  end
-
-  def test_record_disabled_without_backend
-    op = build_operation { def perform = "ok" }
-    info = op.explain
-    assert_equal({ enabled: false }, info[:record])
-  end
-
-  def test_record_disabled_explicitly
-    op = define_operation(:RecordExplainDisabled) do
-      record false
-      def perform = "ok"
-    end
-    with_recording do
-      info = op.explain
-      assert_equal({ enabled: false }, info[:record])
-    end
-  end
-
-  def test_record_params_and_result_flags
-    op = define_operation(:RecordExplainFlags) do
-      record params: false, result: false
-      def perform = "ok"
-    end
-    with_recording do
-      info = op.explain
-      assert info[:record][:enabled]
-      refute info[:record][:params]
-      refute info[:record][:result]
-    end
-  end
-
-  def test_record_reports_misconfigured_backend
-    op = define_operation(:RecordExplainMisconfigured) { def perform = "ok" }
-
-    with_recording(record_class: MinimalOperationRecord) do
-      info = op.explain
-
-      assert info[:record][:enabled]
-      assert_equal :misconfigured, info[:record][:status]
-      assert_includes info[:record][:missing_fields], "status"
-      refute info[:callable]
-    end
   end
 
   # Transaction
@@ -442,7 +302,7 @@ class TestOperationExplain < Minitest::Test
   def test_pipeline_steps
     op = build_operation { def perform = "ok" }
     info = op.explain
-    assert_equal %i[trace result guard once lock record transaction rescue callback], info[:pipeline]
+    assert_equal %i[trace result guard lock transaction rescue callback], info[:pipeline]
   end
 
   # Callable
@@ -511,15 +371,6 @@ class TestOperationExplain < Minitest::Test
     assert_empty info[:guards][:results]
     assert info[:callable]
 
-    # Once step removed
-    once_op = build_operation do
-      prop :order_id, Integer
-      once :order_id
-      pipeline.remove(:once)
-      def perform = "ok"
-    end
-    assert_equal({ active: false }, once_op.explain(order_id: 1)[:once])
-
     # Lock step removed
     lock_op = build_operation do
       advisory_lock "my_lock"
@@ -550,119 +401,6 @@ class TestOperationExplain < Minitest::Test
       def perform = "ok"
     end
     assert_equal({}, rescue_op.explain[:rescue_from])
-  end
-
-  def test_removed_record_step_shows_disabled
-    op = define_operation(:RemovedRecordExplain) do
-      pipeline.remove(:record)
-      def perform = "ok"
-    end
-    with_recording do
-      info = op.explain
-      assert_equal({ enabled: false }, info[:record])
-    end
-  end
-
-  # Once misconfigured / invalid statuses
-
-  def test_once_misconfigured_and_invalid_statuses
-    # :invalid — nil key
-    nil_key_op = define_operation(:OnceExplainNilKey) do
-      once { nil }
-      def perform = "ok"
-    end
-    with_recording do
-      info = nil_key_op.explain
-      assert info[:once][:active]
-      assert_nil info[:once][:key]
-      assert_equal :invalid, info[:once][:status]
-    end
-
-    # :misconfigured — missing once_key column
-    no_column_op = define_operation(:OnceExplainNoColumn) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    with_recording(record_class: MinimalOperationRecord) do
-      info = no_column_op.explain(order_id: 1)
-      assert_equal :misconfigured, info[:once][:status]
-    end
-
-    # :misconfigured — anonymous operation
-    anon_op = build_operation do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    with_recording do
-      info = anon_op.explain(order_id: 1)
-      assert_equal :misconfigured, info[:once][:status]
-    end
-
-    # :misconfigured — record step removed
-    removed_op = define_operation(:OnceExplainNoRecord) do
-      prop :order_id, Integer
-      once :order_id
-      pipeline.remove(:record)
-      def perform = "ok"
-    end
-    with_recording do
-      info = removed_op.explain(order_id: 1)
-      assert_equal :misconfigured, info[:once][:status]
-    end
-
-    # :misconfigured — missing expires column
-    no_expiry_op = define_operation(:OnceExplainMisconfigured) do
-      prop :order_id, Integer
-      once :order_id, expires_in: 3600
-      def perform = "ok"
-    end
-    with_recording(record_class: OnceNoExpiryRecord) do
-      info = no_expiry_op.explain(order_id: 1)
-      assert_equal :misconfigured, info[:once][:status]
-    end
-  end
-
-  # Callable reflects once status
-
-  def test_callable_reflects_once_status
-    # Not callable when pending
-    pending_op = define_operation(:CallableOncePending) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    with_recording do
-      key = pending_op._once_build_scoped_key(order_id: 99)
-      OperationRecord.create!(name: "CallableOncePending", once_key: key, status: "pending")
-      info = pending_op.explain(order_id: 99)
-      assert_equal :pending, info[:once][:status]
-      refute info[:callable]
-    end
-
-    # Not callable when unavailable (no backend)
-    unavailable_op = define_operation(:CallableOnceNoBackend) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    info = unavailable_op.explain(order_id: 1)
-    assert_equal :unavailable, info[:once][:status]
-    refute info[:callable]
-
-    # Callable when exists (already ran)
-    exists_op = define_operation(:CallableOnceExists) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    with_recording do
-      exists_op.call(order_id: 50)
-      info = exists_op.explain(order_id: 50)
-      assert_equal :exists, info[:once][:status]
-      assert info[:callable]
-    end
   end
 
   # Transaction reflects adapter setting
@@ -732,14 +470,11 @@ class TestOperationExplain < Minitest::Test
       rescue_from ArgumentError, as: :bad_input
       def perform = "ok"
     end
-    with_recording do
-      info = op.explain(name: 123)
-      assert info[:record][:enabled]
-      assert info[:transaction][:enabled]
-      assert_equal({ "ArgumentError" => :bad_input }, info[:rescue_from])
-      assert_equal({ before: 1, after: 1, around: 0 }, info[:callbacks])
-      assert_equal %i[trace result guard once lock record transaction rescue callback], info[:pipeline]
-    end
+    info = op.explain(name: 123)
+    assert info[:transaction][:enabled]
+    assert_equal({ "ArgumentError" => :bad_input }, info[:rescue_from])
+    assert_equal({ before: 1, after: 1, around: 0 }, info[:callbacks])
+    assert_equal %i[trace result guard lock transaction rescue callback], info[:pipeline]
   end
 
   def test_partial_guards_not_evaluated
@@ -751,20 +486,6 @@ class TestOperationExplain < Minitest::Test
     info = op.explain(name: 123)
     refute info[:guards][:passed]
     assert_empty info[:guards][:results]
-  end
-
-  def test_partial_once_shows_active_with_invalid_key
-    op = define_operation(:PartialOnce) do
-      prop :order_id, Integer
-      once :order_id
-      def perform = "ok"
-    end
-    with_recording do
-      info = op.explain(order_id: "bad")
-      assert info[:once][:active]
-      assert_nil info[:once][:key]
-      assert_equal :invalid, info[:once][:status]
-    end
   end
 
   def test_partial_lock_key_resolution

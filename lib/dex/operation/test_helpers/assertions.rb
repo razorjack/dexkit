@@ -151,7 +151,8 @@ module Dex
         klass.new(**params).async(**async_opts).call
         new_jobs = enqueued_jobs[before_count..]
         dex_job = new_jobs.find { |j|
-          j[:job] == Dex::Operation::DirectJob || j[:job] == Dex::Operation::RecordJob
+          j[:job] == Dex::Operation::DirectJob ||
+            (defined?(Dex::Operation::TicketJob) && j[:job] == Dex::Operation::TicketJob)
         }
         assert dex_job,
           "Expected #{klass.name || klass} to enqueue an async job, but none were enqueued"

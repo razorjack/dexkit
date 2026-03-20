@@ -149,23 +149,18 @@ class TestTypesRef < Minitest::Test
     assert_equal model.id, result.id
   end
 
-  def test_recording_saves_ids_not_full_objects
+  def test_props_to_h_serializes_refs_as_ids
     model = TestModel.create!(name: "Test")
 
-    with_recording do
-      op = define_operation(:TestRefRecording) do
-        prop :model, _Ref(TestModel)
-        success _Ref(TestModel)
+    op_class = define_operation(:TestRefSerialization) do
+      prop :model, _Ref(TestModel)
+      success _Ref(TestModel)
 
-        define_method(:perform) { model }
-      end
-
-      op.new(model: model.id).call
-
-      record = OperationRecord.last
-      assert_equal({ "model" => model.id }, record.params)
-      assert_equal model.id, record.result
+      define_method(:perform) { model }
     end
+
+    op = op_class.new(model: model.id)
+    assert_equal({ "model" => model.id }, op.props_to_h)
   end
 
   # === Lock option tests ===

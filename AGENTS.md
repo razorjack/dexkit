@@ -25,7 +25,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 6. **Fail fast, fail loud** — invalid inputs, undeclared codes, type mismatches raise immediately. No silent failures.
 7. **Prescriptive error messages** — every error tells the user what they did, why it's wrong, and what to do instead. Include the class name, the invalid value, and the valid options. `"Orders::Place declares unknown error code :not_found. Declared codes: [:out_of_stock, :payment_failed]"` — not just `"unknown error code"`.
 8. **Declare intent, enforce mechanically** — contracts are declared at the class level and enforced at runtime. Rules live in code, not in documentation.
-9. **Own the mechanics, not the domain** — Dex decides pipeline order, when callbacks fire, how transactions wrap, where recording happens. It never decides what a valid order is or how to charge a payment. `perform` is the user's territory.
+9. **Own the mechanics, not the domain** — Dex decides pipeline order, when callbacks fire, how transactions wrap. It never decides what a valid order is or how to charge a payment. `perform` is the user's territory.
 10. **Defend boundaries, trust internals** — validate at every public entry point (DSL methods, `new`, `call`). Inside the implementation, trust that validated data is correct. Deep-copy mutable state when exposing it through public readers.
 11. **Isolate state** — fiber-local storage, no global mutation, `ensure` blocks for cleanup. Every `push` has a `pop`. Every state change is reversible on error.
 
@@ -33,7 +33,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 
 **DSL methods are declarations, not commands.** `error :not_found` declares an error code. `transaction true` declares transactional behavior. They read as "this operation *is*" not "do this."
 
-**Kwargs over positional for 2+ arguments.** `record result: false` not `record(false, true)`. Single boolean/symbol arguments are fine positional: `transaction false`, `async :sidekiq`.
+**Kwargs over positional for 2+ arguments.** Single boolean/symbol arguments are fine positional: `transaction false`, `async :sidekiq`.
 
 **Blocks for behavior, values for configuration.** `guard :insufficient_funds, "message" do ... end` (behavior) vs `transaction true` (configuration).
 
@@ -74,9 +74,7 @@ lib/
       trace.rb           # Dex::Layer::Trace
       result.rb          # Dex::Layer::Result (error!/success! DSL + halt interception)
       guard.rb           # Dex::Layer::Guard (inline preconditions)
-      once.rb            # Dex::Layer::Once (idempotency)
       lock.rb            # Dex::Layer::Lock (advisory locking)
-      record.rb          # Dex::Layer::Record (DB recording)
       transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
       rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
       callback.rb        # Dex::Layer::Callback (before/after/around)
@@ -90,12 +88,8 @@ lib/
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
       outcome.rb         # Operation::Ok, Err, SafeProxy
       async_proxy.rb     # Operation::AsyncProxy
-      record_backend.rb  # Operation::RecordBackend (factory + Base class)
-      record_backend/
-        active_record_adapter.rb # RecordBackend::ActiveRecordAdapter
-        mongoid_adapter.rb       # RecordBackend::MongoidAdapter
       transaction_adapter.rb # Operation::TransactionAdapter (ActiveRecord adapter)
-      jobs.rb            # const_missing + lazy DirectJob/RecordJob
+      jobs.rb            # const_missing + lazy DirectJob/TicketJob
       ticket.rb          # Dex::Operation::Ticket (async handle, outcome reconstruction, wait/wait!)
       test_helpers.rb    # Dex::Operation::TestHelpers + Dex::Operation::TestWrapper
       test_helpers/
@@ -171,8 +165,8 @@ lib/
 test/
   test_helper.rb         # Minitest setup
   support/
-    operation_helpers.rb # define_operation(), with_recording()
-    database_helpers.rb  # setup_test_database()
+    operation_helpers.rb # define_operation(), with_ticket_class()
+    database_helpers.rb  # setup_test_database(), setup_ticket_database()
     event_helpers.rb     # define_event(), build_event(), define_handler(), build_handler()
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
@@ -210,7 +204,7 @@ test/
 
 Pipeline behaviors are implemented as `Dex::Layer` subclasses under `lib/dex/layer/`. Each layer is a class with `call(ctx, &next_step)` that wraps execution. `ctx` is a `Dex::Execution` with `.operation` (the instance) and `.id` (execution ID). Layers provide DSL via a `DSL` module (extended onto Operation by `use`) and user-facing methods via an `InstanceMethods` module (included into Operation by `use`). Layer classes shared between Operation and Handler (currently `Layer::Transaction` and `Layer::Callback`) are used by both via `use`. New layers go in `lib/dex/layer/` as their own file. See existing layers for reference.
 
-**Naming internal methods**: The `_underscore` prefix is used exclusively on private methods that end up in a class the user inherits from — `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, `Dex::Form`, or `Dex::Query`. This includes DSL modules extended onto those classes (e.g., `Layer::Record::DSL` → `_record_required_fields`), modules `extend`ed onto those classes (e.g., `Operation::Export`), and direct definitions on those classes. The prefix prevents collisions with user-defined methods in subclasses. Layer classes themselves (`Dex::Layer::Record`, etc.) use plain method names — `enabled?`, `save!`, `base_attrs` — because they have full namespace isolation. Standalone classes and modules that users never inherit from (e.g., `Ticket`, `AsyncProxy`, `Pipeline`, `Tool`, `TypeSerializer`, `Trace`, `TestLog`) use plain method names — no underscore prefix.
+**Naming internal methods**: The `_underscore` prefix is used exclusively on private methods that end up in a class the user inherits from — `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, `Dex::Form`, or `Dex::Query`. This includes DSL modules extended onto those classes (e.g., `Layer::Guard::DSL` → `_guard_definitions`), modules `extend`ed onto those classes (e.g., `Operation::Export`), and direct definitions on those classes. The prefix prevents collisions with user-defined methods in subclasses. Layer classes themselves (`Dex::Layer::Guard`, etc.) use plain method names — `enabled?`, `evaluate` — because they have full namespace isolation. Standalone classes and modules that users never inherit from (e.g., `Ticket`, `AsyncProxy`, `Pipeline`, `Tool`, `TypeSerializer`, `Trace`, `TestLog`) use plain method names — no underscore prefix.
 
 ## Process
 
@@ -266,7 +260,7 @@ bundle exec rake test
 
 Tests that verify dexkit works without ActiveRecord. Gated behind `DEX_PROBE_TESTS=1` (slow locally — subprocess-per-test). When working on Mongoid-only compatibility, boot behavior, or optional dependency detection, run with `DEX_PROBE_TESTS=1`. CI runs these automatically.
 
-**DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `record`, `advisory_lock`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
+**DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `advisory_lock`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
 
 ## Finishing Up
 

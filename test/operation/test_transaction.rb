@@ -138,23 +138,16 @@ class TestOperationTransaction < Minitest::Test
     assert_equal({ status: "success", count: 1 }, result)
   end
 
-  def test_record_save_outside_transaction
-    with_recording do
-      op = define_operation(:TestRecordOutsideTransaction) do
-        prop :name, String
-        def perform
-          TestModel.create!(name: "TestModel")
-          raise "Error"
-        end
+  def test_transaction_rollback_does_not_affect_outer_state
+    op = build_operation do
+      def perform
+        TestModel.create!(name: "TestModel")
+        raise "Error"
       end
-
-      assert_raises(RuntimeError) { op.new(name: "Test").call }
-
-      # Test model rolled back, but operation record persists (recorded outside transaction)
-      assert_equal 1, OperationRecord.count
-      assert_equal "failed", OperationRecord.last.status
-      assert_equal 0, TestModel.count
     end
+
+    assert_raises(RuntimeError) { op.new.call }
+    assert_equal 0, TestModel.count
   end
 
   def test_multiple_database_operations_in_transaction

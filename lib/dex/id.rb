@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "securerandom"
+require "uri"
 
 module Dex
   module Id
@@ -111,6 +112,16 @@ module Dex
       end
     end
     private_class_method :validate_random_width!
+
+    def scope_key(namespace, **components)
+      raise ArgumentError, "namespace must be a non-empty String" unless namespace.is_a?(String) && !namespace.empty?
+      raise ArgumentError, "at least one component is required" if components.empty?
+
+      segments = components.sort_by { |k, _| k.to_s }.map do |k, v|
+        "#{k}=#{URI.encode_www_form_component(v.to_s)}"
+      end
+      "#{namespace}/#{segments.join("/")}"
+    end
 
     def validate_base58!(payload, original_id)
       payload.each_char do |char|

@@ -47,6 +47,35 @@ Dex::Id.generate("ord_", random: 16)  # 8 timestamp + 16 random = 24-char payloa
 
 The default is right for virtually all use cases. See [Collision resistance](#collision-resistance) for guidance on when shorter widths are safe.
 
+## Scope keys
+
+`Dex::Id.scope_key` generates deterministic, URL-safe keys from a namespace and named components. Useful for idempotency keys, cache keys, or any scenario where you need a stable string derived from structured data:
+
+```ruby
+Dex::Id.scope_key("Order::Place", customer_id: 42, product_id: 7)
+# => "Order::Place/customer_id=42/product_id=7"
+
+Dex::Id.scope_key("charge", order_id: 99)
+# => "charge/order_id=99"
+```
+
+Components are sorted alphabetically by key, so the output is deterministic regardless of argument order. Values are URL-encoded for safety:
+
+```ruby
+Dex::Id.scope_key("import", source: "file/path", id: "a&b")
+# => "import/id=a%26b/source=file%2Fpath"
+```
+
+Validation:
+
+```ruby
+Dex::Id.scope_key("", foo: 1)
+# → ArgumentError: namespace must be a non-empty String
+
+Dex::Id.scope_key("ns")
+# → ArgumentError: at least one component is required
+```
+
 ## Parse
 
 Parse an ID back into its components:

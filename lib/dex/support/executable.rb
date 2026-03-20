@@ -42,15 +42,23 @@ module Dex
       end
     end
 
+    def meta(**values)
+      @_dex_meta ||= {}
+      @_dex_meta.merge!(values)
+      self
+    end
+
     def call
-      record_id = defined?(@_dex_record_id) ? @_dex_record_id : nil
       execution_id = defined?(@_dex_execution_id) ? @_dex_execution_id : nil
-      ctx = Execution.new(self, id: execution_id, record_id: record_id)
+      meta = defined?(@_dex_meta) ? @_dex_meta : nil
+      ticketed = defined?(@_dex_ticketed) && @_dex_ticketed
+      ctx = Execution.new(self, id: execution_id, meta: meta, ticketed: ticketed)
       self.class.pipeline.execute(ctx) { perform }
     ensure
       @_dex_execution_id = ctx&.id
       @_dex_trace_id = ctx&.trace_id
-      @_dex_record_id = ctx&.record_id
+      @_dex_ticketed = false
+      @_dex_meta = nil
     end
   end
 end

@@ -132,7 +132,7 @@ This is especially useful inside transactions to prevent race conditions.
 
 ## Serialization
 
-Properties serialize cleanly for async jobs and recording. Ref types serialize as IDs, everything else uses `.as_json`:
+Properties serialize cleanly for async jobs. Ref types serialize as IDs, everything else uses `.as_json`:
 
 ```ruby
 class Order::Charge < Dex::Operation

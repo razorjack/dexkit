@@ -10,10 +10,10 @@ module Dex
 
       def call
         ensure_active_job_loaded!
-        if use_record_strategy?
-          enqueue_record_job
+        if Dex.ticket_class
+          enqueue_with_ticket
         else
-          enqueue_direct_job
+          enqueue_direct
         end
       end
 
@@ -25,56 +25,45 @@ module Dex
 
       private
 
-      def enqueue_direct_job
+      def enqueue_direct
         job = apply_options(Operation::DirectJob)
         payload = {
           class_name: operation_class_name,
           params: serialized_params,
-          trace: Dex::Trace.dump
+          trace: Dex::Trace.dump,
+          meta: serialized_meta
         }
-        apply_once_payload!(payload)
-        job = job.perform_later(**payload)
+        job = job.perform_later(**payload.compact)
         Operation::Ticket.new(record: nil, job: job)
       end
 
-      def enqueue_record_job
-        validate_record_backend!
-        execution_id = Dex::Id.generate("op_")
-        record = Dex.record_backend.create_record(
-          id: execution_id,
+      def enqueue_with_ticket
+        validate_ticket_class!
+        ctx_id = Dex::Id.generate("op_")
+        record = Dex.ticket_class.create!(
+          execution_id: ctx_id,
           name: operation_class_name,
           params: serialized_params,
           status: "pending"
         )
         begin
-          job = apply_options(Operation::RecordJob)
+          job = apply_options(Operation::TicketJob)
           payload = {
             class_name: operation_class_name,
-            record_id: record.id.to_s,
-            trace: Dex::Trace.dump
+            record_pk: record.id.to_s,
+            trace: Dex::Trace.dump,
+            meta: serialized_meta
           }
-          apply_once_payload!(payload)
-          job = job.perform_later(**payload)
+          job = job.perform_later(**payload.compact)
           Operation::Ticket.new(record: record, job: job)
         rescue => e
           begin
             record.destroy
           rescue => destroy_error
-            Dex.warn("Failed to clean up pending record #{record.id}: #{destroy_error.message}")
+            Dex.warn("Failed to clean up pending ticket record #{record.id}: #{destroy_error.message}")
           end
           raise e
         end
-      end
-
-      def use_record_strategy?
-        return false unless Dex.record_backend
-        return false unless @operation.class.name
-
-        record_settings = @operation.class.settings_for(:record)
-        return false if record_settings[:enabled] == false
-        return false if record_settings[:params] == false
-
-        true
       end
 
       def apply_options(job_class)
@@ -91,16 +80,32 @@ module Dex
         raise LoadError, "ActiveJob is required for async operations. Add 'activejob' to your Gemfile."
       end
 
-      def apply_once_payload!(payload)
-        return unless @operation.instance_variable_defined?(:@_once_key_explicit) &&
-          @operation.instance_variable_get(:@_once_key_explicit)
+      def validate_ticket_class!
+        klass = Dex.ticket_class
+        cached = self.class.instance_variable_get(:@_ticket_class_validated)
+        return if cached == klass.object_id
 
-        once_key = @operation.instance_variable_get(:@_once_key)
-        if once_key
-          payload[:once_key] = once_key
-        else
-          payload[:once_bypass] = true
+        missing_fields = %w[execution_id name status params result error_code error_message error_details]
+          .reject do |f|
+            klass.method_defined?(f) || (klass.respond_to?(:column_names) && klass.column_names.include?(f))
+          end
+
+        if missing_fields.any?
+          raise ArgumentError,
+            "ticket_class #{klass} is missing required fields: #{missing_fields.join(", ")}. " \
+            "Add these columns to your model's table. " \
+            "See the async documentation for the required ticket model protocol."
         end
+
+        instance_methods = %w[update! reload]
+        missing_methods = instance_methods.reject { |m| klass.method_defined?(m) }
+        if missing_methods.any?
+          raise ArgumentError,
+            "ticket_class #{klass} instances must respond to: #{missing_methods.join(", ")}. " \
+            "These are standard ActiveRecord/Mongoid methods."
+        end
+
+        self.class.instance_variable_set(:@_ticket_class_validated, klass.object_id)
       end
 
       def merged_options
@@ -120,18 +125,19 @@ module Dex
         end
       end
 
-      def validate_record_backend!
-        Dex.record_backend.ensure_fields!(
-          @operation.class.send(:_record_required_fields, async: true),
-          feature: "async recording"
-        )
+      def serialized_meta
+        meta = @operation.instance_variable_defined?(:@_dex_meta) ? @operation.instance_variable_get(:@_dex_meta) : nil
+        return nil unless meta&.any?
+
+        validate_serializable!(meta, path: "meta")
+        meta
       end
 
       def validate_serializable!(hash, path: "")
         hash.each do |key, value|
           current = path.empty? ? key.to_s : "#{path}.#{key}"
           case value
-          when String, Integer, Float, NilClass, TrueClass, FalseClass
+          when String, Symbol, Integer, Float, NilClass, TrueClass, FalseClass
             next
           when Hash
             validate_serializable!(value, path: current)

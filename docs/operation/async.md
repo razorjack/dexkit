@@ -72,16 +72,18 @@ Async operations serialize the current `Dex::Trace` and restore it when the job 
 
 If no trace exists when the job runs, a fresh one starts automatically.
 
-## Recording integration
+## Two strategies
 
-When [Recording](/operation/recording) is enabled with params, async automatically optimizes Redis usage. Instead of serializing the full params hash into the job payload, it stores a record ID and retrieves params from the database:
+Async has two strategies, selected automatically based on configuration:
 
-| Condition | Job strategy | Payload |
-|---|---|---|
-| Recording enabled + params recorded | `RecordJob` | `{ class_name, record_id }` |
-| Everything else | `DirectJob` | `{ class_name, params }` |
+| Configuration | Strategy | Payload | Tracking |
+|---|---|---|---|
+| No `ticket_class` | `DirectJob` (fire-and-forget) | `{ class_name, params }` | None |
+| `ticket_class` set | `TicketJob` (full lifecycle) | `{ class_name, ticket_id }` | Status, outcome, wait/wait! |
 
-This is selected automatically – no configuration needed. The record tracks status through its lifecycle:
+Without `ticket_class`, async is fire-and-forget – the operation is enqueued and runs in the background. You get a ticket handle with the enqueued job, but no status tracking or outcome reconstruction.
+
+With `ticket_class`, the ticket tracks the operation's full lifecycle:
 
 ```
 pending > running > completed
@@ -90,17 +92,16 @@ pending > running > completed
 ```
 
 ```ruby
-# Async + recording: the record is created immediately, job enqueued
+# With ticket_class configured
 Order::SendReport.new(order_id: 123).async.call
-# OperationRecord: status: "pending"
+# Ticket record: status: "pending"
 # → job runs → status: "running"
 # → success  → status: "completed"
-# → error!   → status: "error", error_code: "code", error_message: "..."
-# → crash → status: "failed",
-#   error_code: "RuntimeError"
+# → error!   → status: "error"
+# → crash    → status: "failed"
 ```
 
-Dex validates the configured record model before enqueueing a `RecordJob`. Missing required attributes (for example `params`, `status`, or `performed_at`) raise immediately instead of being silently skipped.
+See [Installation](/guide/installation#ticket-tracking-optional) for setting up `ticket_class`.
 
 ## Ticket
 
@@ -113,10 +114,10 @@ ticket.id              # => "op_01J5..."
 ticket.operation_name  # => "Order::Fulfill"
 ticket.status          # => "pending"
 ticket.job             # => the enqueued ActiveJob instance
-ticket.recorded?       # => true (when recording is enabled)
+ticket.recorded?       # => true (when ticket_class is configured)
 ```
 
-When recording is disabled (or using the direct strategy), `ticket.recorded?` returns `false` and only `job` is available. All record-dependent methods (`id`, `status`, `outcome`, etc.) raise `ArgumentError` with a prescriptive message.
+When `ticket_class` is not configured (fire-and-forget), `ticket.recorded?` returns `false` and only `job` is available. Status tracking, outcome reconstruction, and wait/wait! require a `ticket_class`.
 
 ### Predicates
 
@@ -160,21 +161,23 @@ render json: ticket
 # }
 ```
 
-`failed` records are intentionally redacted – exception details stay in logs, not API responses.
+`failed` tickets are intentionally redacted – exception details stay in logs, not API responses.
 
 ### `from_record`
 
-Construct a ticket from any operation record – useful for polling endpoints and admin dashboards:
+Construct a ticket from any ticket record – useful for polling endpoints and admin dashboards:
 
 ```ruby
-ticket = Dex::Operation::Ticket.from_record(OperationRecord.find(params[:id]))
+ticket = Dex::Operation::Ticket.from_record(
+  OperationTicket.find(params[:id])
+)
 ticket.status   # => "completed"
 ticket.outcome  # => Ok or Err
 ```
 
 ## Outcome reconstruction
 
-`ticket.outcome` reconstructs `Ok` or `Err` from the record's business result – the same types as `.safe.call`. Use `include Dex::Match` for the short names:
+`ticket.outcome` reconstructs `Ok` or `Err` from the ticket's business result – the same types as `.safe.call`. Use `include Dex::Match` for the short names:
 
 ```ruby
 include Dex::Match
@@ -193,7 +196,7 @@ else
 end
 ```
 
-| Record status | `outcome` returns | Rationale |
+| Ticket status | `outcome` returns | Rationale |
 |---|---|---|
 | `completed` | `Ok(result)` | Success – result with symbolized keys |
 | `error` | `Err(Dex::Error)` | Business error with symbolized code and details |
@@ -204,7 +207,7 @@ end
 
 ## Speculative sync (wait / wait!)
 
-Enqueue an async operation, then wait briefly to see if it finishes. If it completes in time, proceed as if synchronous. If not, fall back to async UX.
+Enqueue an async operation, then wait briefly to see if it finishes. If it completes in time, proceed as if synchronous. If not, fall back to async UX. Requires `ticket_class`.
 
 ### `wait` – safe mode (Ok / Err / nil)
 
@@ -260,7 +263,7 @@ ticket.wait(10.seconds, interval: ->(n) { [0.1 * (2**n), 1.0].min })
 
 ## Error handling
 
-If the job fails, the exception propagates normally through ActiveJob's retry mechanism. When recording is enabled, the record captures the outcome:
+If the job fails, the exception propagates normally through ActiveJob's retry mechanism. When `ticket_class` is configured, the ticket captures the outcome:
 
 - Business errors (`error!`) set status to `"error"` with `error_code`, `error_message`, and `error_details`
 - Unhandled exceptions set status to `"failed"` with `error_code` (exception class) and `error_message`

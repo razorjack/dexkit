@@ -64,7 +64,7 @@ Every event includes:
 | `event_ancestry` | Array of ancestor event IDs (empty for root events) |
 | `context` | Ambient context hash (from config) |
 
-Events share the unified trace stack with operations and handlers – see [Operation Tracing](/operation/tracing) for the full `Dex::Trace` API, actor tracking, and recording integration.
+Events share the unified trace stack with operations and handlers – see [Operation Tracing](/operation/tracing) for the full `Dex::Trace` API and actor tracking.
 
 ## Suppression
 

@@ -36,10 +36,9 @@ end
 CreateUser.call(email: "a@b.com", name: "Alice")            # shorthand for new(...).call
 CreateUser.new(email: "a@b.com", name: "Alice").safe.call    # Ok/Err wrapper
 CreateUser.new(email: "a@b.com", name: "Alice").async.call   # background job
-CreateUser.new(email: "a@b.com", name: "Alice").once("key").call  # call-site idempotency
 ```
 
-Use `new(...)` form when chaining modifiers (`.safe`, `.async`, `.once`).
+Use `new(...)` form when chaining modifiers (`.safe`, `.async`, `.meta`).
 
 ---
 
@@ -47,7 +46,7 @@ Use `new(...)` form when chaining modifiers (`.safe`, `.async`, `.once`).
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`.
 
-Reserved names: `call`, `perform`, `async`, `safe`, `initialize`.
+Reserved names: `call`, `perform`, `async`, `safe`, `meta`, `initialize`.
 
 ### Literal Types Cheatsheet
 
@@ -95,7 +94,7 @@ prop? :note, String                       # optional (nilable, default: nil)
 
 ### _Ref(Model)
 
-Accepts model instances or IDs, coerces IDs via `Model.find(id)`. With `lock: true`, uses `Model.lock.find(id)` (SELECT FOR UPDATE) – requires a model that responds to `.lock` (ActiveRecord). Mongoid documents do not support row locks and raise `ArgumentError` at declaration time. Instances pass through without re-locking. In serialization (recording, async), stores model ID only via `id.as_json`, so Mongoid BSON::ObjectId values are safe in ActiveJob payloads too. IDs are treated as strings in JSON Schema – this supports integer PKs, UUIDs, and Mongoid BSON::ObjectId equally.
+Accepts model instances or IDs, coerces IDs via `Model.find(id)`. With `lock: true`, uses `Model.lock.find(id)` (SELECT FOR UPDATE) – requires a model that responds to `.lock` (ActiveRecord). Mongoid documents do not support row locks and raise `ArgumentError` at declaration time. Instances pass through without re-locking. In serialization (async), stores model ID only via `id.as_json`, so Mongoid BSON::ObjectId values are safe in ActiveJob payloads too. IDs are treated as strings in JSON Schema – this supports integer PKs, UUIDs, and Mongoid BSON::ObjectId equally.
 
 Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead of `_Ref(Model)`.
 
@@ -224,7 +223,7 @@ result = PublishPost.callable(post: post, user: user)   # => Ok or Err with deta
 result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
 ```
 
-`callable` bypasses the pipeline – no locks, transactions, recording, or callbacks. Cheap and side-effect-free.
+`callable` bypasses the pipeline – no locks, transactions, or callbacks. Cheap and side-effect-free.
 
 **Contract:** `contract.guards` returns guard metadata. `contract.errors` includes guard codes.
 
@@ -236,7 +235,7 @@ result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
 
 ## Explain
 
-Full preflight check — resolves context, coerces props, evaluates guards, computes derived keys, reports settings. No side effects, `perform` never runs.
+Full preflight check — resolves context, coerces props, evaluates guards, reports settings. No side effects, `perform` never runs.
 
 ```ruby
 info = Order::Place.explain(product: product, customer: customer, quantity: 2)
@@ -258,20 +257,17 @@ info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 #     passed: true,
 #     results: [{ name: :out_of_stock, passed: true }, ...]
 #   },
-#   once: { active: true, key: "Order::Place/product_id=7", status: :fresh, expires_in: nil },
 #   lock: { active: true, key: "order:7", timeout: nil },
-#   record: { enabled: true, params: true, result: true },
 #   transaction: { enabled: true },
 #   rescue_from: { "Stripe::CardError" => :card_declined },
 #   callbacks: { before: 1, after: 2, around: 0 },
-#   pipeline: [:trace, :result, :guard, :once, :lock, :record, :transaction, :rescue, :callback],
+#   pipeline: [:trace, :result, :guard, :lock, :transaction, :rescue, :callback],
 #   callable: true
 # }
 ```
 
 - Invalid props (`Literal::TypeError`, `ArgumentError`) return a partial result with `info[:error]` — class-level info still available, instance-dependent sections degrade to empty/nil. Static lock keys preserved. Context source uses `:missing` for props without defaults. Other errors propagate normally
-- `info[:callable]` is a full preflight verdict — checks guards AND once blocking statuses; always `false` when props are invalid
-- Once status: `:fresh` (new), `:exists` (would replay), `:expired`, `:pending` (in-flight), `:invalid` (nil key), `:misconfigured` (anonymous op, missing record step, missing column), `:unavailable` (no backend)
+- `info[:callable]` is a full preflight verdict — checks guard statuses; always `false` when props are invalid
 - Guard results include `message:` on failures and `skipped: true` when a guard was skipped via `requires:` dependency
 - Custom layers can contribute via `explain(ctx)` method — returns a hash that appears in explain output under the layer's pipeline name
 
@@ -310,7 +306,7 @@ rescue Dex::Error => e
 end
 ```
 
-**Key differences:** `error!` rolls back transaction, skips `after` callbacks, but is still recorded (status `error`). `success!` commits, runs `after` callbacks, records normally (status `completed`).
+**Key differences:** `error!` rolls back transaction, skips `after` callbacks. `success!` commits, runs `after` callbacks.
 
 ---
 
@@ -456,6 +452,33 @@ On timeout: raises `Dex::Error(code: :lock_timeout)`. Works with `.safe`.
 
 ---
 
+## Runtime Metadata
+
+Attach runtime key-value pairs that travel with the execution context. Metadata is available to layers via `ctx.meta` and serialized in async job payloads:
+
+```ruby
+op = CreateUser.new(email: "a@b.com", name: "Alice")
+op.meta(request_id: "req_abc", ip: "1.2.3.4")
+op.call
+```
+
+Metadata is frozen on execution start. It is distinct from props — metadata carries operational context (request IDs, IP addresses, feature flags) that should not be part of the operation's typed contract.
+
+---
+
+## Props Serialization
+
+`props_to_h` returns a JSON-safe hash of the operation's props. Useful for logging, auditing, or custom persistence:
+
+```ruby
+op = CreateUser.new(email: "a@b.com", name: "Alice")
+op.props_to_h  # => { "email" => "a@b.com", "name" => "Alice", "role" => "member" }
+```
+
+`_Ref` props serialize to their ID. Dates, times, and symbols are coerced to JSON-safe representations.
+
+---
+
 ## Async Execution
 
 Enqueue as background jobs (requires ActiveJob):
@@ -473,23 +496,25 @@ Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref
 
 ### Ticket
 
-`async.call` returns a `Dex::Operation::Ticket` with `record` (operation record if recording enabled) and `job` (the enqueued job).
+`async.call` returns a `Dex::Operation::Ticket` with `record` (ticket record if `ticket_class` configured) and `job` (the enqueued job).
+
+When `ticket_class` is configured, Dex creates a ticket record in the database and uses `TicketJob` to track execution status. Without `ticket_class`, Dex uses `DirectJob` — params are serialized directly into the job payload.
 
 ```ruby
-ticket.id              # record ID
+ticket.id              # execution_id (the "op_..." string)
 ticket.operation_name  # operation class name
 ticket.status          # "pending"/"running"/"completed"/"error"/"failed"
-ticket.recorded?       # true if record strategy was used
+ticket.recorded?       # true if ticket_class was configured
 ticket.pending?        # status predicates
 ticket.terminal?       # completed? || error? || failed?
-ticket.reload          # refresh from DB, returns self
+ticket.reload          # calls record.reload, returns self
 ticket.to_param        # id.to_s (Rails path helpers)
 ticket.as_json         # { "id": ..., "name": ..., "status": ..., "result"?: ..., "error"?: ... }
 ```
 
-`Ticket.from_record(record)` constructs from any operation record (for polling endpoints/dashboards).
+`Ticket.from_record(record)` constructs from any ticket record (for polling endpoints/dashboards).
 
-Record-dependent methods raise `ArgumentError` when `record` is nil (direct strategy without recording).
+Record-dependent methods raise `ArgumentError` when `record` is nil (direct strategy without `ticket_class`).
 
 ### Outcome Reconstruction
 
@@ -537,65 +562,38 @@ Neither inherits `Dex::Error` — `rescue Dex::Error` never catches them.
 
 `safe` and `async` are non-composable — `op.safe.async` and `op.async.safe` raise `NoMethodError` with prescriptive messages.
 
----
-
-## Recording
-
-Record execution to database. Requires `Dex.configure { |c| c.record_class = OperationRecord }`.
+### Ticket Model Setup
 
 ```ruby
-create_table :operation_records, id: :string do |t|
-  t.string :name, null: false  # operation class name
-  t.string :trace_id           # shared trace / correlation ID
-  t.string :actor_type         # root actor type
-  t.string :actor_id           # root actor ID
-  t.jsonb :trace               # full trace snapshot
-  t.jsonb :params              # serialized props (nil = not captured)
-  t.jsonb :result              # serialized return value
-  t.string :status, null: false # pending/running/completed/error/failed
-  t.string :error_code          # Dex::Error code or exception class
-  t.string :error_message       # human-readable message
-  t.jsonb :error_details       # structured details hash
-  t.string :once_key            # idempotency key (used by `once`)
-  t.datetime :once_key_expires_at # key expiry (used by `once`)
-  t.datetime :performed_at        # execution completion timestamp
+# config/initializers/dexkit.rb
+Dex.configure do |config|
+  config.ticket_class = OperationTicket
+end
+```
+
+```ruby
+create_table :operation_tickets, id: :string do |t|
+  t.string :execution_id, null: false  # "op_..." execution ID
+  t.string :name, null: false          # operation class name
+  t.jsonb :params                      # serialized props
+  t.jsonb :result                      # serialized return value
+  t.string :status, null: false        # pending/running/completed/error/failed
+  t.string :error_code                 # Dex::Error code or exception class
+  t.string :error_message              # human-readable message
+  t.jsonb :error_details               # structured details hash
   t.timestamps
 end
 
-add_index :operation_records, :name
-add_index :operation_records, :status
-add_index :operation_records, [:name, :status]
-add_index :operation_records, :trace_id
-add_index :operation_records, [:actor_type, :actor_id]
+add_index :operation_tickets, :execution_id, unique: true
+add_index :operation_tickets, :name
+add_index :operation_tickets, :status
 ```
 
-Control per-operation:
+Required fields: `execution_id`, `name`, `status`, `params`, `result`, `error_code`, `error_message`, `error_details`. The model must respond to `create!`, `find`, `update!`, and `reload`.
 
-```ruby
-record false              # disable entirely
-record result: false      # params only
-record params: false      # result only
-```
+---
 
-All outcomes are recorded — success (`completed`), business errors (`error`), and exceptions (`failed`). Recording runs outside the operation's own transaction so error records survive its rollbacks. Records still participate in ambient transactions (e.g., an outer operation's transaction). Dex validates the configured record model before use and raises if required attributes are missing.
-
-Required attributes by feature:
-
-- Core recording: `name`, `status`, `error_code`, `error_message`, `error_details`, `performed_at`
-- Params capture: `params` unless `record params: false`
-- Result capture: `result` unless `record result: false`
-- Async record jobs: `params`
-- `once`: `once_key`, plus `once_key_expires_at` when `expires_in:` is used
-
-Trace columns (`id`, `trace_id`, `actor_type`, `actor_id`, `trace`) are recommended for tracing. Dex persists them when present, omits them when missing.
-
-Untyped results are sanitized to JSON-safe values before persistence: Hash keys round-trip as strings, and objects fall back to `as_json`/`to_s` under `"_dex_value"`.
-
-Status values: `pending` (async enqueued), `running` (async executing), `completed` (success), `error` (business error via `error!`), `failed` (unhandled exception).
-
-When both async and recording are enabled, dexkit automatically stores only the record ID in the job payload instead of full params.
-
-## Execution tracing
+## Execution Tracing
 
 Every operation call gets an `op_...` execution ID and joins a fiber-local trace shared across operations, handlers, and async jobs.
 
@@ -614,71 +612,142 @@ Dex.actor             # => { type: "user", id: "123" } or nil
 
 `Dex.system(name = nil)` is a convenience for background jobs: `Dex::Trace.start(actor: Dex.system("payroll")) { ... }`.
 
-Tracing is always on – no opt-in needed. Async operations serialize and restore the trace automatically. When recording is enabled, `trace_id`, `actor_type`, `actor_id`, and `trace` are persisted alongside the usual record fields.
+Tracing is always on – no opt-in needed. Async operations serialize and restore the trace automatically.
 
 IDs are generated by `Dex::Id` – a general-purpose Stripe-style ID generator. Use it for your own models: `Dex::Id.generate("ord_")`. Parse with `Dex::Id.parse(id)` to extract prefix, timestamp, and random components.
 
+`Dex::Id.scope_key(namespace, **components)` builds canonical scoped keys: `Dex::Id.scope_key("ChargeOrder", order_id: 123)` → `"ChargeOrder/order_id=123"`. Useful for idempotency keys, cache keys, or lock keys in custom layers.
+
 ---
 
-## Idempotency (once)
+## ResultCoder
 
-Prevent duplicate execution with `once`. Requires recording to be configured (uses the record backend to store and look up idempotency keys).
-
-**Class-level declaration:**
+`Dex::Operation::ResultCoder` encodes and decodes operation results for storage. Public API:
 
 ```ruby
-class ChargeOrder < Dex::Operation
-  prop :order_id, Integer
-  once :order_id                              # key: "ChargeOrder/order_id=123"
+ResultCoder.encode(result, operation_class)   # → JSON-safe value
+ResultCoder.decode(stored, operation_class)    # → reconstructed value
+ResultCoder.sanitize(value)                    # → JSON-safe (deep)
+```
 
-  def perform
-    Stripe::Charge.create(amount: order.total)
+Typed results (when `success` is declared) use the operation's type serialization. Untyped results are sanitized to JSON-safe values — Hash keys round-trip as strings, objects fall back to `as_json`/`to_s`.
+
+---
+
+## Pipeline
+
+The execution pipeline is a stack of `Dex::Layer` subclasses. The default pipeline (7 layers):
+
+```
+trace > result > guard > lock > transaction > rescue > callback
+```
+
+Each layer wraps execution with `call(ctx, &next_step)`. The `ctx` is a `Dex::Execution` with `.operation` (the instance), `.id` (execution ID), and `.meta` (runtime metadata hash).
+
+### Custom Layers
+
+Add custom behavior by subclassing `Dex::Layer`:
+
+```ruby
+class MyApp::RecordingLayer < Dex::Layer
+  module DSL
+    def record(**options)
+      set(:recording, **options)
+    end
+  end
+
+  def call(ctx, &next_step)
+    capture_outcome(next_step) do |outcome|
+      persist(ctx, outcome)
+    end
+  end
+
+  def explain(ctx)
+    { enabled: true }
   end
 end
 ```
 
-Key forms:
+Register with `use`:
 
 ```ruby
-once :order_id                                # single prop → "ClassName/order_id=1"
-once :merchant_id, :plan_id                   # composite  → "ClassName/merchant_id=1/plan_id=2" (sorted)
-once                                          # bare — all props as key
-once { "payment-#{order_id}" }                # block — custom key (no auto scoping)
-once :user_id, expires_in: 24.hours           # key expires after duration
+class ApplicationOperation < Dex::Operation
+  use MyApp::RecordingLayer, before: :transaction
+end
 ```
 
-**Call-site key** — override or add idempotency at the call site:
+### Layer Primitives
+
+`Dex::Layer` provides two primitives for building custom layers that need to observe or replay outcomes:
+
+**`capture_outcome(next_step) { |outcome| ... }`** — runs the next step, captures the outcome (success, business error, or exception), yields it to your observer block, then re-propagates errors/exceptions so the outer pipeline sees them unchanged. The outcome hash has one of three shapes:
+
+- `{ status: :completed, result: value }`
+- `{ status: :error, code: :symbol, message: "...", details: ... }`
+- `{ status: :failed, exception: exception }`
+
+**`replay_outcome(record, operation_class)`** — reads a stored outcome from a record-like object and re-injects it into the pipeline. Returns the decoded result on success, raises `Dex::Error` on business error. Only works with terminal statuses (`completed`, `error`). Non-terminal statuses raise `ArgumentError`.
+
+### Custom Layer Examples
+
+**Recording layer** — persist every execution to a database table:
 
 ```ruby
-MyOp.new(payload: "data").once("webhook-123").call   # explicit key
-MyOp.new(order_id: 1).once(nil).call                 # bypass once guard entirely
+class MyApp::RecordingLayer < Dex::Layer
+  module DSL
+    def record(result: true, params: true)
+      set(:recording, enabled: true, result: result, params: params)
+    end
+  end
+
+  def call(ctx, &next_step)
+    settings = ctx.operation.class.settings_for(:recording)
+    return next_step.call unless settings[:enabled]
+
+    capture_outcome(next_step) do |outcome|
+      attrs = { name: ctx.operation.class.name, status: outcome[:status].to_s }
+      attrs[:params] = ctx.operation.props_to_h if settings[:params]
+      if outcome[:status] == :completed && settings[:result]
+        attrs[:result] = Operation::ResultCoder.encode(outcome[:result], ctx.operation.class)
+      end
+      if outcome[:status] == :error
+        attrs[:error_code] = outcome[:code].to_s
+        attrs[:error_message] = outcome[:message]
+      end
+      OperationRecord.create!(attrs)
+    end
+  end
+end
 ```
 
-Works without a class-level `once` declaration — useful for one-off idempotency from controllers or jobs.
-
-**Replay behavior:**
-
-- Success results and business errors (`error!`) are replayed from the stored record. The operation does not re-execute.
-- Unhandled exceptions release the key — the next call retries normally.
-- Works with `.safe.call` (replays as `Ok`/`Err`) and `.async.call`.
-
-**Clearing keys:**
+**Idempotency layer** — prevent duplicate execution using a scoped key:
 
 ```ruby
-ChargeOrder.clear_once!(order_id: 1)      # by prop values (builds scoped key)
-ChargeOrder.clear_once!("webhook-123")    # by raw string key
+class MyApp::IdempotencyLayer < Dex::Layer
+  module DSL
+    def once(*prop_names, expires_in: nil)
+      set(:once, props: prop_names, expires_in: expires_in)
+    end
+  end
+
+  def call(ctx, &next_step)
+    settings = ctx.operation.class.settings_for(:once)
+    return next_step.call unless settings[:props]
+
+    key = Dex::Id.scope_key(ctx.operation.class.name,
+      **settings[:props].to_h { |p| [p, ctx.operation.public_send(p)] })
+
+    existing = IdempotencyRecord.find_by(idempotency_key: key)
+    if existing && !expired?(existing, settings[:expires_in])
+      return replay_outcome(existing, ctx.operation.class)
+    end
+
+    capture_outcome(next_step) do |outcome|
+      IdempotencyRecord.create!(idempotency_key: key, **outcome_to_attrs(outcome))
+    end
+  end
+end
 ```
-
-Clearing is idempotent — clearing a non-existent key is a no-op. After clearing, the next call executes normally.
-
-**Pipeline position:** trace → result → guard → **once** → lock → record → transaction → rescue → callback. The once check runs before locking and recording, so duplicate calls short-circuit early.
-
-**Requirements:**
-
-- Record backend must be configured (`Dex.configure { |c| c.record_class = OperationRecord }`)
-- The record backend must satisfy the Recording requirements above, and `once` additionally requires `once_key` plus `once_key_expires_at` when `expires_in:` is used
-- `once` cannot be declared with `record false` — raises `ArgumentError`
-- Only one `once` declaration per operation
 
 ---
 
@@ -687,7 +756,7 @@ Clearing is idempotent — clearing a non-existent key is a no-op. After clearin
 ```ruby
 # config/initializers/dexkit.rb
 Dex.configure do |config|
-  config.record_class = OperationRecord  # model for recording (default: nil)
+  config.ticket_class = OperationTicket  # model for async ticket tracking (default: nil)
 end
 ```
 

@@ -59,9 +59,9 @@ chat.with_tools(*tools)
 chat.ask("Place an order for product 7, quantity 2")
 ```
 
-The LLM sees typed parameters (from [JSON Schema export](/tooling/registry#json-schema)), guard preconditions in the tool description, and gets structured `Ok`/`Err` feedback. Context-mapped props like `current_customer` resolve from the ambient context – the LLM never sees or provides them. If [recording](/operation/recording) is on, every LLM-initiated call is persisted with full params and results – a complete audit trail with zero extra work.
+The LLM sees typed parameters (from [JSON Schema export](/tooling/registry#json-schema)), guard preconditions in the tool description, and gets structured `Ok`/`Err` feedback. Context-mapped props like `current_customer` resolve from the ambient context – the LLM never sees or provides them.
 
-There's even an [explain tool](/operation/explain) the LLM can use to check whether an operation will succeed before executing it – inspecting guards, idempotency keys, and lock status without side effects.
+There's even an [explain tool](/operation/explain) the LLM can use to check whether an operation will succeed before executing it – inspecting guards and lock status without side effects.
 
 ## Why it compounds
 

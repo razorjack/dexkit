@@ -4,7 +4,7 @@ description: Dex::Operation error handling — declare error codes, halt with er
 
 # Error Handling
 
-Operations provide structured error handling through `error!`, `success!`, and `rescue_from`. All of these integrate with transactions (errors roll back), [Ok / Err](/operation/safe-mode) (errors become `Err`), and recording.
+Operations provide structured error handling through `error!`, `success!`, and `rescue_from`. All of these integrate with transactions (errors roll back) and [Ok / Err](/operation/safe-mode) (errors become `Err`).
 
 ## error!
 
@@ -131,7 +131,7 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 - The original exception is available in `details[:original]`
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
 - Unregistered exceptions propagate normally
-- Works naturally with `.safe`, transactions, and recording
+- Works naturally with `.safe` and transactions
 - Handlers inherit from parent classes; later declarations take priority
 
 ```ruby
@@ -165,7 +165,7 @@ end
 
 ## Dex::OperationFailed
 
-Raised by [`wait`/`wait!`](/operation/async#speculative-sync-wait-wait) when an async operation crashed with an infrastructure failure (record status `"failed"`). Inherits from `StandardError`, not `Dex::Error` – crashes are categorically different from business errors.
+Raised by [`wait`/`wait!`](/operation/async#speculative-sync-wait-wait) when an async operation crashed with an infrastructure failure (ticket status `"failed"`). Inherits from `StandardError`, not `Dex::Error` – crashes are categorically different from business errors.
 
 ```ruby
 begin

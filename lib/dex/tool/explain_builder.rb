@@ -30,7 +30,6 @@ module Dex
           {
             callable: info[:callable],
             guards: info[:guards],
-            once: info[:once],
             lock: info[:lock]
           }
         end

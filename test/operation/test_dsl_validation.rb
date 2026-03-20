@@ -54,23 +54,6 @@ class TestDSLValidation < Minitest::Test
     assert_equal({ queue: "low" }, op.settings_for(:async))
   end
 
-  # --- record ---
-
-  def test_record_rejects_invalid_input
-    assert_raises(ArgumentError, /unknown record option/) do
-      build_operation { record ttl: 30 }
-    end
-
-    assert_raises(ArgumentError, /record expects true, false, or nil/) do
-      build_operation { record :foo }
-    end
-  end
-
-  def test_record_accepts_known_options
-    op = build_operation { record params: false }
-    assert_equal false, op.settings_for(:record)[:params]
-  end
-
   # --- advisory_lock ---
 
   def test_advisory_lock_rejects_invalid_input

@@ -30,7 +30,7 @@ class TestOperationInheritance < Minitest::Test
     child = build_operation(parent: parent)
 
     layer_names = child.pipeline.layers.map(&:name)
-    expected = %i[trace result guard once lock record transaction rescue callback]
+    expected = %i[trace result guard lock transaction rescue callback]
 
     expected.each do |name|
       count = layer_names.count(name)
@@ -44,7 +44,7 @@ class TestOperationInheritance < Minitest::Test
     grandchild = build_operation(parent: child)
 
     layer_names = grandchild.pipeline.layers.map(&:name)
-    expected = %i[trace result guard once lock record transaction rescue callback]
+    expected = %i[trace result guard lock transaction rescue callback]
 
     expected.each do |name|
       count = layer_names.count(name)
@@ -75,42 +75,6 @@ class TestOperationInheritance < Minitest::Test
     child = build_operation(parent: parent)
     child.new.call
     assert_equal 1, log.count(:callback), "callback should run exactly once in grandchild"
-  end
-
-  # --- Recording creates exactly 1 record ---
-
-  def test_recording_creates_one_record_for_child
-    with_recording do
-      parent = define_operation(:InheritRecordParent) do
-        prop :name, String
-        def perform = name
-      end
-      child = define_operation(:InheritRecordChild, parent: parent) do
-        def perform = "child: #{name}"
-      end
-
-      child.new(name: "test").call
-
-      assert_equal 1, OperationRecord.count
-    end
-  end
-
-  def test_recording_creates_one_record_for_grandchild
-    with_recording do
-      grandparent = define_operation(:InheritRecordGrandparent) do
-        prop :name, String
-        def perform = name
-      end
-      parent = define_operation(:InheritRecordParent2, parent: grandparent)
-      child = define_operation(:InheritRecordGrandchild, parent: parent) do
-        def perform = "grandchild: #{name}"
-      end
-
-      child.new(name: "test").call
-
-      assert_equal 1, OperationRecord.count
-      assert_equal "InheritRecordGrandchild", OperationRecord.last.name
-    end
   end
 
   # --- rescue_from converts once ---
@@ -166,55 +130,47 @@ class TestOperationInheritance < Minitest::Test
 
   def test_grandchild_integration_all_wrappers
     log = []
-    with_recording do
-      grandparent = define_operation(:IntegrationGrandparent) do
-        prop :name, String
-        rescue_from ArgumentError, as: :bad_arg
-        before { log << :before }
-        after { log << :after }
+    grandparent = define_operation(:IntegrationGrandparent) do
+      prop :name, String
+      rescue_from ArgumentError, as: :bad_arg
+      before { log << :before }
+      after { log << :after }
 
-        def perform
-          "Hello #{name}"
-        end
+      def perform
+        "Hello #{name}"
       end
-
-      parent = define_operation(:IntegrationParent, parent: grandparent)
-
-      child = define_operation(:IntegrationGrandchild, parent: parent) do
-        def perform
-          "Override: #{name}"
-        end
-      end
-
-      result = child.new(name: "world").call
-
-      assert_equal "Override: world", result
-      assert_equal [:before, :after], log
-      assert_equal 1, OperationRecord.count
-      assert_equal "IntegrationGrandchild", OperationRecord.last.name
     end
+
+    parent = define_operation(:IntegrationParent, parent: grandparent)
+
+    child = define_operation(:IntegrationGrandchild, parent: parent) do
+      def perform
+        "Override: #{name}"
+      end
+    end
+
+    result = child.new(name: "world").call
+
+    assert_equal "Override: world", result
+    assert_equal [:before, :after], log
   end
 
   def test_grandchild_integration_error_flow
-    with_recording do
-      grandparent = define_operation(:ErrorFlowGrandparent) do
-        prop :name, String
-        error :not_found
+    grandparent = define_operation(:ErrorFlowGrandparent) do
+      prop :name, String
+      error :not_found
 
-        def perform
-          error!(:not_found, "missing")
-        end
+      def perform
+        error!(:not_found, "missing")
       end
-
-      parent = define_operation(:ErrorFlowParent, parent: grandparent)
-      child = define_operation(:ErrorFlowGrandchild, parent: parent)
-
-      err = assert_raises(Dex::Error) { child.new(name: "test").call }
-
-      assert_equal :not_found, err.code
-      assert_equal 1, OperationRecord.count, "error! should record with error status"
-      assert_equal "error", OperationRecord.last.status
     end
+
+    parent = define_operation(:ErrorFlowParent, parent: grandparent)
+    child = define_operation(:ErrorFlowGrandchild, parent: parent)
+
+    err = assert_raises(Dex::Error) { child.new(name: "test").call }
+
+    assert_equal :not_found, err.code
   end
 
   def test_grandchild_safe_execution

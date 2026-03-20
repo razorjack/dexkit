@@ -43,21 +43,10 @@ Order::Place.explain(
 #     ]
 #   },
 #
-#   once: {
-#     active: true,
-#     key: "Order::Place/product_id=7/quantity=2",
-#     status: :fresh,
-#     expires_in: nil
-#   },
-#
 #   lock: {
 #     active: true,
 #     key: "order:7",
 #     timeout: nil
-#   },
-#
-#   record: {
-#     enabled: true, params: true, result: true
 #   },
 #
 #   transaction: { enabled: true },
@@ -70,8 +59,8 @@ Order::Place.explain(
 #   callbacks: { before: 1, after: 2, around: 0 },
 #
 #   pipeline: [
-#     :trace, :result, :guard, :once, :lock,
-#     :record, :transaction, :rescue, :callback
+#     :trace, :result, :guard, :lock,
+#     :transaction, :rescue, :callback
 #   ],
 #
 #   callable: true
@@ -88,14 +77,12 @@ Order::Place.explain(
 | `props` | Core | Resolved and coerced property values |
 | `context` | ContextSetup | Resolution details per mapped prop |
 | `guards` | Layer::Guard | Per-guard pass/fail results |
-| `once` | Layer::Once | Key, status, expiry |
 | `lock` | Layer::Lock | Key, timeout |
-| `record` | Layer::Record | Enabled flag, params/result capture settings |
 | `transaction` | Layer::Transaction | Enabled flag |
 | `rescue_from` | Layer::Rescue | Exception-to-code mappings |
 | `callbacks` | Layer::Callback | Callback counts by type |
 | `pipeline` | Core | Ordered list of active step names |
-| `callable` | Core | Boolean: guards pass and once status is not blocking |
+| `callable` | Core | Boolean: all guards pass |
 
 ## Context resolution
 
@@ -122,20 +109,6 @@ Source values:
 - `:ambient` – filled from `Dex.context`
 - `:default` – fell through to the prop's default value
 - `:missing` – not provided and no default exists (partial explain only)
-
-## Once status
-
-When `once` is active, the `status` field queries the record backend to determine whether the key already exists:
-
-- `:fresh` – no existing record; would execute `perform`
-- `:exists` – record exists; would replay
-- `:expired` – record exists but expired; would execute `perform`
-- `:pending` – another execution is in-flight with this key
-- `:invalid` – the derived key is `nil` (key block returned nil)
-- `:misconfigured` – operation is anonymous, record step is missing, or the configured record backend is missing attributes required by `once` (for example `once_key` or `once_key_expires_at`)
-- `:unavailable` – no record backend configured
-
-This is a read-only query – no records are created or modified.
 
 ## Guard results
 
@@ -166,12 +139,11 @@ info[:props]      # => {}
 info[:guards]     # => { passed: false, results: [] }
 info[:callable]   # => false
 
-info[:record]     # => { enabled: true, params: true, result: true, status: :ready }
 info[:callbacks]  # => { before: 1, after: 2, around: 0 }
-info[:pipeline]   # => [:trace, :result, :guard, :once, ...]
+info[:pipeline]   # => [:trace, :result, :guard, :lock, ...]
 ```
 
-Class-level information (record, transaction, rescue, callbacks, pipeline) is always available. Instance-dependent sections (props, guards, once key, lock key) report empty or nil values. Context mappings and source tracking still work – only resolved values require a valid instance. Static advisory lock keys (string literals) are preserved even in partial mode. Context source reports `:missing` for props that have no default and no ambient value.
+Class-level information (transaction, rescue, callbacks, pipeline) is always available. Instance-dependent sections (props, guards, lock key) report empty or nil values. Context mappings and source tracking still work – only resolved values require a valid instance. Static advisory lock keys (string literals) are preserved even in partial mode. Context source reports `:missing` for props that have no default and no ambient value.
 
 The `error` key is absent when props are valid.
 
@@ -200,11 +172,11 @@ Any layer with an `explain` method that returns a non-nil value automatically ap
 
 ```ruby
 info = Order::Place.explain(product: product, quantity: 2)
-info[:once]
-# => { active: true,
-#      key: "Order::Place/product_id=7/quantity=2",
-#      status: :exists, ... }
-# Aha – there's an existing record with this key.
+info[:guards]
+# => { passed: false,
+#      results: [{ name: :out_of_stock, passed: false,
+#                  message: "Product must be in stock" }] }
+# Aha – the product is out of stock.
 ```
 
 ### Admin tooling
@@ -238,4 +210,4 @@ end
 
 `callable` and `callable?` evaluate guards only and return `Ok`/`Err` or `true`/`false`. They're optimized for the "should I show this button?" use case.
 
-`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` is a stronger check than `callable?` – it also considers `once` blocking statuses (`:invalid`, `:pending`, `:misconfigured`, `:unavailable`). An operation that passes all guards but has a misconfigured once key reports `callable: false`.
+`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?` for guard evaluation, plus it includes the full context, lock keys, pipeline settings, and all other introspection data in a single call.

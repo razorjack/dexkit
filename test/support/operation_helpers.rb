@@ -38,14 +38,12 @@ module OperationHelpers
     op_class
   end
 
-  # Configures Dex.record_class for the duration of the block
-  def with_recording(record_class: OperationRecord, &block)
-    Dex.configure { |c| c.record_class = record_class }
-    Dex.reset_record_backend!
+  # Configures Dex.ticket_class for the duration of the block
+  def with_ticket_class(ticket_class: TicketRecord, &block)
+    Dex.configure { |c| c.ticket_class = ticket_class }
     block.call
   ensure
-    Dex.configure { |c| c.record_class = nil }
-    Dex.reset_record_backend!
+    Dex.configure { |c| c.ticket_class = nil }
   end
 
   private

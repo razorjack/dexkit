@@ -55,21 +55,11 @@ module Dex
         source&.respond_to?(:context_mappings) ? source.context_mappings.presence || {} : {}
       end
 
-      def _serialize_settings(source) # rubocop:disable Metrics/MethodLength
+      def _serialize_settings(source)
         settings = {}
-
-        record_s = source.settings_for(:record)
-        settings[:record] = {
-          enabled: record_s.fetch(:enabled, true),
-          params: record_s.fetch(:params, true),
-          result: record_s.fetch(:result, true)
-        }
 
         tx_s = source.settings_for(:transaction)
         settings[:transaction] = { enabled: tx_s.fetch(:enabled, true) }
-
-        once_s = source.settings_for(:once)
-        settings[:once] = { defined: once_s.fetch(:defined, false) }
 
         settings
       end

@@ -25,6 +25,11 @@ module Dex
         record.id
       end
 
+      def execution_id
+        require_record!("execution_id")
+        record.execution_id
+      end
+
       def operation_name
         require_record!("operation_name")
         record.name
@@ -84,7 +89,7 @@ module Dex
 
       def reload
         require_record!("reload")
-        @record = Dex.record_backend.find_record(record.id)
+        record.reload
         self
       end
 
@@ -156,7 +161,7 @@ module Dex
       # --- to_param ---
 
       def to_param
-        id.to_s
+        record.to_param
       end
 
       # --- as_json ---
@@ -164,7 +169,7 @@ module Dex
       def as_json(*)
         require_record!("as_json")
 
-        data = { "id" => id.to_s, "name" => operation_name, "status" => status }
+        data = { "id" => id.to_s, "execution_id" => execution_id, "name" => operation_name, "status" => status }
 
         case status
         when "completed"
@@ -187,7 +192,7 @@ module Dex
         if record
           "#<Dex::Operation::Ticket #{operation_name} id=#{id.inspect} status=#{status.inspect}>"
         else
-          "#<Dex::Operation::Ticket (unrecorded) job=#{job&.class&.name}>"
+          "#<Dex::Operation::Ticket (untracked) job=#{job&.class&.name}>"
         end
       end
 
@@ -197,18 +202,15 @@ module Dex
         return if record
 
         raise ArgumentError,
-          "#{method} requires a recorded operation. " \
-          "Enable recording with `record true` in your operation, or use `Ticket.from_record` with an existing record."
+          "#{method} requires a ticket_class to be configured. " \
+          "Set Dex.configure { |c| c.ticket_class = YourTicketModel }."
       end
 
       def validate_wait_args!(timeout, interval)
         unless record
           raise ArgumentError,
-            "wait requires a recorded operation. Possible causes: " \
-            "(1) recording is not enabled — add `record true` to your operation; " \
-            "(2) `record params: false` is set — async operations store params in the record to reconstruct " \
-            "the operation in the background job, so params: false forces the direct (non-recorded) strategy. " \
-            "If you need to avoid storing params (e.g., PII), consider encrypting params at the model level instead."
+            "wait requires a ticket_class to be configured. " \
+            "Set Dex.configure { |c| c.ticket_class = YourTicketModel } to enable ticket tracking."
         end
         unless valid_duration?(timeout) && timeout.to_f > 0
           raise ArgumentError, "timeout must be a positive Numeric, got: #{timeout.inspect}"

@@ -93,7 +93,7 @@ chat.ask("Can I place an order for product #42?")
 The LLM calls it with `{ operation: "Orders::Place", params: { product_id: 42 } }`. Returns:
 
 ```ruby
-{ callable: true, guards: [{ name: :sufficient_stock, passed: true }], once: nil, lock: nil }
+{ callable: true, guards: [{ name: :sufficient_stock, passed: true }], lock: nil }
 ```
 
 If the operation is not in the registry: `{ error: "unknown_operation", message: "..." }`.

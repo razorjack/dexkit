@@ -10,9 +10,7 @@ require_relative "execution"
 require_relative "layer/trace"
 require_relative "layer/result"
 require_relative "layer/guard"
-require_relative "layer/once"
 require_relative "layer/lock"
-require_relative "layer/record"
 require_relative "layer/transaction"
 require_relative "layer/rescue"
 require_relative "layer/callback"
@@ -23,7 +21,7 @@ require_relative "operation/safe_wrapper"
 
 module Dex
   class Operation
-    RESERVED_PROP_NAMES = %i[call perform async safe once initialize].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call perform async safe meta initialize].to_set.freeze
 
     include Executable
     include PropsSetup
@@ -98,9 +96,7 @@ module Dex
     use Layer::Trace, at: :outer
     use Layer::Result
     use Layer::Guard
-    use Layer::Once
     use Layer::Lock
-    use Layer::Record
     use Layer::Transaction
     use Layer::Rescue
     use Layer::Callback
@@ -110,7 +106,6 @@ end
 # Nested classes (reopen Operation after it's defined)
 require_relative "operation/outcome"
 require_relative "operation/async_proxy"
-require_relative "operation/record_backend"
 require_relative "operation/transaction_adapter"
 require_relative "operation/jobs"
 require_relative "operation/ticket"

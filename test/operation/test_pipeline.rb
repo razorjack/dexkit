@@ -11,7 +11,7 @@ class TestOperationPipeline < Minitest::Test
 
   def test_default_pipeline_layer_order
     names = Dex::Operation.pipeline.layers.map(&:name)
-    assert_equal %i[trace result guard once lock record transaction rescue callback], names
+    assert_equal %i[trace result guard lock transaction rescue callback], names
   end
 
   def test_pipeline_layers_returns_frozen_list

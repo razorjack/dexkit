@@ -115,9 +115,9 @@ result.details
 # ]
 ```
 
-`callable` bypasses the pipeline entirely – no locks, no transactions, no recording, no callbacks. It's cheap and side-effect-free.
+`callable` bypasses the pipeline entirely – no locks, no transactions, no callbacks. It's cheap and side-effect-free.
 
-For a richer report that includes guards plus context, idempotency, lock keys, and all other settings, see [Explain](/operation/explain).
+For a richer report that includes guards plus context, lock keys, and all other settings, see [Explain](/operation/explain).
 
 ## UI patterns
 
@@ -257,10 +257,10 @@ end
 
 ## Pipeline position
 
-Guards run right after `result`, before `once`, locking, recording, and transactions:
+Guards run right after `result`, before locking and transactions:
 
 ```
-trace > result > guard > once > lock > record > transaction > rescue > callbacks > perform
+trace > result > guard > lock > transaction > rescue > callbacks > perform
 ```
 
 Guard failures are caught by `result` (normal `error!` behavior). If a guard block itself raises, `rescue` still applies because it wraps the inner pipeline. Callbacks don't fire when a guard fails – the operation was rejected, not attempted.

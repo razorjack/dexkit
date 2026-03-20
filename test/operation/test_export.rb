@@ -212,17 +212,15 @@ class TestOperationExport < Minitest::Test
   def test_to_h_includes_pipeline
     op = build_operation { def perform = "ok" }
     h = op.contract.to_h
-    assert_equal %i[trace result guard once lock record transaction rescue callback], h[:pipeline]
+    assert_equal %i[trace result guard lock transaction rescue callback], h[:pipeline]
   end
 
   def test_to_h_includes_settings
     op = build_operation do
-      record false
       transaction false
       def perform = "ok"
     end
     h = op.contract.to_h
-    refute h[:settings][:record][:enabled]
     refute h[:settings][:transaction][:enabled]
   end
 

@@ -89,7 +89,7 @@ end
 
 `Dex.actor` returns the actor hash in the same shape you passed in (with string values), or `nil` when no actor was set. It's the complement to `Dex.context` – same level of abstraction, no need to know about `Dex::Trace`.
 
-Most operations won't need this – actor is captured automatically by recording. Use `Dex.actor` when you need to write actor info into your own domain models:
+Use `Dex.actor` when you need to write actor info into your own domain models:
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -115,43 +115,6 @@ Stripe-style prefixed IDs with embedded timestamp for sortability:
 | `tr_` | Trace (correlation) | 23 chars |
 
 Base58 encoded (Bitcoin alphabet). Time-ordered within the same prefix – `ORDER BY id` gives chronological order.
-
-## Recording integration
-
-When recording is enabled, trace data is automatically included in operation records via `safe_attributes`. Add these optional columns to your recording table:
-
-```ruby
-# In your migration
-create_table :operation_records, id: :string do |t|
-  # ... other columns ...
-  t.string :trace_id, limit: 40   # tr_... or external
-  t.string :actor_type, limit: 50
-  t.string :actor_id, limit: 100
-  t.jsonb :trace                  # full trace array
-end
-
-add_index :operation_records, :trace_id
-add_index :operation_records, [:actor_type, :actor_id]
-```
-
-If these columns don't exist, trace data is silently omitted – existing tables work without migration.
-
-### Querying patterns
-
-```ruby
-# All operations in a request
-OperationRecord.where(trace_id: "tr_8pVq3R7d1wHxZ4aBcD").order(:id)
-
-# All operations by a user
-OperationRecord.where(actor_type: "user", actor_id: "123").order(:id)
-
-# Reconstruct the call tree
-records = OperationRecord.where(trace_id: trace_id).order(:id)
-records.each do |r|
-  depth = r.trace.count { |f| f["type"] == "operation" } - 1
-  puts "#{"  " * depth}#{r.name} [#{r.status}] #{r.id}"
-end
-```
 
 ## Async propagation
 

@@ -137,11 +137,7 @@ tools = Dex::Tool.from_namespace("Order") + [Dex::Tool.explain_tool]
 chat.with_tools(*tools)
 ```
 
-The explain tool accepts an operation name and params, runs [explain](/operation/explain) on it, and returns the callable status, guard results, once status, and lock info – without executing anything. The LLM can use this to check preconditions, report why something won't work, or decide which operation to try.
-
-### Recording as audit trail
-
-If your operations use [recording](/operation/recording), every LLM-initiated call is persisted to the database with full params and results. This gives you a complete audit trail of what the LLM did, when, and with what inputs – without any extra work.
+The explain tool accepts an operation name and params, runs [explain](/operation/explain) on it, and returns the callable status, guard results, and lock info – without executing anything. The LLM can use this to check preconditions, report why something won't work, or decide which operation to try.
 
 ## Query tools
 
@@ -334,7 +330,7 @@ class AgentController < ApplicationController
 end
 ```
 
-The LLM can search orders, check preconditions with explain, and execute operations – all within the current user's context and with a full audit trail if recording is enabled.
+The LLM can search orders, check preconditions with explain, and execute operations – all within the current user's context.
 
 ## End-to-end example
 
@@ -395,4 +391,4 @@ Dex.with_context(current_customer: Current.user) do
 end
 ```
 
-The LLM first queries for pending orders (scoped to the current user), picks the oldest one, optionally checks with explain, then calls `Order::Cancel`. Every step produces structured data the LLM can reason about, and every operation call is recorded if recording is enabled.
+The LLM first queries for pending orders (scoped to the current user), picks the oldest one, optionally checks with explain, then calls `Order::Cancel`. Every step produces structured data the LLM can reason about.

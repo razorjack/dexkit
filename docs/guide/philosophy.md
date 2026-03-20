@@ -38,7 +38,6 @@ class Order::Place < Dex::Operation
   context customer: :current_customer
   success _Ref(Order)
   error :out_of_stock
-  once :customer, :product
 
   guard :active_customer, "Customer account must be active" do
     !customer.suspended?
@@ -85,9 +84,10 @@ async :carrier_pigeon
 # → ArgumentError: unknown async adapter :carrier_pigeon.
 #   Known adapters: [:active_job]
 
-once :nonexistent_prop
-# → ArgumentError: Order::Place.once references unknown prop :nonexistent_prop.
-#   Declared props: [:customer, :product, :quantity, :note]
+rescue_from RuntimeError
+# → ArgumentError: rescue_from requires an `as:` keyword
+#   (error code). Example: rescue_from RuntimeError,
+#   as: :unexpected_error
 ```
 
 When something breaks, the error message is the documentation. This matters for developers debugging at 2am – and it matters equally for [coding agents](/guide/ai) that need to self-correct without another round-trip.
@@ -102,6 +102,6 @@ Learn one of these concepts in any pattern, and you already know it in the other
 
 Sensible defaults that work without configuration. Every default is overridable.
 
-Transactions wrap your operations automatically – `transaction false` to disable. Tracing assigns IDs and builds a call stack with no setup. Recording persists operation runs if you configure a record class, and stays invisible if you don't. Advisory locking, idempotency, async execution – they layer on when you need them and don't exist when you don't.
+Transactions wrap your operations automatically – `transaction false` to disable. Tracing assigns IDs and builds a call stack with no setup. Advisory locking, async execution, guard preconditions – they layer on when you need them and don't exist when you don't.
 
 No setup ceremony, no feature flags, no configuration objects. Declare what you want and it works.

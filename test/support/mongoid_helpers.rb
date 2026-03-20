@@ -7,8 +7,7 @@ module MongoidHelpers
   def setup_mongoid_operation_database
     _setup_mongoid!
     _ensure_mongoid_operation_models
-    _ensure_mongoid_indexes(MongoOperationRecord)
-    _clear_mongoid_collections(MongoOperationRecord, MinimalMongoOperationRecord, MongoTestModel)
+    _clear_mongoid_collections(MongoTestModel)
   end
 
   def setup_mongoid_query_database
@@ -80,45 +79,6 @@ module MongoidHelpers
 
   def _ensure_mongoid_operation_models
     _silence_mongoid_warnings do
-      unless defined?(MongoOperationRecord)
-        Object.const_set(:MongoOperationRecord, Class.new do
-          include Mongoid::Document
-          include Mongoid::Timestamps
-
-          store_in collection: "mongo_operation_records"
-
-          field :_id, type: String, default: -> { Dex::Id.generate("op_") }
-          field :name, type: String
-          field :trace_id, type: String
-          field :actor_type, type: String
-          field :actor_id, type: String
-          field :trace, type: Array
-          field :params, type: Hash
-          field :result, type: Object
-          field :status, type: String
-          field :error_code, type: String
-          field :error_message, type: String
-          field :error_details, type: Hash
-          field :once_key, type: String
-          field :once_key_expires_at, type: Time
-          field :performed_at, type: Time
-
-          index({ once_key: 1 }, { unique: true, sparse: true })
-        end)
-      end
-
-      unless defined?(MinimalMongoOperationRecord)
-        Object.const_set(:MinimalMongoOperationRecord, Class.new do
-          include Mongoid::Document
-          include Mongoid::Timestamps
-
-          store_in collection: "minimal_mongo_operation_records"
-
-          field :_id, type: String, default: -> { Dex::Id.generate("op_") }
-          field :name, type: String
-        end)
-      end
-
       unless defined?(MongoTestModel)
         Object.const_set(:MongoTestModel, Class.new do
           include Mongoid::Document

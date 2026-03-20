@@ -33,13 +33,31 @@ require_relative "dex/query"
 
 module Dex
   class Configuration
-    attr_accessor :record_class, :event_store
-    attr_reader :transaction_adapter
+    attr_accessor :event_store
+    attr_reader :transaction_adapter, :ticket_class
 
     def initialize
-      @record_class = nil
+      @ticket_class = nil
       @transaction_adapter = nil
       @event_store = nil
+    end
+
+    def ticket_class=(klass)
+      if klass
+        unless klass.respond_to?(:create!) && klass.respond_to?(:find)
+          missing = []
+          missing << "create!" unless klass.respond_to?(:create!)
+          missing << "find" unless klass.respond_to?(:find)
+          raise ArgumentError,
+            "ticket_class #{klass} must respond to create! and find. " \
+            "Missing: #{missing.join(", ")}. " \
+            "See the async documentation for the required ticket model protocol."
+        end
+      end
+      @ticket_class = klass
+      Operation::AsyncProxy.remove_instance_variable(:@_ticket_class_validated) \
+        if defined?(Operation::AsyncProxy) &&
+          Operation::AsyncProxy.instance_variable_defined?(:@_ticket_class_validated)
     end
 
     def transaction_adapter=(adapter)
@@ -62,17 +80,8 @@ module Dex
       yield(configuration)
     end
 
-    def record_class
-      configuration.record_class
-    end
-
-    def record_backend
-      return @record_backend if defined?(@record_backend)
-      @record_backend = Operation::RecordBackend.for(record_class)
-    end
-
-    def reset_record_backend!
-      remove_instance_variable(:@record_backend) if defined?(@record_backend)
+    def ticket_class
+      configuration.ticket_class
     end
 
     def transaction_adapter

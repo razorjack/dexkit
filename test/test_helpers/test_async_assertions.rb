@@ -37,13 +37,13 @@ class TestAsyncAssertions < Minitest::Test
     end
   end
 
-  def test_assert_enqueues_operation_with_record_strategy
+  def test_assert_enqueues_operation_with_ticket_class
     op = define_operation(:AsyncRecordOp) do
       prop :name, String
       def perform = name
     end
 
-    with_recording do
+    with_ticket_class do
       assert_enqueues_operation(op, name: "Alice")
     end
   end

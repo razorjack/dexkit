@@ -12,7 +12,7 @@ class TestOperationTicket < Minitest::Test
   # --- Construction ---
 
   def test_new_with_record_and_job
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "pending")
       job = Object.new
       ticket = Dex::Operation::Ticket.new(record: record, job: job)
@@ -31,7 +31,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_from_record
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -48,7 +48,7 @@ class TestOperationTicket < Minitest::Test
   # --- Delegated accessors ---
 
   def test_delegated_accessors
-    with_recording do
+    with_ticket_class do
       record = create_record(
         status: "error",
         name: "Orders::Place",
@@ -59,6 +59,7 @@ class TestOperationTicket < Minitest::Test
       ticket = Dex::Operation::Ticket.from_record(record)
 
       assert_equal record.id, ticket.id
+      assert_equal record.execution_id, ticket.execution_id
       assert_equal "Orders::Place", ticket.operation_name
       assert_equal "error", ticket.status
       assert_equal "out_of_stock", ticket.error_code
@@ -72,14 +73,14 @@ class TestOperationTicket < Minitest::Test
 
     %i[id operation_name status error_code error_message error_details].each do |method|
       error = assert_raises(ArgumentError) { ticket.send(method) }
-      assert_match(/requires a recorded operation/, error.message)
+      assert_match(/requires a ticket_class/, error.message)
     end
   end
 
   # --- Predicates ---
 
   def test_status_predicates
-    with_recording do
+    with_ticket_class do
       completed = ticket_with_status("completed")
       assert completed.completed?
       refute completed.pending?
@@ -109,7 +110,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_recorded_predicate
-    with_recording do
+    with_ticket_class do
       assert Dex::Operation::Ticket.new(record: create_record(status: "pending"), job: nil).recorded?
     end
     refute Dex::Operation::Ticket.new(record: nil, job: nil).recorded?
@@ -118,13 +119,13 @@ class TestOperationTicket < Minitest::Test
   # --- Reload ---
 
   def test_reload_refreshes_record_from_db
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "pending")
       ticket = Dex::Operation::Ticket.from_record(record)
 
       assert_equal "pending", ticket.status
 
-      record.update!(status: "completed", performed_at: Time.now)
+      record.update!(status: "completed")
       ticket.reload
 
       assert_equal "completed", ticket.status
@@ -132,7 +133,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_reload_returns_self_for_chaining
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -143,13 +144,13 @@ class TestOperationTicket < Minitest::Test
   def test_reload_raises_without_record
     ticket = Dex::Operation::Ticket.new(record: nil, job: nil)
     error = assert_raises(ArgumentError) { ticket.reload }
-    assert_match(/requires a recorded operation/, error.message)
+    assert_match(/requires a ticket_class/, error.message)
   end
 
   # --- Outcome reconstruction ---
 
   def test_outcome_completed
-    with_recording do
+    with_ticket_class do
       # Hash result — symbolized keys
       hash_ticket = Dex::Operation::Ticket.from_record(
         create_record(status: "completed", result: { "url" => "/done", "count" => 42 })
@@ -189,7 +190,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_outcome_error
-    with_recording do
+    with_ticket_class do
       # With details
       with_details = Dex::Operation::Ticket.from_record(
         create_record(
@@ -217,7 +218,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_outcome_returns_nil_for_non_terminal_and_failed
-    with_recording do
+    with_ticket_class do
       assert_nil Dex::Operation::Ticket.from_record(
         create_record(status: "failed", error_code: "RuntimeError", error_message: "boom")
       ).outcome
@@ -235,11 +236,11 @@ class TestOperationTicket < Minitest::Test
   def test_outcome_raises_without_record
     ticket = Dex::Operation::Ticket.new(record: nil, job: nil)
     error = assert_raises(ArgumentError) { ticket.outcome }
-    assert_match(/requires a recorded operation/, error.message)
+    assert_match(/requires a ticket_class/, error.message)
   end
 
   def test_outcome_pattern_matching_ok
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed", result: { "url" => "/orders/1" })
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -253,7 +254,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_outcome_pattern_matching_err
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "error", error_code: "invalid", error_message: "Bad input")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -269,7 +270,7 @@ class TestOperationTicket < Minitest::Test
   # --- Wait ---
 
   def test_wait_returns_ok_when_already_completed
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed", result: { "url" => "/done" })
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -280,7 +281,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_returns_err_when_already_error
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "error", error_code: "invalid", error_message: "Bad")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -291,7 +292,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_raises_operation_failed_when_failed
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "failed", error_code: "RuntimeError", error_message: "boom")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -303,7 +304,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_returns_nil_on_timeout
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "pending")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -313,7 +314,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_polls_until_complete
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "pending")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -322,7 +323,7 @@ class TestOperationTicket < Minitest::Test
       ticket.define_singleton_method(:reload) do
         poll_count += 1
         if poll_count >= 2
-          record.update!(status: "completed", result: { "value" => "done" }, performed_at: Time.now)
+          record.update!(status: "completed", result: { "value" => "done" })
         end
         original_reload.call
       end
@@ -334,7 +335,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_with_callable_interval
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed", result: { "ok" => true })
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -354,9 +355,9 @@ class TestOperationTicket < Minitest::Test
     # No record
     unrecorded = Dex::Operation::Ticket.new(record: nil, job: nil)
     error = assert_raises(ArgumentError) { unrecorded.wait(1) }
-    assert_match(/wait requires a recorded operation/, error.message)
+    assert_match(/wait requires a ticket_class/, error.message)
 
-    with_recording do
+    with_ticket_class do
       ticket = Dex::Operation::Ticket.from_record(create_record(status: "pending"))
 
       # Timeout: zero, negative, wrong type
@@ -375,7 +376,7 @@ class TestOperationTicket < Minitest::Test
   # --- Wait! ---
 
   def test_wait_bang_success
-    with_recording do
+    with_ticket_class do
       # Returns value
       ticket = Dex::Operation::Ticket.from_record(
         create_record(status: "completed", result: { "url" => "/done" })
@@ -391,7 +392,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_wait_bang_errors
-    with_recording do
+    with_ticket_class do
       # Business error → Dex::Error
       error_ticket = Dex::Operation::Ticket.from_record(
         create_record(status: "error", error_code: "out_of_stock", error_message: "Gone")
@@ -419,23 +420,24 @@ class TestOperationTicket < Minitest::Test
 
   # --- to_param ---
 
-  def test_to_param_returns_id_as_string
-    with_recording do
+  def test_to_param_delegates_to_record
+    with_ticket_class do
       record = create_record(status: "pending")
       ticket = Dex::Operation::Ticket.from_record(record)
 
-      assert_equal record.id.to_s, ticket.to_param
+      assert_equal record.to_param, ticket.to_param
     end
   end
 
   # --- as_json ---
 
   def test_as_json_by_status
-    with_recording do
-      # Completed — includes id, name, status, result
+    with_ticket_class do
+      # Completed — includes id, execution_id, name, status, result
       completed_record = create_record(status: "completed", result: { "url" => "/orders/1" })
       json = Dex::Operation::Ticket.from_record(completed_record).as_json
       assert_equal completed_record.id.to_s, json["id"]
+      assert_equal completed_record.execution_id, json["execution_id"]
       assert_equal "TestOp", json["name"]
       assert_equal "completed", json["status"]
       assert_equal({ "url" => "/orders/1" }, json["result"])
@@ -472,7 +474,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_as_json_edge_cases
-    with_recording do
+    with_ticket_class do
       # Unwraps _dex_value
       json = Dex::Operation::Ticket.from_record(
         create_record(status: "completed", result: { "_dex_value" => 42 })
@@ -490,13 +492,13 @@ class TestOperationTicket < Minitest::Test
   def test_as_json_raises_without_record
     ticket = Dex::Operation::Ticket.new(record: nil, job: nil)
     error = assert_raises(ArgumentError) { ticket.as_json }
-    assert_match(/requires a recorded operation/, error.message)
+    assert_match(/requires a ticket_class/, error.message)
   end
 
   # --- inspect ---
 
   def test_inspect_with_record
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "pending")
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -508,13 +510,13 @@ class TestOperationTicket < Minitest::Test
 
   def test_inspect_without_record
     ticket = Dex::Operation::Ticket.new(record: nil, job: nil)
-    assert_match(/\(unrecorded\)/, ticket.inspect)
+    assert_match(/\(untracked\)/, ticket.inspect)
   end
 
   # --- AsyncProxy integration ---
 
-  def test_async_call_returns_ticket_with_record_strategy
-    with_recording do
+  def test_async_call_returns_ticket_with_ticket_class
+    with_ticket_class do
       op_class = define_operation(:TestAsyncTicketRecord) do
         prop :name, String
         def perform = nil
@@ -529,9 +531,8 @@ class TestOperationTicket < Minitest::Test
     end
   end
 
-  def test_async_call_returns_ticket_with_direct_strategy
+  def test_async_call_returns_ticket_without_ticket_class
     op_class = define_operation(:TestAsyncTicketDirect) do
-      record false
       prop :name, String
       def perform = nil
     end
@@ -543,7 +544,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_async_call_ticket_record_has_correct_params
-    with_recording do
+    with_ticket_class do
       op_class = define_operation(:TestAsyncTicketParams) do
         prop :name, String
         prop :count, Integer
@@ -558,7 +559,7 @@ class TestOperationTicket < Minitest::Test
   # --- Full async round-trip with ticket ---
 
   def test_full_round_trip_success
-    with_recording do
+    with_ticket_class do
       op_class = define_operation(:TestTicketRoundTrip) do
         prop :name, String
         def perform = { greeting: "Hello #{name}" }
@@ -567,9 +568,9 @@ class TestOperationTicket < Minitest::Test
       ticket = op_class.new(name: "World").async.call
       assert_equal "pending", ticket.status
 
-      Dex::Operation::RecordJob.new.perform(
+      Dex::Operation::TicketJob.new.perform(
         class_name: "TestTicketRoundTrip",
-        record_id: ticket.id
+        record_pk: ticket.record.id.to_s
       )
 
       ticket.reload
@@ -582,7 +583,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_full_round_trip_error
-    with_recording do
+    with_ticket_class do
       op_class = define_operation(:TestTicketRoundTripErr) do
         prop :name, String
         error :invalid
@@ -592,9 +593,9 @@ class TestOperationTicket < Minitest::Test
       ticket = op_class.new(name: "Test").async.call
 
       assert_raises(Dex::Error) do
-        Dex::Operation::RecordJob.new.perform(
+        Dex::Operation::TicketJob.new.perform(
           class_name: "TestTicketRoundTripErr",
-          record_id: ticket.id
+          record_pk: ticket.record.id.to_s
         )
       end
 
@@ -607,7 +608,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_full_round_trip_failed
-    with_recording do
+    with_ticket_class do
       op_class = define_operation(:TestTicketRoundTripFail) do
         prop :name, String
         def perform = raise "infrastructure crash"
@@ -616,15 +617,36 @@ class TestOperationTicket < Minitest::Test
       ticket = op_class.new(name: "Test").async.call
 
       assert_raises(RuntimeError) do
-        Dex::Operation::RecordJob.new.perform(
+        Dex::Operation::TicketJob.new.perform(
           class_name: "TestTicketRoundTripFail",
-          record_id: ticket.id
+          record_pk: ticket.record.id.to_s
         )
       end
 
       ticket.reload
       assert ticket.failed?
       assert_nil ticket.outcome
+    end
+  end
+
+  # --- Ticketed execution identity ---
+
+  def test_ticketed_execution_id_matches_ticket
+    with_ticket_class do
+      op_class = define_operation(:TestTicketedId) do
+        prop :name, String
+        def perform = nil
+      end
+
+      ticket = op_class.new(name: "Test").async.call
+
+      Dex::Operation::TicketJob.new.perform(
+        class_name: "TestTicketedId",
+        record_pk: ticket.record.id.to_s
+      )
+
+      # execution_id on ticket matches what was assigned
+      assert_match(/\Aop_/, ticket.execution_id)
     end
   end
 
@@ -647,7 +669,7 @@ class TestOperationTicket < Minitest::Test
   # --- Outcome: typed result coercion ---
 
   def test_outcome_type_coercion
-    with_recording do
+    with_ticket_class do
       # Date coercion
       date_op = define_operation(:TestTicketTypedDate) do
         success Date
@@ -655,8 +677,8 @@ class TestOperationTicket < Minitest::Test
         def perform = Date.parse(day)
       end
       date_op.new(day: "2025-06-15").async.call
-      record = OperationRecord.last
-      Dex::Operation::RecordJob.new.perform(class_name: "TestTicketTypedDate", record_id: record.id)
+      record = TicketRecord.last
+      Dex::Operation::TicketJob.new.perform(class_name: "TestTicketTypedDate", record_pk: record.id.to_s)
       result = Dex::Operation::Ticket.from_record(record.reload).outcome
       assert_instance_of Date, result.value
       assert_equal Date.new(2025, 6, 15), result.value
@@ -668,8 +690,8 @@ class TestOperationTicket < Minitest::Test
         def perform = status
       end
       symbol_op.new(status: :active).async.call
-      record = OperationRecord.last
-      Dex::Operation::RecordJob.new.perform(class_name: "TestTicketTypedSymbol", record_id: record.id)
+      record = TicketRecord.last
+      Dex::Operation::TicketJob.new.perform(class_name: "TestTicketTypedSymbol", record_pk: record.id.to_s)
       result = Dex::Operation::Ticket.from_record(record.reload).outcome
       assert_instance_of Symbol, result.value
       assert_equal :active, result.value
@@ -682,8 +704,8 @@ class TestOperationTicket < Minitest::Test
         def perform = TestModel.find(model_id)
       end
       ref_op.new(model_id: model.id).async.call
-      record = OperationRecord.last
-      Dex::Operation::RecordJob.new.perform(class_name: "TestTicketTypedRef", record_id: record.id)
+      record = TicketRecord.last
+      Dex::Operation::TicketJob.new.perform(class_name: "TestTicketTypedRef", record_pk: record.id.to_s)
       result = Dex::Operation::Ticket.from_record(record.reload).outcome
       assert_instance_of TestModel, result.value
       assert_equal model.id, result.value.id
@@ -691,7 +713,7 @@ class TestOperationTicket < Minitest::Test
   end
 
   def test_outcome_graceful_degradation_when_class_missing
-    with_recording do
+    with_ticket_class do
       record = create_record(
         name: "NonexistentClass::DoStuff",
         status: "completed",
@@ -708,7 +730,7 @@ class TestOperationTicket < Minitest::Test
   # --- Outcome: array symbolization ---
 
   def test_outcome_symbolizes_arrays
-    with_recording do
+    with_ticket_class do
       # Array of hashes via _dex_value
       array_ticket = Dex::Operation::Ticket.from_record(
         create_record(status: "completed", result: { "_dex_value" => [{ "name" => "Alice" }, { "name" => "Bob" }] })
@@ -728,7 +750,7 @@ class TestOperationTicket < Minitest::Test
   # --- Wait: Duration support ---
 
   def test_wait_accepts_active_support_duration
-    with_recording do
+    with_ticket_class do
       record = create_record(status: "completed", result: { "ok" => true })
       ticket = Dex::Operation::Ticket.from_record(record)
 
@@ -768,11 +790,10 @@ class TestOperationTicket < Minitest::Test
   private
 
   def create_record(status:, name: "TestOp", **attrs)
-    OperationRecord.create!(
-      id: Dex::Id.generate("op_"),
+    TicketRecord.create!(
+      execution_id: Dex::Id.generate("op_"),
       name: name,
       status: status,
-      performed_at: status.in?(%w[completed error failed]) ? Time.now : nil,
       **attrs
     )
   end

@@ -26,9 +26,7 @@ module Dex
 
         # Layer-provided explain data
         info[:guards] = active.include?(:guard) ? _explain_guards(ctx) : { passed: true, results: [] }
-        info[:once] = active.include?(:once) ? _explain_once(ctx) : { active: false }
         info[:lock] = active.include?(:lock) ? _explain_lock(ctx) : { active: false }
-        info[:record] = active.include?(:record) ? _explain_record : { enabled: false }
         info[:transaction] = active.include?(:transaction) ? _explain_transaction : { enabled: false }
         info[:rescue_from] = active.include?(:rescue) ? _explain_rescue : {}
         info[:callbacks] = active.include?(:callback) ? _explain_callbacks : { before: 0, after: 0, around: 0 }
@@ -36,7 +34,7 @@ module Dex
         # Custom layers with explain
         if ctx
           pipeline.layers.each do |entry|
-            next if %i[trace result guard once lock record transaction rescue callback].include?(entry.name)
+            next if %i[trace result guard lock transaction rescue callback].include?(entry.name)
 
             layer = entry.layer.new
             layer_info = layer.explain(ctx)
@@ -52,17 +50,8 @@ module Dex
       private
 
       def _explain_callable?(info)
-        return false unless info[:guards][:passed]
-        return false if info[:record][:enabled] && info[:record][:status] == :misconfigured
-
-        if info[:once][:active]
-          return false if ONCE_BLOCKING_STATUSES.include?(info[:once][:status])
-        end
-
-        true
+        info[:guards][:passed]
       end
-
-      ONCE_BLOCKING_STATUSES = %i[invalid pending misconfigured unavailable].freeze
 
       def _explain_props(instance)
         return {} unless respond_to?(:literal_properties)
@@ -105,42 +94,6 @@ module Dex
         explain_data || { passed: true, results: [] }
       end
 
-      def _explain_once(ctx)
-        settings = settings_for(:once)
-        return { active: false } unless settings.fetch(:defined, false)
-
-        key = if ctx
-          Layer::Once.new.derive_key(ctx)
-        end
-        {
-          active: true,
-          key: key,
-          status: _explain_once_status(key),
-          expires_in: settings[:expires_in]
-        }
-      end
-
-      def _explain_once_status(key)
-        return :invalid if key.nil?
-        return :misconfigured if name.nil?
-        return :misconfigured unless pipeline.layers.any? { |e| e.name == :record }
-        return :unavailable unless Dex.record_backend
-        return :misconfigured unless Dex.record_backend.missing_fields(send(:_once_required_fields)).empty?
-
-        existing = Dex.record_backend.find_by_once_key(key)
-        return :exists if existing
-
-        if Dex.record_backend.has_field?("once_key_expires_at")
-          expired = Dex.record_backend.find_expired_once_key(key)
-          return :expired if expired
-        end
-
-        pending = Dex.record_backend.find_pending_once_key(key)
-        return :pending if pending
-
-        :fresh
-      end
-
       def _explain_lock(ctx)
         settings = settings_for(:advisory_lock)
         return { active: false } unless settings.fetch(:enabled, false)
@@ -165,26 +118,6 @@ module Dex
         return false unless respond_to?(:literal_properties)
 
         literal_properties.any? { |p| p.name == prop_name && p.default? }
-      end
-
-      def _explain_record
-        settings = settings_for(:record)
-        enabled = settings.fetch(:enabled, true) && !!Dex.record_backend && !!name
-        return { enabled: false } unless enabled
-
-        {
-          enabled: true,
-          params: settings.fetch(:params, true),
-          result: settings.fetch(:result, true)
-        }.tap do |entry|
-          missing = Dex.record_backend.missing_fields(send(:_record_required_fields))
-          if missing.empty?
-            entry[:status] = :ready
-          else
-            entry[:status] = :misconfigured
-            entry[:missing_fields] = missing
-          end
-        end
       end
 
       def _explain_transaction

@@ -9,51 +9,52 @@ module Dex
       case name
       when :DirectJob
         const_set(:DirectJob, Class.new(ActiveJob::Base) do
-          def perform(class_name:, params:, trace: nil, once_key: nil, once_bypass: false)
+          def perform(class_name:, params:, trace: nil, meta: nil)
             klass = class_name.constantize
             op = klass.new(**klass.send(:_coerce_serialized_hash, params))
-            op.once(once_key) if once_key
-            op.once(nil) if once_bypass
+            op.instance_variable_set(:@_dex_meta, meta) if meta
             Dex::Trace.restore(trace) { op.call }
           end
         end)
-      when :RecordJob
-        const_set(:RecordJob, Class.new(ActiveJob::Base) do
-          def perform(class_name:, record_id:, trace: nil, once_key: nil, once_bypass: false)
+      when :TicketJob
+        const_set(:TicketJob, Class.new(ActiveJob::Base) do
+          def perform(class_name:, record_pk:, trace: nil, meta: nil)
             klass = class_name.constantize
-            record = Dex.record_backend.find_record(record_id)
+            record = Dex.ticket_class.find(record_pk)
             params = klass.send(:_coerce_serialized_hash, record.params || {})
 
             op = klass.new(**params)
-            op.instance_variable_set(:@_dex_record_id, record_id)
-            op.instance_variable_set(:@_dex_execution_id, record_id)
-            op.once(once_key) if once_key
-            op.once(nil) if once_bypass
+            op.instance_variable_set(:@_dex_execution_id, record.execution_id)
+            op.instance_variable_set(:@_dex_ticketed, true)
+            op.instance_variable_set(:@_dex_meta, meta) if meta
 
-            update_status(record_id, status: "running")
-            pipeline_started = true
-            Dex::Trace.restore(trace) { op.call }
+            safe_update(record, status: "running")
+
+            result = Dex::Trace.restore(trace) { op.call }
+            safe_update(record,
+              status: "completed",
+              result: Operation::ResultCoder.encode(result, klass))
+          rescue Dex::Error => e
+            safe_update(record,
+              status: "error",
+              error_code: e.code.to_s,
+              error_message: e.message,
+              error_details: Operation::ResultCoder.sanitize(e.details))
+            raise
           rescue => e
-            # Layer::Record handles failures during op.call via its own rescue.
-            # This catches pre-pipeline failures (find_record, deserialization, etc.)
-            mark_failed(record_id, e) unless pipeline_started
+            safe_update(record,
+              status: "failed",
+              error_code: e.class.name,
+              error_message: e.message)
             raise
           end
 
           private
 
-          def update_status(record_id, **attributes)
-            Dex.record_backend.update_record(record_id, attributes)
+          def safe_update(record, **attrs)
+            record.update!(**attrs)
           rescue => e
-            Dex.warn("Failed to update record status: #{e.message}")
-          end
-
-          def mark_failed(record_id, exception)
-            update_status(record_id,
-              status: "failed",
-              error_code: exception.class.name,
-              error_message: exception.message,
-              performed_at: Time.respond_to?(:current) ? Time.current : Time.now)
+            Dex.warn("Failed to update ticket record: #{e.message}")
           end
         end)
       when :Job

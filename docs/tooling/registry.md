@@ -126,13 +126,11 @@ Order::Place.contract.to_h
 #   ],
 #   context: { customer: :current_customer },
 #   pipeline: [
-#     :trace, :result, :guard, :once, :lock,
-#     :record, :transaction, :rescue, :callback
+#     :trace, :result, :guard, :lock,
+#     :transaction, :rescue, :callback
 #   ],
 #   settings: {
-#     record: { enabled: true, params: true, result: true },
-#     transaction: { enabled: true },
-#     once: { defined: false }
+#     transaction: { enabled: true }
 #   }
 # }
 ```

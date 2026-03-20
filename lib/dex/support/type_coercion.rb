@@ -85,6 +85,10 @@ module Dex
       end
     end
 
+    def props_to_h
+      _props_as_json
+    end
+
     def _props_as_json
       return {} unless self.class.respond_to?(:literal_properties)
 

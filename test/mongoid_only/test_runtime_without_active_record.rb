@@ -15,20 +15,13 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
     setup_mongoid_operation_database
     setup_mongoid_query_database
     setup_mongoid_event_database
-
-    Dex.configure do |config|
-      config.record_class = MongoOperationRecord
-    end
-    Dex.reset_record_backend!
   end
 
   def teardown
     Dex.configure do |config|
-      config.record_class = nil
       config.transaction_adapter = nil
       config.event_store = nil
     end
-    Dex.reset_record_backend!
     clear_enqueued_jobs
     clear_performed_jobs
     super
@@ -38,47 +31,17 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
     assert_nil defined?(ActiveRecord)
   end
 
-  def test_async_record_job_round_trip_without_active_record
-    with_mongoid_recording do
-      op = define_operation(:MongoidOnlyAsyncRecordingOp) do
-        prop :name, String
+  def test_async_direct_job_round_trip_without_active_record
+    op = define_operation(:MongoidOnlyAsyncDirectOp) do
+      prop :name, String
 
-        def perform
-          { greeting: "Hello #{name}" }
-        end
+      def perform
+        { greeting: "Hello #{name}" }
       end
-
-      perform_enqueued_jobs do
-        op.new(name: "Ada").async.call
-      end
-
-      record = MongoOperationRecord.last
-      assert_equal "MongoidOnlyAsyncRecordingOp", record.name
-      assert_equal "completed", record.status
-      assert_equal({ "name" => "Ada" }, normalize_hash(record.params))
-      assert_equal({ "greeting" => "Hello Ada" }, normalize_hash(record.result))
-      refute_nil record.performed_at
     end
-  end
 
-  def test_once_replays_result_without_active_record
-    with_mongoid_recording do
-      op = define_operation(:MongoidOnlyOnceReplay) do
-        transaction false
-        prop :order_id, Integer
-        once :order_id
-
-        def perform
-          { order_id: order_id }
-        end
-      end
-
-      first = op.new(order_id: 1).call
-      second = op.new(order_id: 1).call
-
-      assert_equal({ order_id: 1 }, first)
-      assert_equal({ "order_id" => 1 }, second)
-      assert_equal 1, MongoOperationRecord.where(once_key: "MongoidOnlyOnceReplay/order_id=1").count
+    perform_enqueued_jobs do
+      op.new(name: "Ada").async.call
     end
   end
 
@@ -135,23 +98,6 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
     assert_equal 1, MongoTestModel.where(name: "async-ada").count
   end
 
-  def test_record_backend_validation_fails_fast_without_active_record
-    with_mongoid_recording(record_class: MinimalMongoOperationRecord) do
-      op = define_operation(:MongoidOnlyMisconfiguredRecordOp) do
-        prop :name, String
-
-        def perform
-          nil
-        end
-      end
-
-      error = assert_raises(ArgumentError) { op.new(name: "Ada").call }
-      assert_match(/missing required attributes/, error.message)
-      assert_match(/status/, error.message)
-      assert_match(/performed_at/, error.message)
-    end
-  end
-
   def test_form_model_binding_delegates_to_mongoid_record_without_active_record
     form_class = define_form(:MongoidOnlyModelForm) do
       model MongoTestModel
@@ -168,10 +114,6 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
   end
 
   private
-
-  def with_mongoid_recording(record_class: MongoOperationRecord, &block)
-    with_recording(record_class: record_class, &block)
-  end
 
   def seed_query_users
     QUERY_FIXTURES.each { |attrs| MongoQueryUser.create!(attrs) }

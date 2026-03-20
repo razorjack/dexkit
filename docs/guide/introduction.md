@@ -73,7 +73,7 @@ in Err(code: :out_of_stock)
 end
 ```
 
-And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), [idempotency](/operation/once), [recording](/operation/recording), and a [customizable pipeline](/operation/pipeline). See the full [Operation docs](/operation/) for everything.
+And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), [advisory locking](/operation/advisory-lock), and a [customizable pipeline](/operation/pipeline). See the full [Operation docs](/operation/) for everything.
 
 ### Events
 
@@ -171,7 +171,7 @@ Read more about the thinking behind these choices in the [Design Philosophy](/gu
 
 ## Supported ORMs
 
-dexkit works with both **ActiveRecord** and **Mongoid**. Queries, recording, model references, events, and forms adapt to your ORM automatically. Transactions are ActiveRecord-only – in Mongoid-only apps, operations run without a transaction wrapper, and `after_commit` fires immediately after success. If you need Mongoid transactions, use `Mongoid.transaction` directly inside `perform`.
+dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model references, events, and forms adapt to your ORM automatically. Transactions are ActiveRecord-only – in Mongoid-only apps, operations run without a transaction wrapper, and `after_commit` fires immediately after success. If you need Mongoid transactions, use `Mongoid.transaction` directly inside `perform`.
 
 ## Next steps
 
