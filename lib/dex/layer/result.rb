@@ -39,17 +39,17 @@ module Dex
             raise ArgumentError, "Undeclared error code: #{code.inspect}. Declared: #{self.class._declared_errors.inspect}"
           end
 
-          throw(:_dex_halt, Operation::Halt.new(type: :error, error_code: code, error_message: message,
+          throw(:_dex_halt, Dex::Halt.new(type: :error, error_code: code, error_message: message,
             error_details: details))
         end
 
         def success!(value = nil, **attrs)
-          throw(:_dex_halt, Operation::Halt.new(type: :success, value: attrs.empty? ? value : attrs))
+          throw(:_dex_halt, Dex::Halt.new(type: :success, value: attrs.empty? ? value : attrs))
         end
       end
 
       def call(ctx, &next_step)
-        interceptor = Operation::HaltInterceptor.new { next_step.call }
+        interceptor = Dex::HaltInterceptor.new { next_step.call }
         if interceptor.error?
           h = interceptor.halt
           raise Dex::Error.new(h.error_code, h.error_message, details: h.error_details)
@@ -67,8 +67,9 @@ module Dex
         return unless success_type
         return if success_type === value
 
+        klass = ctx.operation.class
         raise ArgumentError,
-          "#{ctx.operation.class.name || "Operation"} declared `success #{success_type.inspect}` but returned #{value.class}"
+          "#{klass.name || klass.superclass.name} declared `success #{success_type.inspect}` but returned #{value.class}"
       end
     end
   end

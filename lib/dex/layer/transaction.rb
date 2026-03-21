@@ -74,7 +74,7 @@ module Dex
       def run_adapter(ctx, snapshot)
         interceptor = nil
         result = transaction_execute(ctx) do
-          interceptor = Operation::HaltInterceptor.new { yield }
+          interceptor = Dex::HaltInterceptor.new { yield }
           raise transaction_adapter(ctx).rollback_exception_class if interceptor.error?
           interceptor.result
         end
@@ -88,7 +88,7 @@ module Dex
       end
 
       def run_deferred(snapshot)
-        interceptor = Operation::HaltInterceptor.new { yield }
+        interceptor = Dex::HaltInterceptor.new { yield }
 
         if interceptor.error?
           Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)

@@ -4,7 +4,7 @@ module Dex
   class Railtie < Rails::Railtie
     rake_tasks do
       namespace :dex do
-        desc "Export operation/event/handler contracts (FORMAT=hash|json_schema SECTION=operations|events|handlers FILE=path)"
+        desc "Export contracts (FORMAT=hash|json_schema SECTION=operations|funcs|events|handlers FILE=path)"
         task export: :environment do
           Rails.application.eager_load!
 
@@ -14,6 +14,7 @@ module Dex
 
           data = case section
           when "operations" then Dex::Operation.export(format: format)
+          when "funcs" then Dex::Func.export(format: format)
           when "events" then Dex::Event.export(format: format)
           when "handlers"
             if format != :hash
@@ -22,7 +23,7 @@ module Dex
 
             Dex::Event::Handler.export(format: format)
           else
-            raise "Unknown SECTION=#{section}. Known: operations, events, handlers"
+            raise "Unknown SECTION=#{section}. Known: operations, funcs, events, handlers"
           end
 
           json = JSON.pretty_generate(data)

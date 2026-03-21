@@ -25,7 +25,7 @@ module Dex
     def capture_outcome(next_step, &observer)
       exception = nil
       interceptor = begin
-        Operation::HaltInterceptor.new { next_step.call }
+        HaltInterceptor.new { next_step.call }
       rescue => e
         exception = e
         nil

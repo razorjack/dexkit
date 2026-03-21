@@ -16,6 +16,8 @@
 
 ### Added
 
+- **`Dex::Func`** – computation primitive. Same props, error handling, and `call` convention as Operation, but with a minimal 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing – the minimal API surface signals "this class computes a value." Supports `safe.call` (Ok/Err), ambient context, contract/export, and registry. `use` raises `NoMethodError` with a prescriptive message pointing to Operation
+- **`Dex::Halt` / `Dex::HaltInterceptor`** – halt flow-control primitives moved from `Dex::Operation::Halt` to top-level `Dex::Halt` and `Dex::HaltInterceptor`, shared by Operation and Func pipelines
 - **`Dex::Id.parse`** – parse a Stripe-style ID back into prefix, timestamp, and random components. Returns `Dex::Id::Parsed` (a `Data.define` value object)
 - **`Dex::Id.generate` now validates prefix format** – prefix must match `/\A[a-z][a-z0-9_]*_\z/` (lowercase alphanumeric with internal underscores, ending in underscore). Internal prefixes (`op_`, `ev_`, `tr_`, `hd_`) already comply
 - **`Dex::Id.generate` accepts `random:` width option** – controls the number of random suffix characters (default 12, minimum 8). `Dex::Id.generate("ord_", random: 16)` produces a longer ID with more collision resistance

@@ -6,9 +6,10 @@ Typed patterns for Rails, crafted for DX. Equip to gain +4 DEX.
 
 > **Pre-1.0.** Active development. The public API may change between minor versions.
 
-Four base classes with contracts that enforce themselves:
+Five base classes with contracts that enforce themselves:
 
 - **[Dex::Operation](https://dex.razorjack.net/operation/)** – typed service objects with structured errors, transactions, and async execution
+- **[Dex::Func](https://dex.razorjack.net/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](https://dex.razorjack.net/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](https://dex.razorjack.net/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](https://dex.razorjack.net/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility

@@ -52,7 +52,7 @@ module Dex
       execution_id = defined?(@_dex_execution_id) ? @_dex_execution_id : nil
       meta = defined?(@_dex_meta) ? @_dex_meta : nil
       ticketed = defined?(@_dex_ticketed) && @_dex_ticketed
-      ctx = Execution.new(self, id: execution_id, meta: meta, ticketed: ticketed)
+      ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: meta, ticketed: ticketed)
       self.class.pipeline.execute(ctx) { perform }
     ensure
       @_dex_execution_id = ctx&.id
@@ -60,5 +60,9 @@ module Dex
       @_dex_ticketed = false
       @_dex_meta = nil
     end
+
+    private
+
+    def _id_prefix = "op_"
   end
 end

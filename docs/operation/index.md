@@ -85,6 +85,10 @@ end
 
 Settings, callbacks, error declarations, and pipeline steps all inherit from parent classes. Child classes can override or extend anything.
 
+::: tip Computations?
+If your class computes a value – no database writes, no external API calls – see [Dex::Func](/func/). Same props, same errors, same `call` – but without transactions, callbacks, or async. The minimal surface tells readers "this class computes, it doesn't mutate."
+:::
+
 ## What's next
 
 - [Properties & Types](/operation/properties) – defining inputs with type validation

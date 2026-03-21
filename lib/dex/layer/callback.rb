@@ -57,7 +57,7 @@ module Dex
         success_halt = nil
         result = run_around(ctx, list(ctx, :around)) do
           run_each(ctx, :before)
-          interceptor = Operation::HaltInterceptor.new { next_step.call }
+          interceptor = Dex::HaltInterceptor.new { next_step.call }
           if interceptor.error?
             interceptor.rethrow!
           elsif interceptor.halted?

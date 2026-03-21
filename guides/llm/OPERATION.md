@@ -1016,4 +1016,43 @@ See `TOOL.md` for the full Tool reference including query tools.
 
 ---
 
+## Dex::Func — Computations
+
+`Dex::Func` is a computation primitive. Same `prop`, `error!`, `success!`, `call`, `safe.call` — but with a 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing. Use it when a class computes a value and doesn't need the mutation machinery.
+
+```ruby
+class Shipping::Estimate < Dex::Func
+  prop :cart, Cart
+  prop :destination, String
+
+  error :embargoed_country, :oversized
+
+  def perform
+    error!(:embargoed_country) if restricted?(destination)
+    error!(:oversized) if cart.total_weight > MAX_WEIGHT
+
+    ShippingPlan.new(method: select_method, cost: calculate_cost, eta: estimate_delivery)
+  end
+end
+
+plan = Shipping::Estimate.call(cart: cart, destination: "DE")
+```
+
+**Tandem pattern — Func decides, Operation executes:**
+
+```ruby
+plan = Shipping::Estimate.call(cart: cart, destination: address.country)
+Shipping::Arrange.call(plan: plan, order: order)  # Operation with transaction
+```
+
+**What Func has:** `prop`/`prop?`, `error`/`error!`, `success`/`success!`, `call`, `safe.call` (Ok/Err), `context`, `description`, `contract`/`to_h`/`to_json_schema`, registry (`Dex::Func.registry`, separate from Operation).
+
+**What Func does NOT have:** `transaction`, `after_commit`, `advisory_lock`, `guard`, `before`/`after`/`around`, `rescue_from`, `async`, tracing, `explain`, `use`. Calling `use` raises `NoMethodError`.
+
+Funcs typically live alongside operations in `app/operations/` (same namespace — `Shipping::Estimate` next to `Shipping::Arrange`). Execution IDs use `fn_` prefix.
+
+See `FUNC.md` for the full reference.
+
+---
+
 **End of reference.**

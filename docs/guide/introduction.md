@@ -4,11 +4,12 @@ description: "An overview of dexkit's four building blocks — operations, event
 
 # Introduction
 
-dexkit gives your Rails app typed base classes for operations, events, forms, and queries – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
+dexkit gives your Rails app typed base classes for operations, funcs, events, forms, and queries – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
 
-Four building blocks, each independent – use one or all:
+Five building blocks, each independent – use one or all:
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
+- **[Dex::Func](/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility

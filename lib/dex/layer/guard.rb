@@ -131,7 +131,7 @@ module Dex
           end
 
           threat = catch(:_dex_halt) { ctx.operation.instance_exec(&guard.block) }
-          if threat.is_a?(Operation::Halt)
+          if threat.is_a?(Dex::Halt)
             raise ArgumentError,
               "guard :#{guard.name} must return truthy/falsy, not call error!/success!"
           end

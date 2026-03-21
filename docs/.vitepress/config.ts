@@ -10,6 +10,7 @@ const SITE_DESCRIPTION =
 const SECTION_TITLES: Record<string, string> = {
   guide: 'Guide',
   operation: 'Dex::Operation',
+  func: 'Dex::Func',
   form: 'Dex::Form',
   event: 'Dex::Event',
   query: 'Dex::Query',
@@ -21,6 +22,7 @@ const SECTION_TITLES: Record<string, string> = {
 const SECTION_ENTRY_PATHS: Record<string, string> = {
   guide: '/guide/introduction.html',
   operation: '/operation/',
+  func: '/func/',
   form: '/form/',
   event: '/event/',
   query: '/query/',
@@ -285,6 +287,13 @@ export default defineConfig({
           { text: 'Middleware', link: '/operation/pipeline' },
           { text: 'Contracts', link: '/operation/contracts' },
           { text: 'Explain', link: '/operation/explain' }
+        ]
+      },
+      {
+        text: 'Func',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/func/' }
         ]
       },
       {

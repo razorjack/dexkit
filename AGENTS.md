@@ -17,7 +17,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 1. **Beautiful Ruby API** — must read and feel good. The DSL is the first thing users encounter and the reason they stay.
 2. **Short over verbose, but unambiguous** — naming should be compact yet clear. `Dex::Tool` not `Dex::OperationToRubyLLMMapper`. `error!` not `raise_business_error!`.
 3. **Batteries included, opt-out possible** — sensible defaults that work without configuration. Every default is overridable.
-4. **Consistency across primitives** — Operation, Event, Form, Query should feel like one library. Same concept, same word, same behavior. If Operation has `prop`, Event has `prop`.
+4. **Consistency across primitives** — Operation, Func, Event, Form, Query should feel like one library. Same concept, same word, same behavior. If Operation has `prop`, Event has `prop`.
 5. **Progressive disclosure** — the 80% use case requires zero configuration. Complex cases are possible without contortion.
 
 ### Engineering — what we build
@@ -78,9 +78,9 @@ lib/
       transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
       rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
       callback.rb        # Dex::Layer::Callback (before/after/around)
+    halt.rb              # Dex::Halt + Dex::HaltInterceptor (shared flow-control primitives)
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
-      halt.rb            # Dex::Operation::Halt + HaltInterceptor (flow-control primitives)
       contract.rb        # Dex::Operation::Contract (introspection Data class)
       async_wrapper.rb   # Dex::AsyncWrapper (proxy factory, not a pipeline layer)
       safe_wrapper.rb    # Dex::SafeWrapper (proxy factory, not a pipeline layer)
@@ -96,6 +96,11 @@ lib/
         execution.rb     # call_operation, call_operation!
         assertions.rb    # All assertion methods
         stubbing.rb      # stub_operation, spy_on_operation, Spy class
+    func.rb              # Func class orchestrator (computations without mutation machinery)
+    func/
+      safe_proxy.rb      # Dex::Func::SafeProxy (safe.call → Ok/Err)
+      export.rb          # Dex::Func::Export (to_h, to_json_schema)
+      contract.rb        # Dex::Func::Contract (introspection Data class)
     event.rb             # Event class orchestrator (requires all parts)
     event/
       metadata.rb        # Dex::Event::Metadata (id, timestamp, trace_id, caused_by_id, context)
@@ -161,6 +166,7 @@ lib/
       registry.rb          # Dex::Registry (shared subclass registry for Operation, Event, Handler)
       type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
       props_export.rb      # Dex::PropsExport (shared props → hash and JSON Schema for Event + Query exports)
+      contract_export.rb   # Dex::ContractExport (shared contract → hash and JSON Schema for Operation + Func exports)
 
 test/
   test_helper.rb         # Minitest setup
@@ -170,6 +176,7 @@ test/
     event_helpers.rb     # define_event(), build_event(), define_handler(), build_handler()
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
+    func_helpers.rb      # define_func(), build_func()
   operation/
     test_*.rb            # Per-feature test files
   event/
@@ -178,6 +185,8 @@ test/
     test_*.rb            # Per-feature form test files
   query/
     test_*.rb            # Per-feature query test files
+  func/
+    test_*.rb            # Per-feature func test files
   tool/
     test_*.rb            # Per-feature tool test files
   test_helpers/
@@ -210,9 +219,9 @@ Pipeline behaviors are implemented as `Dex::Layer` subclasses under `lib/dex/lay
 
 When you're done adding a new feature or significantly modifying existing one:
 1. Update `README.md` accordingly.
-2. Update the corresponding file in `guides/llm/` — these are LLM-optimized docs copied into apps that use dexkit. They must be thorough, compact, accurate, and in sync with implementation. Current files: `guides/llm/OPERATION.md` (includes testing), `guides/llm/EVENT.md` (includes testing), `guides/llm/FORM.md` (includes testing), `guides/llm/QUERY.md` (includes testing), `guides/llm/TOOL.md` (Operation + Query tool integration).
+2. Update the corresponding file in `guides/llm/` — these are LLM-optimized docs copied into apps that use dexkit. They must be thorough, compact, accurate, and in sync with implementation. Current files: `guides/llm/OPERATION.md` (includes testing), `guides/llm/FUNC.md` (includes testing), `guides/llm/EVENT.md` (includes testing), `guides/llm/FORM.md` (includes testing), `guides/llm/QUERY.md` (includes testing), `guides/llm/TOOL.md` (Operation + Query tool integration).
 3. Update `CHANGELOG.md` for any behavior change or new feature. The `[Unreleased]` section must be **consolidated** — it represents the delta from the last release, not a list of commits. If change A is added, then later invalidated by change C, remove A from the changelog entirely. The reader should see only the final state of what changed. **Breaking changes require extra care.** A change is breaking if existing user code, without modification, would behave differently after upgrading — e.g., a callback that previously fired immediately now fires later, a method that returned a value now returns `nil`, or a default that changed. Label these under `### Breaking` (not just `### Changed`) and explain the before/after behavior so users know what to adjust.
-4. Update the documentation site in `docs/`. New features must be documented in the appropriate section (`docs/operation/`, `docs/event/`, `docs/form/`, `docs/query/`, `docs/tool/`). New patterns or concepts should also be added to the Introduction page (`docs/guide/introduction.md`). For behavior changes, scan existing documentation pages and update any affected content. Keeping documentation in sync with implementation is critical.
+4. Update the documentation site in `docs/`. New features must be documented in the appropriate section (`docs/operation/`, `docs/func/`, `docs/event/`, `docs/form/`, `docs/query/`, `docs/tool/`). New patterns or concepts should also be added to the Introduction page (`docs/guide/introduction.md`). For behavior changes, scan existing documentation pages and update any affected content. Keeping documentation in sync with implementation is critical.
 
 ## Code Quality
 

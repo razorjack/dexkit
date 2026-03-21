@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Flow-control primitives (loaded first — layers reference Halt/HaltInterceptor)
-require_relative "operation/halt"
 require_relative "operation/result_coder"
 
 # Layer classes (loaded before class body so `use` can find them)

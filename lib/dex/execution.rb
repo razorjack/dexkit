@@ -5,10 +5,9 @@ module Dex
     attr_reader :operation, :id, :meta
     attr_accessor :trace_id
 
-    def initialize(operation, id: nil, meta: nil, ticketed: false)
+    def initialize(operation, id: nil, id_prefix: "op_", meta: nil, ticketed: false)
       @operation = operation
-      # "op_" prefix: Handlers pre-set id via @_dex_execution_id with "hd_" prefix
-      @id = id || Dex::Id.generate("op_")
+      @id = id || Dex::Id.generate(id_prefix)
       @ticketed = ticketed
       @meta = deep_copy(meta || {}).freeze
     end

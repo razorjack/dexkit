@@ -25,7 +25,7 @@ class TestLayer < Minitest::Test
     layer = Dex::Layer.new
     captured = nil
     step = -> {
-      throw(:_dex_halt, Dex::Operation::Halt.new(
+      throw(:_dex_halt, Dex::Halt.new(
         type: :error,
         error_code: :not_found,
         error_message: "gone",
@@ -34,7 +34,7 @@ class TestLayer < Minitest::Test
     }
 
     # Wrap in HaltInterceptor to catch the rethrown halt
-    interceptor = Dex::Operation::HaltInterceptor.new do
+    interceptor = Dex::HaltInterceptor.new do
       layer.capture_outcome(step) { |outcome| captured = outcome }
     end
 
