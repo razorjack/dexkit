@@ -3,59 +3,68 @@
 module Dex
   class Layer
     class Callback < Layer
+      def self.list(klass, type)
+        parent = klass.superclass.respond_to?(:before) ? list(klass.superclass, type) : []
+        parent + own(klass, type)
+      end
+
+      def self.any?(klass)
+        %i[before after around].any? { |type| list(klass, type).any? }
+      end
+
+      def self.own(klass, type)
+        callbacks = klass.instance_variable_get(:@_callbacks)
+        callbacks ? callbacks[type] : []
+      end
+
+      def self.register(klass, type, entry)
+        callbacks = klass.instance_variable_get(:@_callbacks)
+        unless callbacks
+          callbacks = { before: [], after: [], around: [] }
+          klass.instance_variable_set(:@_callbacks, callbacks)
+        end
+        callbacks[type] << entry
+      end
+
+      def self.validate!(callable, block)
+        return if callable.is_a?(Symbol)
+        return if callable.nil? && block
+        return if callable.is_a?(Proc)
+
+        if callable.nil?
+          raise ArgumentError, "callback requires a Symbol, Proc, or block"
+        else
+          raise ArgumentError, "callback must be a Symbol or Proc, got: #{callable.class}"
+        end
+      end
+
+      private_class_method :own, :register, :validate!
+
       module DSL
         def before(callable = nil, &block)
-          _callback_validate!(callable, block)
+          Callback.send(:validate!, callable, block)
           entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          _callback_own(:before) << entry
+          Callback.send(:register, self, :before, entry)
         end
 
         def after(callable = nil, &block)
-          _callback_validate!(callable, block)
+          Callback.send(:validate!, callable, block)
           entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          _callback_own(:after) << entry
+          Callback.send(:register, self, :after, entry)
         end
 
         def around(callable = nil, &block)
-          _callback_validate!(callable, block)
+          Callback.send(:validate!, callable, block)
           entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          _callback_own(:around) << entry
-        end
-
-        def _callback_list(type)
-          parent_callbacks = superclass.respond_to?(:_callback_list) ? superclass._callback_list(type) : []
-          parent_callbacks + _callback_own(type)
-        end
-
-        def _callback_any?
-          %i[before after around].any? { |type| _callback_list(type).any? }
-        end
-
-        private
-
-        def _callback_validate!(callable, block)
-          return if callable.is_a?(Symbol)
-          return if callable.nil? && block
-          return if callable.is_a?(Proc)
-
-          if callable.nil?
-            raise ArgumentError, "callback requires a Symbol, Proc, or block"
-          else
-            raise ArgumentError, "callback must be a Symbol or Proc, got: #{callable.class}"
-          end
-        end
-
-        def _callback_own(type)
-          @_callbacks ||= { before: [], after: [], around: [] }
-          @_callbacks[type]
+          Callback.send(:register, self, :around, entry)
         end
       end
 
       def call(ctx, &next_step)
-        return next_step.call unless ctx.operation.class._callback_any?
+        return next_step.call unless Callback.any?(ctx.operation.class)
 
         success_halt = nil
-        result = run_around(ctx, list(ctx, :around)) do
+        result = run_around(ctx, Callback.list(ctx.operation.class, :around)) do
           run_each(ctx, :before)
           interceptor = Dex::HaltInterceptor.new { next_step.call }
           if interceptor.error?
@@ -97,8 +106,9 @@ module Dex
         end
       end
 
-      def list(ctx, type) = ctx.operation.class._callback_list(type)
-      def run_each(ctx, type) = list(ctx, type).each { |cb| invoke(ctx, cb) }
+      def run_each(ctx, type)
+        Callback.list(ctx.operation.class, type).each { |cb| invoke(ctx, cb) }
+      end
     end
   end
 end

@@ -129,7 +129,7 @@ class TestOperationGuards < Minitest::Test
       guard(:unauthorized) { false }
       def perform = "ok"
     end
-    assert_includes op._declared_errors, :unauthorized
+    assert_includes Dex::Layer::Result.declared_errors(op), :unauthorized
   end
 
   def test_guard_error_code_usable_in_perform

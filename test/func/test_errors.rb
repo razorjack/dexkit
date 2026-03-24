@@ -8,7 +8,7 @@ class TestFuncErrors < Minitest::Test
       error :not_found
       def perform = "ok"
     end
-    assert_equal [:not_found], func._declared_errors
+    assert_equal [:not_found], Dex::Layer::Result.declared_errors(func)
   end
 
   def test_error_bang_raises_dex_error
@@ -45,7 +45,7 @@ class TestFuncErrors < Minitest::Test
       error :not_found, :forbidden
       def perform = "ok"
     end
-    assert_equal %i[not_found forbidden], func._declared_errors
+    assert_equal %i[not_found forbidden], Dex::Layer::Result.declared_errors(func)
   end
 
   def test_error_codes_must_be_symbols
@@ -95,7 +95,7 @@ class TestFuncErrors < Minitest::Test
     child = Class.new(parent) do
       error :child_err
     end
-    assert_equal %i[parent_err child_err], child._declared_errors
+    assert_equal %i[parent_err child_err], Dex::Layer::Result.declared_errors(child)
   end
 
   def test_success_type_inherited

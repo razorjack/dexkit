@@ -32,8 +32,8 @@ module Dex
       def contract
         Contract.new(
           params: _contract_params,
-          success: _success_type,
-          errors: _declared_errors,
+          success: Layer::Result.success_type(self),
+          errors: Layer::Result.declared_errors(self),
           guards: _contract_guards,
           source_class: self
         )
@@ -64,9 +64,9 @@ module Dex
       end
 
       def _contract_guards
-        return [] unless respond_to?(:_guard_list)
+        return [] unless respond_to?(:guard)
 
-        _guard_list.map do |g|
+        Layer::Guard.definitions(self).map do |g|
           { name: g.name, message: g.message, requires: g.requires }
         end
       end

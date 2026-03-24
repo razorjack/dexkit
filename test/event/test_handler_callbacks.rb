@@ -59,7 +59,7 @@ class TestEventHandlerCallbacks < Minitest::Test
     # Child callbacks don't affect parent
     another_parent = build_handler { def perform = nil }
     Class.new(another_parent) { before { "child only" } }
-    refute another_parent._callback_any?
+    refute Dex::Layer::Callback.any?(another_parent)
   end
 
   def test_callback_with_symbol_method

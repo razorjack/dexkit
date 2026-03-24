@@ -3,6 +3,17 @@
 module Dex
   class Layer
     class Result < Layer
+      def self.success_type(klass)
+        klass.instance_variable_get(:@_success_type) ||
+          (klass.superclass.respond_to?(:error) ? success_type(klass.superclass) : nil)
+      end
+
+      def self.declared_errors(klass)
+        parent = klass.superclass.respond_to?(:error) ? declared_errors(klass.superclass) : []
+        own = klass.instance_variable_get(:@_declared_errors) || []
+        (parent + own).uniq
+      end
+
       module DSL
         def success(type)
           @_success_type = type
@@ -17,26 +28,13 @@ module Dex
           @_declared_errors ||= []
           @_declared_errors.concat(codes)
         end
-
-        def _success_type
-          @_success_type || (superclass.respond_to?(:_success_type) ? superclass._success_type : nil)
-        end
-
-        def _declared_errors
-          parent = superclass.respond_to?(:_declared_errors) ? superclass._declared_errors : []
-          own = @_declared_errors || []
-          (parent + own).uniq
-        end
-
-        def _has_declared_errors?
-          _declared_errors.any?
-        end
       end
 
       module InstanceMethods
         def error!(code, message = nil, details: nil)
-          if self.class._has_declared_errors? && !self.class._declared_errors.include?(code)
-            raise ArgumentError, "Undeclared error code: #{code.inspect}. Declared: #{self.class._declared_errors.inspect}"
+          declared = Result.declared_errors(self.class)
+          if declared.any? && !declared.include?(code)
+            raise ArgumentError, "Undeclared error code: #{code.inspect}. Declared: #{declared.inspect}"
           end
 
           throw(:_dex_halt, Dex::Halt.new(type: :error, error_code: code, error_message: message,
@@ -63,7 +61,7 @@ module Dex
       def validate_success_type!(ctx, value)
         return if value.nil?
 
-        success_type = ctx.operation.class._success_type
+        success_type = Result.success_type(ctx.operation.class)
         return unless success_type
         return if success_type === value
 

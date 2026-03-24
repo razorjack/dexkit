@@ -17,7 +17,7 @@ class TestDSLValidation < Minitest::Test
 
   def test_error_accepts_symbols
     op = build_operation { error :not_found, :invalid }
-    assert_equal [:not_found, :invalid], op._declared_errors
+    assert_equal [:not_found, :invalid], Dex::Layer::Result.declared_errors(op)
   end
 
   # --- rescue_from ---
@@ -38,7 +38,7 @@ class TestDSLValidation < Minitest::Test
 
   def test_rescue_from_accepts_valid_args
     op = build_operation { rescue_from StandardError, RuntimeError, as: :fail }
-    assert_equal 2, op._rescue_handlers.size
+    assert_equal 2, Dex::Layer::Rescue.handlers(op).size
   end
 
   # --- async (class-level) ---
@@ -102,14 +102,14 @@ class TestDSLValidation < Minitest::Test
 
   def test_callback_accepts_valid_forms
     op1 = build_operation { before :setup }
-    assert_equal [[:method, :setup]], op1._callback_list(:before)
+    assert_equal [[:method, :setup]], Dex::Layer::Callback.list(op1, :before)
 
     callable = -> {}
     op2 = build_operation { after callable }
-    assert_equal [[:proc, callable]], op2._callback_list(:after)
+    assert_equal [[:proc, callable]], Dex::Layer::Callback.list(op2, :after)
 
     op3 = build_operation { around { |c| c.call } }
-    assert_equal 1, op3._callback_list(:around).size
+    assert_equal 1, Dex::Layer::Callback.list(op3, :around).size
   end
 
   # --- transaction ---

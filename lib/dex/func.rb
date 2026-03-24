@@ -24,8 +24,8 @@ module Dex
       def contract
         Contract.new(
           params: _contract_params,
-          success: _success_type,
-          errors: _declared_errors,
+          success: Layer::Result.success_type(self),
+          errors: Layer::Result.declared_errors(self),
           source_class: self
         )
       end

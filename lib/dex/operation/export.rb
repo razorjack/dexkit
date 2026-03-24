@@ -9,7 +9,7 @@ module Dex
         h = ContractExport.base_hash(source, contract)
         h[:guards] = contract.guards unless contract.guards.empty?
         h[:pipeline] = source.pipeline.layers.map(&:name) if source
-        h[:settings] = _serialize_settings(source) if source
+        h[:settings] = serialize_settings(source) if source
         h
       end
 
@@ -17,7 +17,7 @@ module Dex
         ContractExport.build_json_schema(source, contract, section: section, label: "Operation contract")
       end
 
-      def _serialize_settings(source)
+      def serialize_settings(source)
         settings = {}
 
         tx_s = source.settings_for(:transaction)
@@ -26,7 +26,7 @@ module Dex
         settings
       end
 
-      private_class_method :_serialize_settings
+      private_class_method :serialize_settings
     end
   end
 end

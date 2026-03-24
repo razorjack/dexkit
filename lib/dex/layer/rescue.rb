@@ -3,6 +3,26 @@
 module Dex
   class Layer
     class Rescue < Layer
+      def self.handlers(klass)
+        parent = klass.superclass.respond_to?(:rescue_from) ? handlers(klass.superclass) : []
+        parent + own(klass)
+      end
+
+      def self.own(klass)
+        klass.instance_variable_get(:@_rescue_handlers) || []
+      end
+
+      def self.register(klass, entry)
+        list = klass.instance_variable_get(:@_rescue_handlers)
+        unless list
+          list = []
+          klass.instance_variable_set(:@_rescue_handlers, list)
+        end
+        list << entry
+      end
+
+      private_class_method :own, :register
+
       module DSL
         def rescue_from(*exception_classes, as:, message: nil)
           raise ArgumentError, "rescue_from requires at least one exception class" if exception_classes.empty?
@@ -16,19 +36,8 @@ module Dex
           raise ArgumentError, "rescue_from :as must be a Symbol, got: #{as.inspect}" unless as.is_a?(Symbol)
 
           exception_classes.each do |klass|
-            _rescue_own << { exception_class: klass, code: as, message: message }
+            Rescue.send(:register, self, { exception_class: klass, code: as, message: message })
           end
-        end
-
-        def _rescue_handlers
-          parent = superclass.respond_to?(:_rescue_handlers) ? superclass._rescue_handlers : []
-          parent + _rescue_own
-        end
-
-        private
-
-        def _rescue_own
-          @_rescue_handlers ||= []
         end
       end
 
@@ -46,7 +55,7 @@ module Dex
       private
 
       def find_handler(ctx, exception)
-        ctx.operation.class._rescue_handlers.reverse_each do |handler|
+        Rescue.handlers(ctx.operation.class).reverse_each do |handler|
           return handler if exception.is_a?(handler[:exception_class])
         end
         nil

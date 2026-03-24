@@ -5,22 +5,63 @@ module Dex
     class Guard < Layer
       GuardDefinition = Data.define(:name, :message, :requires, :block)
 
+      def self.definitions(klass)
+        parent = klass.superclass.respond_to?(:guard) ? definitions(klass.superclass) : []
+        parent + own(klass)
+      end
+
+      def self.own(klass)
+        klass.instance_variable_get(:@_guards) || []
+      end
+
+      def self.register(klass, definition)
+        list = klass.instance_variable_get(:@_guards)
+        unless list
+          list = []
+          klass.instance_variable_set(:@_guards, list)
+        end
+        list << definition
+      end
+
+      def self.validate_unique!(klass, code)
+        all_names = definitions(klass).map(&:name)
+        raise ArgumentError, "duplicate guard name :#{code}" if all_names.include?(code)
+      end
+
+      def self.normalize_requires!(klass, code, requires) # rubocop:disable Metrics/MethodLength
+        return [] if requires.nil?
+
+        deps = Array(requires)
+        invalid = deps.reject { |d| d.is_a?(Symbol) }
+        if invalid.any?
+          raise ArgumentError,
+            "guard :#{code} requires: must be Symbol(s), got: #{invalid.map(&:inspect).join(", ")}"
+        end
+
+        all_names = definitions(klass).map(&:name)
+        deps.each do |dep|
+          unless all_names.include?(dep)
+            raise ArgumentError,
+              "guard :#{code} requires :#{dep}, but no guard with that name has been declared"
+          end
+        end
+
+        deps.freeze
+      end
+
+      private_class_method :own, :register, :validate_unique!, :normalize_requires!
+
       module DSL
         def guard(code, message = nil, requires: nil, &block)
           raise ArgumentError, "guard code must be a Symbol, got: #{code.inspect}" unless code.is_a?(Symbol)
           raise ArgumentError, "guard requires a block" unless block
 
-          requires = _guard_normalize_requires!(code, requires)
-          _guard_validate_unique!(code)
-
-          _guard_own << GuardDefinition.new(name: code, message: message, requires: requires, block: block)
+          requires = Guard.send(:normalize_requires!, self, code, requires)
+          Guard.send(:validate_unique!, self, code)
+          Guard.send(:register, self, GuardDefinition.new(name: code, message: message, requires: requires,
+            block: block))
 
           error(code) if respond_to?(:error)
-        end
-
-        def _guard_list
-          parent = superclass.respond_to?(:_guard_list) ? superclass._guard_list : []
-          parent + _guard_own
         end
 
         def callable(**kwargs)
@@ -47,8 +88,10 @@ module Dex
             unless guard_name.is_a?(Symbol)
               raise ArgumentError, "guard name must be a Symbol, got: #{guard_name.inspect}"
             end
-            unless _guard_list.any? { |g| g.name == guard_name }
-              raise ArgumentError, "unknown guard :#{guard_name}. Declared: #{_guard_list.map(&:name).map(&:inspect).join(", ")}"
+            defs = Guard.definitions(self)
+            unless defs.any? { |g| g.name == guard_name }
+              raise ArgumentError,
+                "unknown guard :#{guard_name}. Declared: #{defs.map(&:name).map(&:inspect).join(", ")}"
             end
             instance = new(**kwargs)
             ctx = Execution.new(instance)
@@ -59,44 +102,10 @@ module Dex
             callable(**kwargs).ok?
           end
         end
-
-        private
-
-        def _guard_own
-          @_guards ||= []
-        end
-
-        def _guard_normalize_requires!(code, requires)
-          return [] if requires.nil?
-
-          deps = Array(requires)
-          invalid = deps.reject { |d| d.is_a?(Symbol) }
-          if invalid.any?
-            raise ArgumentError,
-              "guard :#{code} requires: must be Symbol(s), got: #{invalid.map(&:inspect).join(", ")}"
-          end
-
-          all_names = _guard_list.map(&:name)
-          deps.each do |dep|
-            unless all_names.include?(dep)
-              raise ArgumentError,
-                "guard :#{code} requires :#{dep}, but no guard with that name has been declared"
-            end
-          end
-
-          deps.freeze
-        end
-
-        def _guard_validate_unique!(code)
-          all_names = _guard_list.map(&:name)
-          if all_names.include?(code)
-            raise ArgumentError, "duplicate guard name :#{code}"
-          end
-        end
       end
 
       def call(ctx, &next_step)
-        guards = ctx.operation.class._guard_list
+        guards = Guard.definitions(ctx.operation.class)
         return next_step.call if guards.empty?
 
         failures = evaluate(ctx)
@@ -116,8 +125,8 @@ module Dex
         end
       end
 
-      def evaluate_all(ctx)
-        guards = ctx.operation.class._guard_list
+      def evaluate_all(ctx) # rubocop:disable Metrics/MethodLength
+        guards = Guard.definitions(ctx.operation.class)
         return [] if guards.empty?
 
         blocked_names = Set.new

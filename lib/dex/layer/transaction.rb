@@ -5,6 +5,14 @@ module Dex
     class Transaction < Layer
       DEFERRED_CALLBACKS_KEY = :_dex_after_commit_queue
 
+      def self.validate_adapter!(adapter)
+        return if adapter.nil?
+
+        Operation::TransactionAdapter.normalize_name(adapter)
+      end
+
+      private_class_method :validate_adapter!
+
       module DSL
         def transaction(enabled_or_options = nil, **options)
           validate_options!(options, %i[adapter], :transaction)
@@ -13,23 +21,15 @@ module Dex
           when false
             set :transaction, enabled: false
           when true, nil
-            _transaction_validate_adapter!(options[:adapter]) if options.key?(:adapter)
+            Transaction.send(:validate_adapter!, options[:adapter]) if options.key?(:adapter)
             set :transaction, enabled: true, **options
           when Symbol
-            _transaction_validate_adapter!(enabled_or_options)
+            Transaction.send(:validate_adapter!, enabled_or_options)
             set :transaction, enabled: true, adapter: enabled_or_options, **options
           else
             raise ArgumentError,
               "transaction expects true, false, nil, or a Symbol adapter, got: #{enabled_or_options.inspect}"
           end
-        end
-
-        private
-
-        def _transaction_validate_adapter!(adapter)
-          return if adapter.nil?
-
-          Operation::TransactionAdapter.normalize_name(adapter)
         end
       end
 

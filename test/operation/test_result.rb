@@ -13,23 +13,23 @@ class TestOperationResult < Minitest::Test
     # Stored
     op = build_operation {}
     op.success(String)
-    assert_equal String, op._success_type
+    assert_equal String, Dex::Layer::Result.success_type(op)
 
     # Inherits from parent
     parent = build_operation {}
     parent.success(Integer)
     child = Class.new(parent)
-    assert_equal Integer, child._success_type
+    assert_equal Integer, Dex::Layer::Result.success_type(child)
 
     # Child overrides parent
     child.success(String)
-    assert_equal String, child._success_type
-    assert_equal Integer, parent._success_type
+    assert_equal String, Dex::Layer::Result.success_type(child)
+    assert_equal Integer, Dex::Layer::Result.success_type(parent)
   end
 
   def test_success_type_nil_when_not_declared
     op = build_operation {}
-    assert_nil op._success_type
+    assert_nil Dex::Layer::Result.success_type(op)
   end
 
   # error :codes declaration and inheritance
@@ -38,27 +38,27 @@ class TestOperationResult < Minitest::Test
     # Stored
     op = build_operation {}
     op.error(:not_found, :invalid)
-    assert_equal %i[not_found invalid], op._declared_errors
+    assert_equal %i[not_found invalid], Dex::Layer::Result.declared_errors(op)
 
     # Inherits and deduplicates
     parent = build_operation {}
     parent.error(:not_found)
     child = Class.new(parent)
     child.error(:not_found, :invalid)
-    assert_equal %i[not_found invalid], child._declared_errors
-    assert_equal %i[not_found], parent._declared_errors
+    assert_equal %i[not_found invalid], Dex::Layer::Result.declared_errors(child)
+    assert_equal %i[not_found], Dex::Layer::Result.declared_errors(parent)
   end
 
   def test_has_declared_errors_false_when_empty
     op = build_operation {}
-    refute op._has_declared_errors?
+    refute Dex::Layer::Result.declared_errors(op).any?
   end
 
   def test_has_declared_errors_true_when_declared
     op = build_operation {}
     op.error(:not_found)
 
-    assert op._has_declared_errors?
+    assert Dex::Layer::Result.declared_errors(op).any?
   end
 
   # error! validation behavior

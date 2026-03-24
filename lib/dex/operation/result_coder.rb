@@ -8,7 +8,7 @@ module Dex
       module_function
 
       def encode(result, operation_class)
-        success_type = operation_class.respond_to?(:_success_type) && operation_class._success_type
+        success_type = operation_class.respond_to?(:success) && Layer::Result.success_type(operation_class)
 
         if success_type
           result.nil? ? nil : operation_class.send(:_serialize_value, success_type, result)
@@ -25,7 +25,7 @@ module Dex
         return nil if stored.nil?
 
         if operation_class
-          success_type = operation_class.respond_to?(:_success_type) && operation_class._success_type
+          success_type = operation_class.respond_to?(:success) && Layer::Result.success_type(operation_class)
           if success_type
             return operation_class.send(:_coerce_value, success_type, stored)
           end
