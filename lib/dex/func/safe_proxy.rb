@@ -9,9 +9,9 @@ module Dex
 
       def call
         result = @func.call
-        Dex::Ok.new(result)
+        Dex::Ok.new(result, source: @func.class)
       rescue Dex::Error => e
-        Dex::Err.new(e)
+        Dex::Err.new(e, source: @func.class)
       end
     end
   end

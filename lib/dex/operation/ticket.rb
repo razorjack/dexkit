@@ -98,21 +98,22 @@ module Dex
       def outcome
         require_record!("outcome")
 
+        klass = record.name&.safe_constantize
+
         case status
         when "completed"
-          klass = record.name&.safe_constantize
           value = begin
             ResultCoder.decode(record.result, klass)
           rescue
             ResultCoder.unwrap(record.result)
           end
-          Ok.new(symbolize_keys(value))
+          Ok.new(symbolize_keys(value), source: klass)
         when "error"
           code = record.error_code&.to_sym
           message = record.error_message
           details = record.error_details
           details = symbolize_keys(details) if details.is_a?(Hash)
-          Err.new(Dex::Error.new(code, message, details: details))
+          Err.new(Dex::Error.new(code, message, details: details), source: klass)
         end
       end
 

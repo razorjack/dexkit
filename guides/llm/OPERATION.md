@@ -344,6 +344,8 @@ end
 - Hash: `in Dex::Ok(key:)` — destructures value's keys. `in Dex::Err(code:, message:)` — named error fields.
 - Array: `in Dex::Ok[value]` — binds entire value. `in Dex::Err[error]` — binds the `Dex::Error` instance.
 
+**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes — making unhandled errors immediately actionable. Works automatically, no opt-in needed.
+
 ---
 
 ## Rescue Mapping

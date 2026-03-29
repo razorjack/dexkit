@@ -196,6 +196,90 @@ class TestOperationOutcome < Minitest::Test
     assert_equal Dex::Err, instance.class::Err
   end
 
+  # Inspect tests
+  def test_ok_inspect_with_source
+    source = Class.new(Dex::Operation) do
+      def self.name = "Order::Place"
+    end
+    ok = Dex::Operation::Ok.new({ id: 1 }, source: source)
+    assert_match(/Dex::Ok\(Order::Place\)/, ok.inspect)
+    assert_match(/id: 1/, ok.inspect)
+  end
+
+  def test_ok_inspect_without_source
+    ok = Dex::Operation::Ok.new("hello")
+    assert_match(/Dex::Ok/, ok.inspect)
+    assert_match(/hello/, ok.inspect)
+    refute_match(/declared/, ok.inspect)
+  end
+
+  def test_err_inspect_with_source_shows_declared_codes
+    source = Class.new(Dex::Operation) do
+      def self.name = "Order::Place"
+      error :out_of_stock, :payment_failed
+    end
+    err = Dex::Operation::Err.new(
+      Dex::Error.new(:payment_failed, "Gateway error"),
+      source: source
+    )
+    assert_match(/Dex::Err\(Order::Place\)/, err.inspect)
+    assert_match(/:payment_failed/, err.inspect)
+    assert_match(/"Gateway error"/, err.inspect)
+    assert_match(/declared:.*:out_of_stock/, err.inspect)
+    assert_match(/declared:.*:payment_failed/, err.inspect)
+  end
+
+  def test_err_inspect_without_source
+    err = Dex::Operation::Err.new(Dex::Error.new(:not_found))
+    assert_match(/Dex::Err/, err.inspect)
+    assert_match(/:not_found/, err.inspect)
+    refute_match(/declared/, err.inspect)
+  end
+
+  def test_err_inspect_omits_message_when_same_as_code
+    err = Dex::Operation::Err.new(Dex::Error.new(:not_found))
+    refute_match(/"not_found"/, err.inspect)
+  end
+
+  def test_no_matching_pattern_error_shows_declared_codes
+    source = Class.new(Dex::Operation) do
+      def self.name = "Order::Place"
+      error :out_of_stock, :payment_failed
+    end
+    err = Dex::Operation::Err.new(
+      Dex::Error.new(:payment_failed),
+      source: source
+    )
+
+    ex = assert_raises(NoMatchingPatternError) do
+      case err
+      in Dex::Ok
+        nil
+      in Dex::Err(code: :out_of_stock)
+        nil
+      end
+    end
+
+    assert_match(/Order::Place/, ex.message)
+    assert_match(/:payment_failed/, ex.message)
+    assert_match(/declared:/, ex.message)
+  end
+
+  def test_safe_call_tags_ok_with_source
+    op = operation { { status: "done" } }
+    result = op.new.safe.call
+    assert_match(/Dex::Ok/, result.inspect)
+  end
+
+  def test_safe_call_tags_err_with_source
+    op = operation(errors: [:broken]) do
+      error!(:broken, "it broke")
+    end
+    result = op.new.safe.call
+    assert_match(/:broken/, result.inspect)
+    assert_match(/declared:.*:broken/, result.inspect)
+  end
+
   # Integration test
   def test_safe_with_params
     op = operation(params: { value: Integer }) do

@@ -174,6 +174,8 @@ end
 
 `Ok`/`Err` are available inside funcs without prefix (via `Dex::Match`). In other contexts, use `Dex::Ok`/`Dex::Err` or `include Dex::Match`.
 
+**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes — making unhandled errors immediately actionable. Works automatically, no opt-in needed.
+
 ---
 
 ## Ambient Context

@@ -109,3 +109,64 @@ Order::SendConfirmation.call(order_id: order_result.value.id)
 ```
 
 For fire-and-forget calls where you just want exceptions to propagate, the regular `.call` is simpler.
+
+## Exhaustive matching
+
+`case/in` is exhaustive – if no branch matches, Ruby raises `NoMatchingPatternError`. `Ok` and `Err` include rich `inspect` output that makes the crash immediately actionable: the operation name, the error code, message, and all declared error codes.
+
+```ruby
+class Order::Place < Dex::Operation
+  error :out_of_stock, :payment_failed, :fraud_detected
+  # ...
+end
+```
+
+Handle all three – runs cleanly:
+
+```ruby
+include Dex::Match
+
+case Order::Place.new(
+  customer: 42, product: 7, quantity: 2
+).safe.call
+in Ok[order]
+  redirect_to order_path(order.id)
+in Err(code: :out_of_stock)
+  flash[:error] = "Product is out of stock"
+  render :new
+in Err(code: :payment_failed, message:)
+  flash[:error] = message
+  render :new
+in Err(code: :fraud_detected)
+  redirect_to suspended_path
+end
+```
+
+Forget `:fraud_detected` – crashes with:
+
+```
+#<Dex::Err(Order::Place) :fraud_detected>
+  declared: [:out_of_stock, :payment_failed, :fraud_detected]
+  (NoMatchingPatternError)
+```
+
+You see the operation, the code you got, and every code you could handle. The fix is obvious – add `in Err(code: :fraud_detected)`.
+
+Use a wildcard `in Err` branch as a catch-all when you don't need per-code handling:
+
+```ruby
+case Order::Place.new(
+  customer: 42, product: 7, quantity: 2
+).safe.call
+in Ok[order]
+  redirect_to order_path(order.id)
+in Err(code: :out_of_stock)
+  flash[:error] = "Product is out of stock"
+  render :new
+in Err(code:, message:)
+  flash[:error] = message
+  render :new
+end
+```
+
+This works automatically with `safe.call` and `ticket.wait` – no opt-in needed.

@@ -51,7 +51,7 @@ Here's what you got:
 
 ### Pattern matching
 
-`.safe.call` returns `Ok` or `Err` instead of raising:
+`.safe.call` returns `Ok` or `Err` instead of raising. `case/in` is exhaustive – miss an error code and Ruby crashes with the operation name, the code, and every declared code:
 
 ```ruby
 case Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call

@@ -37,6 +37,7 @@
 - **`Dex.actor`** – convenience reader for the current trace actor. Returns the actor hash in the same shape you passed to `Dex::Trace.start` (e.g. `{ type: "user", id: "42" }`), or `nil` when no actor is set. Symmetric with `Dex.context`
 - **`Dex.system(name = nil)`** – convenience helper for building system actor hashes. `Dex.system` returns `{ type: :system }`, `Dex.system("payroll")` returns `{ type: :system, name: "payroll" }`. Use with `Dex::Trace.start(actor: Dex.system("nightly_cleanup"))`
 - **`Ok#deconstruct` and `Err#deconstruct`** – array deconstruct support for pattern matching. `in Dex::Ok[value]` binds the raw value; `in Dex::Err[error]` binds the `Dex::Error` instance. Complements the existing hash deconstruct (`in Dex::Ok(key:)`, `in Dex::Err(code:)`)
+- **Prescriptive `Ok`/`Err` inspect** – `Ok` and `Err` now include rich `inspect` (and `to_s`) output showing the source operation/func class, error code, message, and all declared error codes. Combined with Ruby's exhaustive `case/in` (which raises `NoMatchingPatternError` on unmatched patterns), every unhandled error code produces an immediately actionable crash message – no opt-in needed
 
 ### Changed
 
