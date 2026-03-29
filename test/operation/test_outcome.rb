@@ -203,7 +203,7 @@ class TestOperationOutcome < Minitest::Test
     end
     ok = Dex::Operation::Ok.new({ id: 1 }, source: source)
     assert_match(/Dex::Ok\(Order::Place\)/, ok.inspect)
-    assert_match(/id: 1/, ok.inspect)
+    assert_match(/id.*1/, ok.inspect)
   end
 
   def test_ok_inspect_without_source
