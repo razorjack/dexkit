@@ -335,6 +335,7 @@ result.value!  # re-raises Dex::Error
 case CreateUser.new(email: "a@b.com", name: "Alice").safe.call
 in Dex::Ok(name:) then puts "Created #{name}"
 in Dex::Err(code: :email_taken) then puts "Already exists"
+in Dex::Err(code:, message:) then puts "#{code}: #{message}"
 end
 ```
 

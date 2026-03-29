@@ -139,10 +139,12 @@ include Dex::Match
 
 result = Order::Charge.new(amount: 100).safe.call
 case result
+in Ok
+  # charge succeeded
 in Err(code: :card_declined)
   notify_user(result.message)
-in Err(code: :provider_error)
-  retry_later
+in Err(code:, message:)
+  retry_later   # :rate_limited, :provider_error
 end
 ```
 

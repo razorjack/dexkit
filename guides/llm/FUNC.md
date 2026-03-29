@@ -165,6 +165,7 @@ result.details # => nil or Hash
 case Shipping::Estimate.new(cart: cart, destination: "US").safe.call
 in Dex::Ok(cost:, eta:) then display(cost, eta)
 in Dex::Err(code: :embargoed_country) then show_embargo_notice
+in Dex::Err(code:, message:) then show_error(message)
 end
 ```
 
