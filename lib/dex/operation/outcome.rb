@@ -14,18 +14,6 @@ module Dex
 
       def value! = @value
 
-      def method_missing(method, *args, &block)
-        if @value.respond_to?(method)
-          @value.public_send(method, *args, &block)
-        else
-          super
-        end
-      end
-
-      def respond_to_missing?(method, include_private = false)
-        @value.respond_to?(method, include_private) || super
-      end
-
       def deconstruct
         [@value]
       end

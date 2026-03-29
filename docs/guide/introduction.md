@@ -66,7 +66,7 @@ Handle outcomes with pattern matching:
 
 ```ruby
 case Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
-in Ok => result
+in Ok[result]
   redirect_to order_path(result.id)
 in Err(code: :out_of_stock)
   flash[:error] = "Product is out of stock"

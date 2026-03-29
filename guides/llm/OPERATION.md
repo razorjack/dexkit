@@ -319,7 +319,7 @@ result = CreateUser.new(email: "a@b.com", name: "Alice").safe.call
 
 # Ok
 result.ok?     # => true
-result.value   # => User instance (also: result.name delegates to value)
+result.value   # => User instance
 
 # Err
 result.error?  # => true

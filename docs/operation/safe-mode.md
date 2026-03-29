@@ -12,7 +12,7 @@ Call `.safe.call` on any operation to get an `Ok` or `Err` result instead of a r
 result = Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
 
 case result
-in Ok => order
+in Ok[order]
   puts "Order ##{order.id} placed!"
 in Err(code: :out_of_stock)
   puts "Product is out of stock"
@@ -25,7 +25,7 @@ end
 
 Two deconstruct forms are supported:
 
-- **Hash** `Ok(key:)` – delegates to the value's `deconstruct_keys`, so you destructure the value's contents directly
+- **Hash** `Ok(key:)` – forwards to the value's `deconstruct_keys`, so you destructure the value's contents directly
 - **Array** `Ok[value]` – binds the entire value as one variable
 
 ```ruby
@@ -50,14 +50,6 @@ result.ok?     # => true
 result.error?  # => false
 result.value   # => the return value from perform
 result.value!  # => same as .value (just returns it)
-```
-
-`Ok` delegates method calls to its value, so you can often use it directly:
-
-```ruby
-result = Employee::Find.new(employee_id: 1).safe.call
-result.name         # => delegates to employee.name
-result.department   # => delegates to employee.department
 ```
 
 ## Err
@@ -92,10 +84,10 @@ class OrdersController < ApplicationController
     )
 
     case op.safe.call
-    in Ok
-      redirect_to order_path(result.id)
-    in Err(code: :out_of_stock)
-      flash[:error] = result.message
+    in Ok[order]
+      redirect_to order_path(order.id)
+    in Err(code: :out_of_stock, message:)
+      flash[:error] = message
       render :new
     end
   end

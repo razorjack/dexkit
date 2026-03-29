@@ -16,20 +16,6 @@ class TestOperationOutcome < Minitest::Test
     assert_equal({ id: 1, name: "Test" }, ok.value!)
   end
 
-  def test_ok_delegates_to_value
-    result = Class.new do
-      attr_reader :id, :name
-      def initialize(id:, name:)
-        @id = id
-        @name = name
-      end
-    end.new(id: 1, name: "Test")
-
-    ok = Dex::Operation::Ok.new(result)
-    assert_equal 1, ok.id
-    assert_equal "Test", ok.name
-  end
-
   def test_ok_deconstruct_keys_with_hash
     ok = Dex::Operation::Ok.new({ id: 1, name: "Test" })
 
