@@ -235,6 +235,29 @@ class TestOperationOutcome < Minitest::Test
     refute_match(/"not_found"/, err.inspect)
   end
 
+  # Dex::Error inspect tests
+  def test_error_inspect_shows_code_and_message
+    error = Dex::Error.new(:payment_failed, "Gateway declined")
+    assert_equal '#<Dex::Error :payment_failed "Gateway declined">', error.inspect
+  end
+
+  def test_error_inspect_omits_message_when_same_as_code
+    error = Dex::Error.new(:not_found)
+    assert_equal "#<Dex::Error :not_found>", error.inspect
+  end
+
+  def test_error_inspect_shows_details
+    error = Dex::Error.new(:invalid, "Bad input", details: { field: "email" })
+    assert_match(/:invalid/, error.inspect)
+    assert_match(/"Bad input"/, error.inspect)
+    assert_match(/details:.*field.*email/, error.inspect)
+  end
+
+  def test_error_to_s_returns_message
+    error = Dex::Error.new(:broken, "it broke")
+    assert_equal "it broke", error.to_s
+  end
+
   def test_no_matching_pattern_error_shows_declared_codes
     source = Class.new(Dex::Operation) do
       def self.name = "Order::Place"
