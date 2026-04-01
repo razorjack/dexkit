@@ -31,6 +31,7 @@ module Dex
       label = @source ? (@source.name || @source.superclass&.name || "Anonymous") : nil
       parts = [":#{@error.code}"]
       parts << @error.message.inspect if @error.message != @error.code.to_s
+      parts << "details: #{@error.details.inspect}" if @error.details
 
       base = if label
         "#<Dex::Err(#{label}) #{parts.join(" ")}>"

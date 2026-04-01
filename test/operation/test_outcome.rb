@@ -235,6 +235,18 @@ class TestOperationOutcome < Minitest::Test
     refute_match(/"not_found"/, err.inspect)
   end
 
+  def test_err_inspect_shows_details_when_present
+    err = Dex::Err.new(
+      Dex::Error.new(:payment_failed, "Declined", details: { gateway: "stripe" })
+    )
+    assert_match(/details:.*gateway/, err.inspect)
+  end
+
+  def test_err_inspect_omits_details_when_nil
+    err = Dex::Err.new(Dex::Error.new(:not_found))
+    refute_match(/details/, err.inspect)
+  end
+
   # Dex::Error inspect tests
   def test_error_inspect_shows_code_and_message
     error = Dex::Error.new(:payment_failed, "Gateway declined")
