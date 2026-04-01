@@ -60,4 +60,27 @@ class TestFuncSafe < Minitest::Test
     func = build_func { def perform = "ok" }
     assert func.ancestors.include?(Dex::Match)
   end
+
+  # Inspect tests
+  def test_safe_ok_inspect_shows_func_source
+    func = build_func do
+      def self.name = "Tax::Calculate"
+      def perform = 42
+    end
+    result = func.new.safe.call
+    assert_match(/Dex::Ok\(Tax::Calculate\)/, result.inspect)
+  end
+
+  def test_safe_err_inspect_shows_func_source_and_declared_codes
+    func = build_func do
+      def self.name = "Tax::Calculate"
+      error :rate_missing, :invalid_jurisdiction
+      def perform = error!(:rate_missing, "No rate found")
+    end
+    result = func.new.safe.call
+    assert_match(/Dex::Err\(Tax::Calculate\)/, result.inspect)
+    assert_match(/:rate_missing/, result.inspect)
+    assert_match(/declared:.*:rate_missing/, result.inspect)
+    assert_match(/declared:.*:invalid_jurisdiction/, result.inspect)
+  end
 end
