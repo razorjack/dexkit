@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "bundler"
+
+ROOT_DIR = File.expand_path("..", __dir__)
+GEMFILES = [
+  "Gemfile",
+  "gemfiles/mongoid_no_ar.gemfile"
+].freeze
+
+def refresh_lockfile(root_dir, gemfile)
+  lockfile = "#{gemfile}.lock"
+  puts "Refreshing #{lockfile}"
+
+  env = {
+    "BUNDLE_FROZEN" => "false",
+    "BUNDLE_DEPLOYMENT" => "false"
+  }
+  env["BUNDLE_GEMFILE"] = File.join(root_dir, gemfile) unless gemfile == "Gemfile"
+
+  success = Bundler.with_unbundled_env do
+    Dir.chdir(root_dir) do
+      system(env, "bundle", "install")
+    end
+  end
+
+  abort "Failed to refresh #{lockfile}" unless success
+end
+
+GEMFILES.each { |gemfile| refresh_lockfile(ROOT_DIR, gemfile) }
