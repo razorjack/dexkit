@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "zeitwerk"
-
 require "literal"
 require "time"
 
@@ -16,6 +14,7 @@ require_relative "dex/error"
 require_relative "dex/operation_failed"
 require_relative "dex/timeout"
 require_relative "dex/halt"
+require_relative "dex/halt_interceptor"
 require_relative "dex/support/settings"
 require_relative "dex/support/pipeline"
 require_relative "dex/layer"
@@ -27,6 +26,9 @@ require_relative "dex/support/props_export"
 require_relative "dex/support/contract_export"
 require_relative "dex/id"
 require_relative "dex/trace"
+require_relative "dex/ok"
+require_relative "dex/err"
+require_relative "dex/match"
 require_relative "dex/operation"
 require_relative "dex/func"
 require_relative "dex/event"

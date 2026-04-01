@@ -3,6 +3,7 @@
 require "active_model"
 
 require_relative "form/field_def"
+require_relative "form/validation_error"
 require_relative "form/nesting"
 require_relative "form/context"
 

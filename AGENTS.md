@@ -65,7 +65,7 @@ Tests are scoped per-area, each area in a separate file. Example: `test/operatio
 
 ```
 lib/
-  dexkit.rb              # Entry point, configuration, Zeitwerk loader
+  dexkit.rb              # Entry point, configuration, require_relative loader
   dex/
     # === Feature Areas ===
     layer.rb             # Dex::Layer base class
@@ -78,7 +78,8 @@ lib/
       transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
       rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
       callback.rb        # Dex::Layer::Callback (before/after/around)
-    halt.rb              # Dex::Halt + Dex::HaltInterceptor (shared flow-control primitives)
+    halt.rb              # Dex::Halt (flow-control throw primitive)
+    halt_interceptor.rb  # Dex::HaltInterceptor (catch wrapper for halt flow-control)
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
       contract.rb        # Dex::Operation::Contract (introspection Data class)
@@ -86,7 +87,7 @@ lib/
       safe_wrapper.rb    # Dex::SafeWrapper (proxy factory, not a pipeline layer)
       explain.rb         # Dex::Operation::Explain (preflight introspection)
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
-      outcome.rb         # Operation::Ok, Err, SafeProxy
+      safe_proxy.rb      # Operation::SafeProxy
       async_proxy.rb     # Operation::AsyncProxy
       transaction_adapter.rb # Operation::TransactionAdapter (ActiveRecord adapter)
       jobs.rb            # const_missing + lazy DirectJob/TicketJob
@@ -114,7 +115,8 @@ lib/
         assertions.rb    # assert_event_published, refute_event_published, etc.
     form.rb              # Form class orchestrator (requires all parts)
     form/
-      field_def.rb       # Dex::Form::FieldDef, ValidationError, FIELD_DEFAULT_UNSET
+      field_def.rb       # Dex::Form::FieldDef, FIELD_DEFAULT_UNSET
+      validation_error.rb # Dex::Form::ValidationError
       context.rb         # Dex::Form::Context (context DSL + ActiveModel attribute check)
       export.rb          # Dex::Form::Export (to_h, to_json_schema)
       nesting.rb         # Dex::Form::Nesting (nested_one, nested_many DSL)
@@ -137,7 +139,9 @@ lib/
     trace.rb             # Dex::Trace orchestrator (unified fiber-local trace stack)
     trace/
       frame.rb           # Dex::Trace::Frame (typed Data classes: Actor, Operation, Handler)
-    match.rb             # Dex::Ok, Dex::Err aliases + Dex::Match
+    ok.rb                # Dex::Ok (standalone result class)
+    err.rb               # Dex::Err (standalone result class)
+    match.rb             # Dex::Match (pattern matching module, references Dex::Ok and Dex::Err)
 
     # === Exceptions ===
     error.rb             # Dex::Error
@@ -203,7 +207,7 @@ test/
 
 ## Core Dependencies
 
-**Runtime:** `activemodel`, `literal`, `zeitwerk`
+**Runtime:** `activemodel`, `literal`
 
 **Development:** `activejob`, `activerecord`, `mongoid` (for testing Rails/Mongoid integration)
 

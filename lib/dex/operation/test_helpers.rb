@@ -92,9 +92,9 @@ module Dex
           else
             Dex::Error.new(:exception, err.message, details: { exception_class: err.class.name })
           end
-          Dex::Operation::Err.new(dex_err)
+          Dex::Err.new(dex_err)
         else
-          Dex::Operation::Ok.new(result)
+          Dex::Ok.new(result)
         end
 
         trace = Dex::Trace.current + [

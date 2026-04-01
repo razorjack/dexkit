@@ -90,6 +90,7 @@ module Dex
 
     include AsyncWrapper
     include SafeWrapper
+    include Match
 
     use Layer::Trace, at: :outer
     use Layer::Result
@@ -102,7 +103,7 @@ module Dex
 end
 
 # Nested classes (reopen Operation after it's defined)
-require_relative "operation/outcome"
+require_relative "operation/safe_proxy"
 require_relative "operation/async_proxy"
 require_relative "operation/transaction_adapter"
 require_relative "operation/jobs"
@@ -112,9 +113,3 @@ require_relative "operation/export"
 require_relative "operation/contract"
 
 Dex::Operation.extend(Dex::Operation::Explain)
-
-# Top-level aliases (depend on Operation::Ok/Err)
-require_relative "match"
-
-# Make Ok/Err available without prefix inside operations
-Dex::Operation.include(Dex::Match)

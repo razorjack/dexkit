@@ -2,7 +2,9 @@
 
 ### Breaking
 
-- **`Ok` no longer delegates method calls to the wrapped value** -- `method_missing` / `respond_to_missing?` removed from `Dex::Operation::Ok`. Use pattern matching (`in Ok[value]` or `in Ok(key:)`) or explicit unwrapping (`.value` / `.value!`) instead
+- **`Dex::Ok` and `Dex::Err` are now standalone classes** -- previously `Dex::Operation::Ok` / `Dex::Operation::Err` with aliases. `Dex::Operation::Ok` and `Dex::Operation::Err` are no longer defined. Use `Dex::Ok` / `Dex::Err` directly
+- **`Ok` no longer delegates method calls to the wrapped value** -- `method_missing` / `respond_to_missing?` removed from `Dex::Ok`. Use pattern matching (`in Ok[value]` or `in Ok(key:)`) or explicit unwrapping (`.value` / `.value!`) instead
+- **`zeitwerk` runtime dependency removed** -- it was imported but never used
 - **`Dex::Event::Trace` removed** – the shim module was a pure pass-through to `Dex::Trace`. All callers should use `Dex::Trace` directly: `Dex::Trace.with_event_context(event)`, `Dex::Trace.current_event_id`, `Dex::Trace.trace_id`, `Dex::Trace.dump`, `Dex::Trace.restore(data)`, `Dex::Trace.clear!`
 - **`event_context` / `restore_event_context` configuration removed** – the legacy dual context system for capturing arbitrary metadata at publish time and restoring ambient state in async handlers has been removed. Before: `config.event_context = -> { { user_id: Current.user&.id } }` captured an untyped hash into event metadata, and `config.restore_event_context` restored it before async handler execution. After: use `Dex.with_context` with typed event props via the `context` DSL instead — context values are captured as regular props at publish time, serialized automatically, and available on the event in handlers without ambient state restoration. `Metadata.context` field has been removed from event metadata and serialization
 - **`event.context` instance method removed** – the metadata delegate that returned the `event_context` config output is gone. Context data should be declared as typed props with the `context` DSL
@@ -18,7 +20,7 @@
 ### Added
 
 - **`Dex::Func`** – computation primitive. Same props, error handling, and `call` convention as Operation, but with a minimal 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing – the minimal API surface signals "this class computes a value." Supports `safe.call` (Ok/Err), ambient context, contract/export, and registry. `use` raises `NoMethodError` with a prescriptive message pointing to Operation
-- **`Dex::Halt` / `Dex::HaltInterceptor`** – halt flow-control primitives moved from `Dex::Operation::Halt` to top-level `Dex::Halt` and `Dex::HaltInterceptor`, shared by Operation and Func pipelines
+- **`Dex::Halt` / `Dex::HaltInterceptor`** -- halt flow-control primitives moved from `Dex::Operation::Halt` to top-level `Dex::Halt` (`halt.rb`) and `Dex::HaltInterceptor` (`halt_interceptor.rb`), shared by Operation and Func pipelines
 - **`Dex::Id.parse`** – parse a Stripe-style ID back into prefix, timestamp, and random components. Returns `Dex::Id::Parsed` (a `Data.define` value object)
 - **`Dex::Id.generate` now validates prefix format** – prefix must match `/\A[a-z][a-z0-9_]*_\z/` (lowercase alphanumeric with internal underscores, ending in underscore). Internal prefixes (`op_`, `ev_`, `tr_`, `hd_`) already comply
 - **`Dex::Id.generate` accepts `random:` width option** – controls the number of random suffix characters (default 12, minimum 8). `Dex::Id.generate("ord_", random: 16)` produces a longer ID with more collision resistance

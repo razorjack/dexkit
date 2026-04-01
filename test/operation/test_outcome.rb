@@ -9,7 +9,7 @@ class TestOperationOutcome < Minitest::Test
 
   # Ok tests
   def test_ok_wraps_value
-    ok = Dex::Operation::Ok.new({ id: 1, name: "Test" })
+    ok = Dex::Ok.new({ id: 1, name: "Test" })
     assert ok.ok?
     refute ok.error?
     assert_equal({ id: 1, name: "Test" }, ok.value)
@@ -17,7 +17,7 @@ class TestOperationOutcome < Minitest::Test
   end
 
   def test_ok_deconstruct_keys_with_hash
-    ok = Dex::Operation::Ok.new({ id: 1, name: "Test" })
+    ok = Dex::Ok.new({ id: 1, name: "Test" })
 
     case ok
     in { id: 1, name: }
@@ -28,7 +28,7 @@ class TestOperationOutcome < Minitest::Test
   end
 
   def test_ok_deconstruct_array_pattern
-    ok = Dex::Operation::Ok.new({ id: 1, name: "Test" })
+    ok = Dex::Ok.new({ id: 1, name: "Test" })
 
     case ok
     in Dex::Ok[value]
@@ -39,13 +39,13 @@ class TestOperationOutcome < Minitest::Test
   end
 
   def test_ok_deconstruct_returns_array
-    ok = Dex::Operation::Ok.new("hello")
+    ok = Dex::Ok.new("hello")
     assert_equal ["hello"], ok.deconstruct
   end
 
   def test_ok_deconstruct_keys_with_struct
     result_struct = Struct.new(:id, :name, keyword_init: true)
-    ok = Dex::Operation::Ok.new(result_struct.new(id: 1, name: "Test"))
+    ok = Dex::Ok.new(result_struct.new(id: 1, name: "Test"))
 
     case ok
     in { id: 1, name: }
@@ -58,7 +58,7 @@ class TestOperationOutcome < Minitest::Test
   # Err tests
   def test_err_wraps_error
     error = Dex::Error.new(:not_found, "Record not found")
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
 
     refute err.ok?
     assert err.error?
@@ -67,7 +67,7 @@ class TestOperationOutcome < Minitest::Test
 
   def test_err_value_bang_raises
     error = Dex::Error.new(:not_found, "Record not found")
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
 
     raised = assert_raises(Dex::Error) do
       err.value!
@@ -78,7 +78,7 @@ class TestOperationOutcome < Minitest::Test
 
   def test_err_accessors
     error = Dex::Error.new(:validation_failed, "Invalid input", details: { field: "email" })
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
 
     assert_equal :validation_failed, err.code
     assert_equal "Invalid input", err.message
@@ -87,7 +87,7 @@ class TestOperationOutcome < Minitest::Test
 
   def test_err_deconstruct_array_pattern
     error = Dex::Error.new(:not_found, "Gone")
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
 
     case err
     in Dex::Err[wrapped_error]
@@ -99,13 +99,13 @@ class TestOperationOutcome < Minitest::Test
 
   def test_err_deconstruct_returns_array
     error = Dex::Error.new(:bad, "oops")
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
     assert_equal [error], err.deconstruct
   end
 
   def test_err_deconstruct_keys
     error = Dex::Error.new(:duplicate, "Already exists", details: { id: 123 })
-    err = Dex::Operation::Err.new(error)
+    err = Dex::Err.new(error)
 
     case err
     in { code: :duplicate, message:, details: }
@@ -123,7 +123,7 @@ class TestOperationOutcome < Minitest::Test
     end
 
     outcome = op.new.safe.call
-    assert_instance_of Dex::Operation::Ok, outcome
+    assert_instance_of Dex::Ok, outcome
     assert outcome.ok?
     assert_equal({ status: "success" }, outcome.value)
   end
@@ -134,7 +134,7 @@ class TestOperationOutcome < Minitest::Test
     end
 
     outcome = op.new.safe.call
-    assert_instance_of Dex::Operation::Err, outcome
+    assert_instance_of Dex::Err, outcome
     assert outcome.error?
     assert_equal :failure, outcome.code
     assert_equal "Something went wrong", outcome.message
@@ -180,12 +180,6 @@ class TestOperationOutcome < Minitest::Test
     end
   end
 
-  # Top-level aliases
-  def test_top_level_aliases
-    assert_equal Dex::Operation::Ok, Dex::Ok
-    assert_equal Dex::Operation::Err, Dex::Err
-  end
-
   def test_match_module_provides_ok_and_err
     test_class = Class.new do
       include Dex::Match
@@ -201,13 +195,13 @@ class TestOperationOutcome < Minitest::Test
     source = Class.new(Dex::Operation) do
       def self.name = "Order::Place"
     end
-    ok = Dex::Operation::Ok.new({ id: 1 }, source: source)
+    ok = Dex::Ok.new({ id: 1 }, source: source)
     assert_match(/Dex::Ok\(Order::Place\)/, ok.inspect)
     assert_match(/id.*1/, ok.inspect)
   end
 
   def test_ok_inspect_without_source
-    ok = Dex::Operation::Ok.new("hello")
+    ok = Dex::Ok.new("hello")
     assert_match(/Dex::Ok/, ok.inspect)
     assert_match(/hello/, ok.inspect)
     refute_match(/declared/, ok.inspect)
@@ -218,7 +212,7 @@ class TestOperationOutcome < Minitest::Test
       def self.name = "Order::Place"
       error :out_of_stock, :payment_failed
     end
-    err = Dex::Operation::Err.new(
+    err = Dex::Err.new(
       Dex::Error.new(:payment_failed, "Gateway error"),
       source: source
     )
@@ -230,14 +224,14 @@ class TestOperationOutcome < Minitest::Test
   end
 
   def test_err_inspect_without_source
-    err = Dex::Operation::Err.new(Dex::Error.new(:not_found))
+    err = Dex::Err.new(Dex::Error.new(:not_found))
     assert_match(/Dex::Err/, err.inspect)
     assert_match(/:not_found/, err.inspect)
     refute_match(/declared/, err.inspect)
   end
 
   def test_err_inspect_omits_message_when_same_as_code
-    err = Dex::Operation::Err.new(Dex::Error.new(:not_found))
+    err = Dex::Err.new(Dex::Error.new(:not_found))
     refute_match(/"not_found"/, err.inspect)
   end
 
@@ -246,7 +240,7 @@ class TestOperationOutcome < Minitest::Test
       def self.name = "Order::Place"
       error :out_of_stock, :payment_failed
     end
-    err = Dex::Operation::Err.new(
+    err = Dex::Err.new(
       Dex::Error.new(:payment_failed),
       source: source
     )

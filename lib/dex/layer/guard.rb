@@ -70,11 +70,11 @@ module Dex
           layer = Layer::Guard.new
           failures = layer.evaluate(ctx)
           if failures.empty?
-            Operation::Ok.new(nil)
+            Dex::Ok.new(nil)
           else
             first = failures.first
             error = Dex::Error.new(first[:guard], first[:message], details: failures)
-            Operation::Err.new(error)
+            Dex::Err.new(error)
           end
         end
 

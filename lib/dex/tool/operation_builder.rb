@@ -18,10 +18,10 @@ module Dex
           coerced = params.transform_keys(&:to_sym)
           result = op.new(**coerced).safe.call
           case result
-          when Dex::Operation::Ok
+          when Dex::Ok
             value = result.value
             value.respond_to?(:as_json) ? value.as_json : value
-          when Dex::Operation::Err
+          when Dex::Err
             { error: result.code, message: result.message, details: result.details }
           end
         end

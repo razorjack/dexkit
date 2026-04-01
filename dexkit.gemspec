@@ -37,7 +37,6 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "activemodel", ">= 6.1"
   spec.add_dependency "literal", "~> 1.9"
-  spec.add_dependency "zeitwerk", "~> 2.6"
 
   # Development dependencies for testing async operations
   spec.add_development_dependency "activejob", ">= 6.1"
