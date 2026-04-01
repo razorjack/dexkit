@@ -170,3 +170,5 @@ end
 ```
 
 This works automatically with `safe.call` and `ticket.wait` – no opt-in needed.
+
+Note that `case/in` exhaustiveness is a **runtime** check – Ruby raises `NoMatchingPatternError` when an unmatched value is actually encountered, not at definition time. It catches bugs the moment they happen in a running app or test, but it won't flag a missing branch that never executes. Review your declared error codes to make sure every branch is covered.
