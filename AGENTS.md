@@ -28,6 +28,7 @@ The public API is the product. The internals are the engineering. Never sacrific
 9. **Own the mechanics, not the domain** — Dex decides pipeline order, when callbacks fire, how transactions wrap. It never decides what a valid order is or how to charge a payment. `perform` is the user's territory.
 10. **Defend boundaries, trust internals** — validate at every public entry point (DSL methods, `new`, `call`). Inside the implementation, trust that validated data is correct. Deep-copy mutable state when exposing it through public readers.
 11. **Isolate state** — fiber-local storage, no global mutation, `ensure` blocks for cleanup. Every `push` has a `pop`. Every state change is reversible on error.
+12. **No thin wrappers** — don't ship a helper that replaces one line of normal Ruby with one line of Dex-flavored Ruby. A helper earns its place by providing meaningfully better error messages, encapsulating non-trivial setup/teardown, or composing multiple steps. If the vanilla Ruby version is equally readable, the wrapper is dead weight.
 
 ## API Design
 
