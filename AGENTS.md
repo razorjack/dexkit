@@ -102,6 +102,7 @@ lib/
       safe_proxy.rb      # Dex::Func::SafeProxy (safe.call → Ok/Err)
       export.rb          # Dex::Func::Export (to_h, to_json_schema)
       contract.rb        # Dex::Func::Contract (introspection Data class)
+      test_helpers.rb    # Dex::Func::TestHelpers (call_func, call_func!)
     event.rb             # Event class orchestrator (requires all parts)
     event/
       metadata.rb        # Dex::Event::Metadata (id, timestamp, trace_id, caused_by_id, context)
@@ -194,9 +195,11 @@ test/
   tool/
     test_*.rb            # Per-feature tool test files
   test_helpers/
-    test_*.rb            # Per-feature test helper tests
+    test_*.rb            # Per-feature operation test helper tests
   event_test_helpers/
     test_*.rb            # Per-feature event test helper tests
+  func_test_helpers/
+    test_*.rb            # Per-feature func test helper tests
   types/
     test_*.rb            # Per-type test files
 ```

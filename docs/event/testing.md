@@ -54,12 +54,17 @@ refute_event_published(Order::Cancelled)            # specific class
 assert_event_count(Order::Placed, 2)
 ```
 
-### Trace assertions
+### Inline capture with `assert_publishes`
+
+When you just want to verify a block publishes a specific event:
 
 ```ruby
-assert_event_trace(parent, child)          # child.caused_by_id == parent.id
-assert_same_trace(event_a, event_b)        # all share same trace_id
+assert_publishes(Order::Placed, order_id: 1) do
+  Order::Place.call(item_id: 1)
+end
 ```
+
+Combines `capture_events` and `assert_event_published` into one call. Only events published inside the block are checked.
 
 ## Suppression in tests
 
@@ -90,14 +95,9 @@ class Order::PlaceTest < Minitest::Test
     end
   end
 
-  def test_causality_chain
-    capture_events do
-      parent = Order::Placed.new(order_id: 1, total: 99.99)
-      Shipment::Reserved.publish(order_id: 1, caused_by: parent)
-
-      child = _dex_published_events.last
-      assert_event_trace(parent, child)
-      assert_same_trace(parent, child)
+  def test_placing_order_publishes_event
+    assert_publishes(Order::Placed) do
+      Order::Place.call(item_id: 1, quantity: 2)
     end
   end
 end

@@ -40,17 +40,6 @@ class TestResultAssertions < Minitest::Test
     assert_equal "hello", yielded
   end
 
-  def test_refute_ok
-    err_op = build_operation do
-      error :nope
-      def perform = error!(:nope)
-    end
-    refute_ok call_operation(err_op)
-
-    ok_op = build_operation { def perform = "yes" }
-    assert_raises(Minitest::Assertion) { refute_ok call_operation(ok_op) }
-  end
-
   def test_assert_err
     err_op = build_operation do
       error :nope
@@ -100,26 +89,5 @@ class TestResultAssertions < Minitest::Test
     yielded = nil
     assert_err(result, :fail) { |err| yielded = err }
     assert_equal "oops", yielded.message
-  end
-
-  def test_refute_err
-    ok_op = build_operation { def perform = "yes" }
-    refute_err call_operation(ok_op)
-    refute_err call_operation(ok_op), :not_found
-
-    err_op = build_operation do
-      error :nope
-      def perform = error!(:nope)
-    end
-    assert_raises(Minitest::Assertion) { refute_err call_operation(err_op) }
-
-    # refute_err with code: passes for different code, fails for matching code
-    multi_op = build_operation do
-      error :not_found, :invalid
-      def perform = error!(:not_found)
-    end
-    result = call_operation(multi_op)
-    refute_err result, :invalid
-    assert_raises(Minitest::Assertion) { refute_err result, :not_found }
   end
 end

@@ -363,6 +363,63 @@ Funcs are the easiest thing in your codebase to test. No database
 setup, no transaction concerns, no mocking infrastructure – just
 inputs and outputs.
 
+### Setup
+
+```ruby
+# test/test_helper.rb
+require "dex/func/test_helpers"
+
+class Minitest::Test
+  include Dex::Func::TestHelpers
+end
+```
+
+::: tip
+If you use operations, events, and funcs, `require "dex/test_helpers"` and `include Dex::TestHelpers` gives you everything in one shot. See [Installation](/guide/installation#test-setup) for details.
+:::
+
+### With test helpers
+
+`call_func` returns `Ok` / `Err` (safe mode). `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first argument or use the `testing` subject.
+
+```ruby
+class ShippingEstimateTest < Minitest::Test
+  testing Shipping::Estimate
+
+  def test_calculates_shipping
+    result = call_func(
+      cart: build_cart(weight: 5),
+      destination: "DE"
+    )
+
+    assert_ok result
+    assert_equal :standard, result.value.method
+  end
+
+  def test_rejects_embargoed_country
+    result = call_func(
+      cart: build_cart(weight: 1),
+      destination: "IR"
+    )
+
+    assert_err result, :embargoed_country
+  end
+
+  def test_bang_returns_raw_value
+    plan = call_func!(
+      cart: build_cart(weight: 5),
+      destination: "DE"
+    )
+
+    assert_equal :standard, plan.method
+  end
+end
+```
+
+### Without test helpers
+
+Plain Minitest works fine too:
+
 ```ruby
 class ShippingEstimateTest < Minitest::Test
   def test_calculates_shipping
@@ -372,7 +429,6 @@ class ShippingEstimateTest < Minitest::Test
     )
 
     assert_equal :standard, plan.method
-    assert_equal 12_99, plan.cost
   end
 
   def test_rejects_embargoed_country
@@ -385,41 +441,5 @@ class ShippingEstimateTest < Minitest::Test
 
     assert_equal :embargoed_country, error.code
   end
-
-  def test_rejects_oversized_shipment
-    error = assert_raises(Dex::Error) do
-      Shipping::Estimate.call(
-        cart: build_cart(weight: 999),
-        destination: "DE"
-      )
-    end
-
-    assert_equal :oversized, error.code
-  end
 end
 ```
-
-With safe mode, no `assert_raises` needed:
-
-```ruby
-include Dex::Match
-
-def test_calculates_shipping
-  result = Shipping::Estimate.new(
-    cart: build_cart(weight: 5), destination: "DE"
-  ).safe.call
-
-  assert_ok result
-end
-
-def test_rejects_embargoed_country
-  result = Shipping::Estimate.new(
-    cart: build_cart(weight: 1), destination: "IR"
-  ).safe.call
-
-  assert_err result, :embargoed_country
-end
-```
-
-If you're already using `Dex::Operation::TestHelpers`, the same
-`assert_ok` / `assert_err` assertions work with Func results.

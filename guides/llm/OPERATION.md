@@ -809,27 +809,6 @@ assert_err result, :not_found           # checks code
 assert_err result, :fail, message: "x"  # checks message (String or Regex)
 assert_err result, :fail, details: { field: "email" }
 assert_err(result, :fail) { |err| assert err } # yields Dex::Error
-
-refute_ok result
-refute_err result
-refute_err result, :not_found           # Ok OR different code
-```
-
-### Contract Assertions
-
-```ruby
-assert_params(:name, :email, :role)                  # exhaustive names (order-independent)
-assert_params(name: String, email: String)            # with types
-assert_accepts_param(:name)                           # subset check
-
-assert_success_type(Dex::RefType.new(User))           # use Dex::RefType outside class body
-assert_error_codes(:email_taken, :invalid_email)
-
-assert_contract(
-  params: [:name, :email, :role],
-  success: Dex::RefType.new(User),
-  errors: [:email_taken, :invalid_email]
-)
 ```
 
 ### Guard Assertions
@@ -843,28 +822,13 @@ refute_callable(PublishPost, :unauthorized, post: post, user: user)
 
 Guard failures on the normal `call` path produce `Dex::Error`, so `assert_err` also works.
 
-### Param Validation
+### Async Assertions
+
+Requires `ActiveJob::TestHelper`:
 
 ```ruby
-assert_invalid_params(name: 123)                      # asserts Literal::TypeError
-assert_valid_params(email: "a@b.com", name: "Alice")  # no error (doesn't call perform)
-```
-
-### Async & Transaction Assertions
-
-Async requires `ActiveJob::TestHelper`:
-
-```ruby
-assert_enqueues_operation(email: "a@b.com", name: "Alice")
-assert_enqueues_operation(CreateUser, email: "a@b.com", name: "Alice", queue: "default")
+assert_enqueues_operation(CreateUser) { CreateUser.new(email: "a@b.com", name: "Alice").async.call }
 refute_enqueues_operation { do_something }
-```
-
-Transaction:
-
-```ruby
-assert_rolls_back(User) { CreateUser.call(email: "bad", name: "A") }
-assert_commits(User) { CreateUser.call(email: "ok@b.com", name: "A") }
 ```
 
 ### Stubbing

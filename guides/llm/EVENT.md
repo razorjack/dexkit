@@ -349,9 +349,8 @@ refute_event_published(EventClass)                    # specific class not publi
 # Count
 assert_event_count(EventClass, 3)
 
-# Tracing
-assert_event_trace(parent_event, child_event)         # caused_by_id match
-assert_same_trace(event_a, event_b, event_c)          # shared trace_id
+# Inline capture + assertion
+assert_publishes(EventClass, prop: value) { code_that_publishes }
 ```
 
 ### Suppression in Tests
@@ -380,14 +379,9 @@ class CreateOrderTest < Minitest::Test
     end
   end
 
-  def test_trace_chain
-    capture_events do
-      parent = OrderPlaced.new(order_id: 1, total: 99.99)
-      InventoryReserved.publish(order_id: 1, caused_by: parent)
-
-      child = _dex_published_events.last
-      assert_event_trace(parent, child)
-      assert_same_trace(parent, child)
+  def test_placing_order_publishes_event
+    assert_publishes(OrderPlaced) do
+      CreateOrder.call(item_id: 1, quantity: 2)
     end
   end
 end

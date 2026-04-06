@@ -14,11 +14,6 @@ module Dex
         result
       end
 
-      def refute_ok(result, msg = nil)
-        refute result.ok?, msg || "Expected Err, got Ok:\n#{_dex_format_ok(result)}"
-        result
-      end
-
       def assert_err(result, code = nil, message: nil, details: nil, msg: nil, &block)
         assert result.error?, msg || "Expected Err, got Ok:\n#{_dex_format_ok(result)}"
         if code
@@ -40,147 +35,27 @@ module Dex
         result
       end
 
-      def refute_err(result, code = nil, msg: nil)
-        if code
-          if result.error?
-            refute_equal code, result.code,
-              msg || "Expected result to not have error code #{code.inspect}, but it does.\n#{_dex_format_err(result)}"
-          end
-        else
-          refute result.error?, msg || "Expected Ok, got Err:\n#{_dex_format_err(result)}"
-        end
-        result
-      end
-
-      # --- Contract assertions ---
-
-      def assert_params(*args)
-        if args.last.is_a?(Hash)
-          klass_args, type_hash = _dex_split_class_and_hash(args)
-          klass = _dex_resolve_subject(klass_args)
-          contract = klass.contract
-          type_hash.each do |name, type|
-            assert contract.params.key?(name),
-              "Expected param #{name.inspect} to be declared on #{klass.name || klass}"
-            assert_equal type, contract.params[name],
-              "Type mismatch for param #{name.inspect}"
-          end
-        else
-          klass_args, names = _dex_split_class_and_symbols(args)
-          klass = _dex_resolve_subject(klass_args)
-          contract = klass.contract
-          assert_equal names.sort, contract.params.keys.sort,
-            "Params mismatch on #{klass.name || klass}.\n  Expected: #{names.sort.inspect}\n  Actual:   #{contract.params.keys.sort.inspect}"
-        end
-      end
-
-      def assert_accepts_param(*args)
-        klass_args, names = _dex_split_class_and_symbols(args)
-        klass = _dex_resolve_subject(klass_args)
-        contract = klass.contract
-        names.each do |name|
-          assert contract.params.key?(name),
-            "Expected #{klass.name || klass} to accept param #{name.inspect}, but it doesn't.\n  Declared params: #{contract.params.keys.inspect}"
-        end
-      end
-
-      def assert_success_type(*args)
-        klass = if args.first.is_a?(Class) && args.first < Dex::Operation
-          args.shift
-        else
-          _dex_resolve_subject([])
-        end
-        expected = args.first
-        contract = klass.contract
-        assert_equal expected, contract.success,
-          "Success type mismatch on #{klass.name || klass}"
-      end
-
-      def assert_error_codes(*args)
-        klass_args, codes = _dex_split_class_and_symbols(args)
-        klass = _dex_resolve_subject(klass_args)
-        contract = klass.contract
-        assert_equal codes.sort, contract.errors.sort,
-          "Error codes mismatch on #{klass.name || klass}.\n  Expected: #{codes.sort.inspect}\n  Actual:   #{contract.errors.sort.inspect}"
-      end
-
-      def assert_contract(*args, params: nil, success: :_not_given, errors: nil)
-        klass = _dex_resolve_subject(args)
-        contract = klass.contract
-
-        if params
-          case params
-          when Array
-            assert_equal params.sort, contract.params.keys.sort, "Contract params mismatch"
-          when Hash
-            params.each do |name, type|
-              assert contract.params.key?(name), "Expected param #{name.inspect}"
-              assert_equal type, contract.params[name], "Type mismatch for param #{name.inspect}"
-            end
-          end
-        end
-
-        if success != :_not_given
-          assert_equal success, contract.success, "Contract success type mismatch"
-        end
-
-        if errors
-          assert_equal errors.sort, contract.errors.sort, "Contract error codes mismatch"
-        end
-      end
-
-      # --- Param validation assertions ---
-
-      def assert_invalid_params(*args, **params)
-        klass = _dex_resolve_subject(args)
-        assert_raises(Literal::TypeError) { klass.new(**params) }
-      end
-
-      def assert_valid_params(*args, **params)
-        klass = _dex_resolve_subject(args)
-        klass.new(**params)
-      end
-
       # --- Async assertions ---
 
-      def assert_enqueues_operation(*args, queue: nil, **params)
+      def assert_enqueues_operation(klass = nil, msg: nil, &block)
         _dex_ensure_active_job_test_helper!
-        klass = _dex_resolve_subject(args)
-        async_opts = queue ? { queue: queue } : {}
+        klass ||= _dex_test_subject
         before_count = enqueued_jobs.size
-        klass.new(**params).async(**async_opts).call
+        yield
         new_jobs = enqueued_jobs[before_count..]
-        dex_job = new_jobs.find { |j|
-          j[:job] == Dex::Operation::DirectJob ||
-            (defined?(Dex::Operation::TicketJob) && j[:job] == Dex::Operation::TicketJob)
-        }
+        dex_job = new_jobs.find { |j| _dex_operation_job?(j) }
         assert dex_job,
-          "Expected #{klass.name || klass} to enqueue an async job, but none were enqueued"
+          msg || "Expected #{klass ? (klass.name || klass) : "an operation"} to be enqueued, but no operation jobs were enqueued"
       end
 
       def refute_enqueues_operation(&block)
         _dex_ensure_active_job_test_helper!
         before_count = enqueued_jobs.size
         yield
-        after_count = enqueued_jobs.size
-        assert_equal before_count, after_count,
-          "Expected no operations to be enqueued, but #{after_count - before_count} were"
-      end
-
-      # --- Transaction assertions ---
-
-      def assert_rolls_back(model_class, &block)
-        count_before = model_class.count
-        assert_raises(Dex::Error) { yield }
-        assert_equal count_before, model_class.count,
-          "Expected transaction to roll back, but #{model_class.name} count changed from #{count_before} to #{model_class.count}"
-      end
-
-      def assert_commits(model_class, &block)
-        count_before = model_class.count
-        yield
-        assert count_before < model_class.count,
-          "Expected #{model_class.name} count to increase, but it stayed at #{count_before}"
+        new_jobs = enqueued_jobs[before_count..]
+        dex_jobs = new_jobs.select { |j| _dex_operation_job?(j) }
+        assert dex_jobs.empty?,
+          "Expected no operations to be enqueued, but #{dex_jobs.size} were"
       end
 
       # --- Guard assertions ---
@@ -231,10 +106,9 @@ module Dex
         end
       end
 
-      def _dex_split_class_and_hash(args)
-        hash = args.pop
-        klass_args = args.select { |a| a.is_a?(Class) && a < Dex::Operation }
-        [klass_args, hash]
+      def _dex_operation_job?(job)
+        job[:job] == Dex::Operation::DirectJob ||
+          (defined?(Dex::Operation::TicketJob) && job[:job] == Dex::Operation::TicketJob)
       end
 
       def _dex_ensure_active_job_test_helper!

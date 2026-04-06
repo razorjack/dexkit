@@ -73,42 +73,9 @@ assert_err result, :fail, details: { field: "email" } # checks details
 assert_err(result, :fail) { |error|                   # block form
   assert_includes error.message, "wrong"
 }
-
-# Refutations
-refute_ok result                     # passes if Err
-refute_err result, :not_found        # passes if Ok or different code
 ```
 
-## Contract assertions
-
-Inspect declarations without calling the operation:
-
-```ruby
-# Exhaustive param names – fails if extra or missing
-assert_params(:name, :email)
-
-# Subset check – just verifies these exist
-assert_accepts_param(:name)
-
-# Params with types
-assert_params(name: String, email: String)
-
-# Success type
-assert_success_type(_Ref(Employee))
-
-# Exhaustive error codes
-assert_error_codes(:not_found, :invalid)
-
-# Full contract in one call
-assert_contract(
-  params: [:name, :email],
-  success: _Ref(Employee),
-  errors: [:not_found, :invalid]
-)
-
-# Params as a type hash in assert_contract
-assert_contract(params: { name: String, email: String })
-```
+Both assertions produce rich failure messages showing the full result context (code, message, details for errors; value for successes).
 
 ## Guard assertions
 
@@ -127,16 +94,6 @@ refute_callable(Order::Place, :credit_exceeded, customer: over_limit, product: p
 ```
 
 Guard failures on the normal `call` path produce the same `Dex::Error` as `error!`, so `assert_err` works for testing that a guard blocks execution.
-
-## Param validation
-
-```ruby
-# Assert that invalid params raise Literal::TypeError
-assert_invalid_params(name: 123)
-
-# Assert that valid params don't raise
-assert_valid_params(name: "Alice", email: "a@b.com")
-```
 
 ## Stubbing
 
@@ -180,16 +137,6 @@ spy_on_operation(Order::SendConfirmation) do |spy|
 end
 ```
 
-## Transaction assertions
-
-```ruby
-# Assert that the operation rolls back (expects Dex::Error to be raised)
-assert_rolls_back(Employee) { Employee::Onboard.new(bad: true).call }
-
-# Assert that the operation commits
-assert_commits(Employee) { Employee::Onboard.new(name: "Alice").call }
-```
-
 ## Async assertions
 
 Requires `ActiveJob::TestHelper` to be included in your test class:
@@ -201,8 +148,9 @@ class SendConfirmationTest < Minitest::Test
   testing Order::SendConfirmation
 
   def test_enqueues_job
-    assert_enqueues_operation(order_id: 123)
-    assert_enqueues_operation(order_id: 123, queue: "mailers")
+    assert_enqueues_operation(Order::SendConfirmation) do
+      Order::SendConfirmation.new(order_id: 123).async.call
+    end
   end
 
   def test_does_not_enqueue
@@ -210,6 +158,8 @@ class SendConfirmationTest < Minitest::Test
   end
 end
 ```
+
+Both accept a block containing the code that should (or shouldn't) enqueue an operation job.
 
 ## TestLog
 

@@ -77,48 +77,6 @@ class TestEventAssertions < Minitest::Test
     end
   end
 
-  def test_assert_event_trace
-    parent_class = build_event do
-      prop :name, String
-    end
-
-    child_class = build_event do
-      prop :value, Integer
-    end
-
-    parent = parent_class.new(name: "root")
-    child = nil
-
-    Dex::Trace.with_event_context(parent) do
-      child = child_class.new(value: 42)
-    end
-
-    assert_event_trace(parent, child)
-  end
-
-  def test_assert_same_trace
-    event_class = build_event do
-      prop :n, Integer
-    end
-
-    root = event_class.new(n: 0)
-    events = [root]
-
-    Dex::Trace.with_event_context(root) do
-      e1 = event_class.new(n: 1)
-      events << e1
-      Dex::Trace.with_event_context(e1) do
-        events << event_class.new(n: 2)
-      end
-    end
-
-    assert_same_trace(*events)
-
-    a = event_class.new(n: 1)
-    b = event_class.new(n: 2)
-    assert_raises(Minitest::Assertion) { assert_same_trace(a, b) }
-  end
-
   def test_capture_respects_suppression
     event_class = build_event do
       prop :n, Integer
@@ -162,6 +120,63 @@ class TestEventAssertions < Minitest::Test
       event_class.new(n: 3).publish
       assert_event_count(event_class, 3)
     end
+  end
+
+  def test_assert_publishes
+    event_class = build_event do
+      prop :order_id, Integer
+    end
+
+    assert_publishes(event_class, order_id: 1) do
+      event_class.new(order_id: 1).publish
+    end
+  end
+
+  def test_assert_publishes_fails_when_no_events
+    event_class = build_event do
+      prop :n, Integer
+    end
+
+    err = assert_raises(Minitest::Assertion) do
+      assert_publishes(event_class) { "nothing" }
+    end
+    assert_match(/no events were published in the block/, err.message)
+  end
+
+  def test_assert_publishes_fails_when_wrong_event
+    event_a = build_event do
+      prop :a, Integer
+    end
+
+    event_b = build_event do
+      prop :b, Integer
+    end
+
+    err = assert_raises(Minitest::Assertion) do
+      assert_publishes(event_a) do
+        event_b.new(b: 1).publish
+      end
+    end
+    assert_match(/only found/, err.message)
+  end
+
+  def test_assert_publishes_scopes_to_block
+    event_a = build_event do
+      prop :a, Integer
+    end
+
+    event_b = build_event do
+      prop :b, Integer
+    end
+
+    # Publish event_a before the block
+    capture_events { event_a.new(a: 1).publish }
+
+    # assert_publishes should only find events from its own block
+    err = assert_raises(Minitest::Assertion) do
+      assert_publishes(event_b) { "nothing" }
+    end
+    assert_match(/no events were published in the block/, err.message)
   end
 
   def test_multiple_event_types

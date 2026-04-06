@@ -19,7 +19,34 @@ class TestAsyncAssertions < Minitest::Test
       def perform = name
     end
 
-    assert_enqueues_operation(op, name: "Alice")
+    assert_enqueues_operation(op) do
+      op.new(name: "Alice").async.call
+    end
+  end
+
+  def test_assert_enqueues_operation_wraps_arbitrary_code
+    op = define_operation(:AsyncTestOp3) do
+      prop :name, String
+      def perform = name
+    end
+
+    trigger = -> { op.new(name: "Bob").async.call }
+
+    assert_enqueues_operation(op) do
+      trigger.call
+    end
+  end
+
+  def test_assert_enqueues_operation_fails_when_no_job
+    op = define_operation(:AsyncTestOp4) do
+      prop :name, String
+      def perform = name
+    end
+
+    err = assert_raises(Minitest::Assertion) do
+      assert_enqueues_operation(op) { "nothing" }
+    end
+    assert_match(/to be enqueued/, err.message)
   end
 
   def test_refute_enqueues_operation
@@ -44,7 +71,9 @@ class TestAsyncAssertions < Minitest::Test
     end
 
     with_ticket_class do
-      assert_enqueues_operation(op, name: "Alice")
+      assert_enqueues_operation(op) do
+        op.new(name: "Alice").async.call
+      end
     end
   end
 end

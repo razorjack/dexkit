@@ -363,63 +363,52 @@ The Func is trivially testable in isolation. The Operation orchestrates real wor
 
 ## Testing
 
-Funcs are trivially testable — call and assert. No test helpers needed (though you can use standard Minitest/RSpec patterns).
+### Setup
 
-### Direct call
+```ruby
+require "dex/func/test_helpers"
+
+class Minitest::Test
+  include Dex::Func::TestHelpers
+end
+```
+
+Or use `Dex::TestHelpers` which includes Operation, Event, and Func helpers.
+
+### Test Helpers
+
+```ruby
+class ShippingEstimateTest < Minitest::Test
+  testing Shipping::Estimate
+
+  def test_estimates_shipping
+    result = call_func(cart: cart, destination: "US")
+    assert_ok result
+    assert_equal :ground, result.value.method
+  end
+
+  def test_rejects_embargoed_country
+    result = call_func(cart: cart, destination: "NK")
+    assert_err result, :embargoed_country
+  end
+end
+```
+
+`call_func` returns `Ok`/`Err` (safe mode). `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first arg or use the `testing` subject.
+
+### Direct call (without helpers)
 
 ```ruby
 def test_estimates_shipping
   plan = Shipping::Estimate.call(cart: cart, destination: "US")
   assert_instance_of ShippingPlan, plan
-  assert_equal :ground, plan.method
 end
-```
 
-### Error assertion
-
-```ruby
 def test_rejects_embargoed_country
   err = assert_raises(Dex::Error) do
     Shipping::Estimate.call(cart: cart, destination: "NK")
   end
   assert_equal :embargoed_country, err.code
-end
-```
-
-### Safe mode pattern matching
-
-```ruby
-def test_safe_call_ok
-  result = Shipping::Estimate.new(cart: cart, destination: "US").safe.call
-  assert result.ok?
-  assert_instance_of ShippingPlan, result.value
-end
-
-def test_safe_call_err
-  result = Shipping::Estimate.new(cart: cart, destination: "NK").safe.call
-  assert result.error?
-  assert_equal :embargoed_country, result.code
-end
-```
-
-### Type validation
-
-```ruby
-def test_rejects_invalid_props
-  assert_raises(Literal::TypeError) do
-    Shipping::Estimate.call(cart: "not a cart", destination: "US")
-  end
-end
-```
-
-### Contract inspection
-
-```ruby
-def test_contract
-  c = Shipping::Estimate.contract
-  assert_equal %i[cart destination discount_code], c.params.keys
-  assert_equal ShippingPlan, c.success
-  assert_equal %i[embargoed_country oversized], c.errors
 end
 ```
 
