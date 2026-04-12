@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.12.0] - 2026-04-16
+
 ### Breaking
 
 - **`Dex::Ok` and `Dex::Err` are now standalone classes** -- previously `Dex::Operation::Ok` / `Dex::Operation::Err` with aliases. `Dex::Operation::Ok` and `Dex::Operation::Err` are no longer defined. Use `Dex::Ok` / `Dex::Err` directly
