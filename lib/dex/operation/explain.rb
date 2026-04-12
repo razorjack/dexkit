@@ -30,7 +30,6 @@ module Dex
           info[:context] = context_info(klass, instance, kwargs)
 
           info[:guards] = active.include?(:guard) ? guards(ctx) : { passed: true, results: [] }
-          info[:lock] = active.include?(:lock) ? lock(klass, ctx) : { active: false }
           info[:transaction] = active.include?(:transaction) ? transaction(klass) : { enabled: false }
           info[:rescue_from] = active.include?(:rescue) ? rescue_info(klass) : {}
           info[:callbacks] = active.include?(:callback) ? callbacks(klass) : { before: 0, after: 0, around: 0 }
@@ -87,26 +86,6 @@ module Dex
           explain_data || { passed: true, results: [] }
         end
 
-        def lock(klass, ctx) # rubocop:disable Metrics/MethodLength
-          settings = klass.settings_for(:advisory_lock)
-          return { active: false } unless settings.fetch(:enabled, false)
-
-          key = if ctx
-            begin
-              Layer::Lock.new.resolve_key(ctx)
-            rescue ArgumentError, NoMethodError
-              nil
-            end
-          else
-            case settings[:key]
-            when String then settings[:key]
-            when nil then klass.name
-            end
-          end
-
-          { active: true, key: key, timeout: settings[:timeout] }
-        end
-
         def prop_has_default?(klass, prop_name)
           return false unless klass.respond_to?(:literal_properties)
 
@@ -142,7 +121,7 @@ module Dex
           return unless ctx
 
           klass.pipeline.layers.each do |entry|
-            next if %i[trace result guard lock transaction rescue callback].include?(entry.name)
+            next if %i[trace result guard transaction rescue callback].include?(entry.name)
 
             layer = entry.layer.new
             layer_info = layer.explain(ctx)

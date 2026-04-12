@@ -206,7 +206,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
     assert_equal "Mongoid::Criteria", result["result_class"]
   end
 
-  def test_mongoid_uniqueness_and_locking_errors_are_prescriptive_without_active_record
+  def test_mongoid_uniqueness_and_ref_errors_are_prescriptive_without_active_record
     result = run_probe_json(<<~'RUBY')
       require "json"
       require "mongoid"
@@ -259,22 +259,11 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
           ref_error = "#{e.class}: #{e.message}"
         end
 
-        begin
-          op = Class.new(Dex::Operation) do
-            advisory_lock :sync
-            def perform = nil
-          end
-          op.new.call!
-        rescue LoadError, StandardError => e
-          lock_error = "#{e.class}: #{e.message}"
-        end
-
         puts "__RESULT__#{JSON.generate(
           form_ok: form_ok,
           first_clause_class: clauses.first[:email].class.name,
           clause_count: clauses.size,
-          ref_error: ref_error,
-          lock_error: lock_error
+          ref_error: ref_error
         )}"
       ensure
         ProbeUser.singleton_class.send(:define_method, :where, original_where)
@@ -285,7 +274,6 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
     assert_equal "Regexp", result["first_clause_class"]
     assert_equal 2, result["clause_count"]
     assert_match(/_Ref\(lock: true\) requires/, result["ref_error"])
-    assert_match(/advisory_lock requires ActiveRecord/, result["lock_error"])
   end
 
   def test_rails_boots_with_mongoid_and_dex_without_active_record

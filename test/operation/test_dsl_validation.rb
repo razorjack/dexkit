@@ -54,36 +54,6 @@ class TestDSLValidation < Minitest::Test
     assert_equal({ queue: "low" }, op.settings_for(:async))
   end
 
-  # --- advisory_lock ---
-
-  def test_advisory_lock_rejects_invalid_input
-    assert_raises(ArgumentError, /must be a String, Symbol, or Proc/) do
-      build_operation { advisory_lock 123 }
-    end
-
-    assert_raises(ArgumentError, /must be Numeric/) do
-      build_operation { advisory_lock "key", timeout: "five" }
-    end
-
-    assert_raises(ArgumentError, /unknown advisory_lock option/) do
-      build_operation { advisory_lock "key", retries: 3 }
-    end
-  end
-
-  def test_advisory_lock_accepts_valid_input
-    op1 = build_operation { advisory_lock "my-lock" }
-    assert_equal "my-lock", op1.settings_for(:advisory_lock)[:key]
-
-    op2 = build_operation { advisory_lock :compute_key }
-    assert_equal :compute_key, op2.settings_for(:advisory_lock)[:key]
-
-    op3 = build_operation { advisory_lock { "dynamic" } }
-    assert op3.settings_for(:advisory_lock)[:key].is_a?(Proc)
-
-    op4 = build_operation { advisory_lock "key", timeout: 5 }
-    assert_equal 5, op4.settings_for(:advisory_lock)[:timeout]
-  end
-
   # --- before / after / around ---
 
   def test_callback_rejects_invalid_forms

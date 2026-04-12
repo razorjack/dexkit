@@ -63,8 +63,8 @@ API surface tells you:
 - No `after_commit`, no `rescue_from`
 - Designed to be called from anywhere, as many times as needed
 
-If your class has a `transaction`, `after_commit`, `advisory_lock`, or
-`async` – it's an Operation. If it takes inputs and returns a computed
+If your class has a `transaction`, `after_commit`, `before`/`after`/`around`,
+or `async` – it's an Operation. If it takes inputs and returns a computed
 value, it's a Func.
 
 ## What Func has
@@ -89,7 +89,6 @@ Everything you need for typed computations:
 The whole point. Func strips away everything that implies side effects:
 
 - No `transaction` / `after_commit`
-- No `advisory_lock`
 - No `guard`
 - No `before` / `after` / `around` callbacks
 - No `rescue_from`

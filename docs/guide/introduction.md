@@ -72,7 +72,7 @@ end
 order = Order::Place.call!(customer: 42, product: 7, quantity: 2)
 ```
 
-And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), [advisory locking](/operation/advisory-lock), and a [customizable pipeline](/operation/pipeline). See the full [Operation docs](/operation/) for everything.
+And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), a [customizable pipeline](/operation/pipeline), and [copy-ready recipes](/operation/recipes/) for locking, idempotency, and outcome recording. See the full [Operation docs](/operation/) for everything.
 
 ### Events
 

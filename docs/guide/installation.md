@@ -87,16 +87,6 @@ end
 
 See [Async](/operation/async) for ticket usage, outcome reconstruction, and `wait`/`wait!`.
 
-## Advisory locking
-
-The `advisory_lock` DSL wraps operations in database-level mutual exclusion. It is **ActiveRecord-only** and requires the [`with_advisory_lock`](https://github.com/ClosureTree/with_advisory_lock) gem – add it to your Gemfile:
-
-```ruby
-gem "with_advisory_lock"
-```
-
-No other setup needed. See [Advisory Locking](/operation/advisory-lock) for usage.
-
 ## Async operations
 
 Running operations in the background with `.async.call` requires **ActiveJob** (ships with Rails). Your app needs a queue adapter configured – Sidekiq, GoodJob, Solid Queue, or any ActiveJob backend.
@@ -256,7 +246,6 @@ A quick reference for what each feature needs:
 | Operations, Forms, Queries | `gem "dexkit"` | Yes |
 | Transactions | Nothing (auto-detects ActiveRecord) | Zero-config for ActiveRecord |
 | Ticket tracking | Migration + model + `config.ticket_class` | Only if you use `wait`/`wait!` |
-| Advisory locking | `gem "with_advisory_lock"` | Only if you use `advisory_lock` |
 | Async operations | ActiveJob + queue backend | Only if you use `.async.call` |
 | Event handlers | Initializer to load handler files | Yes, if using events |
 | Event persistence | Migration + model + `config.event_store` | Only if you want event history |

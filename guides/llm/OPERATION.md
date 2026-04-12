@@ -260,16 +260,15 @@ info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 #     passed: true,
 #     results: [{ name: :out_of_stock, passed: true }, ...]
 #   },
-#   lock: { active: true, key: "order:7", timeout: nil },
 #   transaction: { enabled: true },
 #   rescue_from: { "Stripe::CardError" => :card_declined },
 #   callbacks: { before: 1, after: 2, around: 0 },
-#   pipeline: [:trace, :result, :guard, :lock, :transaction, :rescue, :callback],
+#   pipeline: [:trace, :result, :guard, :transaction, :rescue, :callback],
 #   callable: true
 # }
 ```
 
-- Invalid props (`Literal::TypeError`, `ArgumentError`) return a partial result with `info[:error]` — class-level info still available, instance-dependent sections degrade to empty/nil. Static lock keys preserved. Context source uses `:missing` for props without defaults. Other errors propagate normally
+- Invalid props (`Literal::TypeError`, `ArgumentError`) return a partial result with `info[:error]` — class-level info still available, instance-dependent sections degrade to empty/nil. Context source uses `:missing` for props without defaults. Other errors propagate normally
 - `info[:callable]` is a full preflight verdict — checks guard statuses; always `false` when props are invalid
 - Guard results include `message:` on failures and `skipped: true` when a guard was skipped via `requires:` dependency
 - Custom layers can contribute via `explain(ctx)` method — returns a hash that appears in explain output under the layer's pipeline name
@@ -439,22 +438,6 @@ Callbacks are always deferred — they run after the outermost operation boundar
 Multiple blocks run in registration order.
 
 **ActiveRecord:** requires Rails 7.2+ (`after_all_transactions_commit`).
-
----
-
-## Advisory Locking
-
-Mutual exclusion via database advisory locks (requires `with_advisory_lock` gem). Wraps **outside** the transaction. ActiveRecord-only; Mongoid-only apps get a clear `LoadError`.
-
-```ruby
-advisory_lock { "pay:#{charge_id}" }    # dynamic key from props
-advisory_lock "daily-report"            # static key
-advisory_lock "report", timeout: 5      # with timeout (seconds)
-advisory_lock                           # class name as key
-advisory_lock :compute_key              # instance method
-```
-
-On timeout: raises `Dex::Error(code: :lock_timeout)`. Becomes `Err(code: :lock_timeout)` under `.call`.
 
 ---
 
@@ -642,10 +625,10 @@ Typed results (when `success` is declared) use the operation's type serializatio
 
 ## Pipeline
 
-The execution pipeline is a stack of `Dex::Layer` subclasses. The default pipeline (7 layers):
+The execution pipeline is a stack of `Dex::Layer` subclasses. The default pipeline (6 layers):
 
 ```
-trace > result > guard > lock > transaction > rescue > callback
+trace > result > guard > transaction > rescue > callback
 ```
 
 Each layer wraps execution with `call(ctx, &next_step)`. The `ctx` is a `Dex::Execution` with `.operation` (the instance), `.id` (execution ID), and `.meta` (runtime metadata hash).
@@ -1017,7 +1000,7 @@ Shipping::Arrange.call(plan: plan, order: order)  # Operation with transaction
 
 **What Func has:** `prop`/`prop?`, `error`/`error!`, `success`/`success!`, `call`, `safe.call` (Ok/Err), `context`, `description`, `contract`/`to_h`/`to_json_schema`, registry (`Dex::Func.registry`, separate from Operation).
 
-**What Func does NOT have:** `transaction`, `after_commit`, `advisory_lock`, `guard`, `before`/`after`/`around`, `rescue_from`, `async`, tracing, `explain`, `use`. Calling `use` raises `NoMethodError`.
+**What Func does NOT have:** `transaction`, `after_commit`, `guard`, `before`/`after`/`around`, `rescue_from`, `async`, tracing, `explain`, `use`. Calling `use` raises `NoMethodError`.
 
 Funcs typically live alongside operations in `app/operations/` (same namespace — `Shipping::Estimate` next to `Shipping::Arrange`). Execution IDs use `fn_` prefix.
 

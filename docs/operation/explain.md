@@ -43,12 +43,6 @@ Order::Place.explain(
 #     ]
 #   },
 #
-#   lock: {
-#     active: true,
-#     key: "order:7",
-#     timeout: nil
-#   },
-#
 #   transaction: { enabled: true },
 #
 #   rescue_from: {
@@ -59,7 +53,7 @@ Order::Place.explain(
 #   callbacks: { before: 1, after: 2, around: 0 },
 #
 #   pipeline: [
-#     :trace, :result, :guard, :lock,
+#     :trace, :result, :guard,
 #     :transaction, :rescue, :callback
 #   ],
 #
@@ -77,7 +71,6 @@ Order::Place.explain(
 | `props` | Core | Resolved and coerced property values |
 | `context` | ContextSetup | Resolution details per mapped prop |
 | `guards` | Layer::Guard | Per-guard pass/fail results |
-| `lock` | Layer::Lock | Key, timeout |
 | `transaction` | Layer::Transaction | Enabled flag |
 | `rescue_from` | Layer::Rescue | Exception-to-code mappings |
 | `callbacks` | Layer::Callback | Callback counts by type |
@@ -140,10 +133,10 @@ info[:guards]     # => { passed: false, results: [] }
 info[:callable]   # => false
 
 info[:callbacks]  # => { before: 1, after: 2, around: 0 }
-info[:pipeline]   # => [:trace, :result, :guard, :lock, ...]
+info[:pipeline]   # => [:trace, :result, :guard, ...]
 ```
 
-Class-level information (transaction, rescue, callbacks, pipeline) is always available. Instance-dependent sections (props, guards, lock key) report empty or nil values. Context mappings and source tracking still work – only resolved values require a valid instance. Static advisory lock keys (string literals) are preserved even in partial mode. Context source reports `:missing` for props that have no default and no ambient value.
+Class-level information (transaction, rescue, callbacks, pipeline) is always available. Instance-dependent sections (props, guards) report empty or nil values. Context mappings and source tracking still work – only resolved values require a valid instance. Context source reports `:missing` for props that have no default and no ambient value.
 
 The `error` key is absent when props are valid.
 

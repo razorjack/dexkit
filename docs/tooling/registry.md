@@ -126,7 +126,7 @@ Order::Place.contract.to_h
 #   ],
 #   context: { customer: :current_customer },
 #   pipeline: [
-#     :trace, :result, :guard, :lock,
+#     :trace, :result, :guard,
 #     :transaction, :rescue, :callback
 #   ],
 #   settings: {

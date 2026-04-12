@@ -44,7 +44,7 @@ result = Employee::Onboard.new(
 Behind the scenes, `call` doesn't just run `perform` – it runs it through a pipeline of middleware layers. The default pipeline, from outermost to innermost:
 
 ```
-trace > result > guard > lock > transaction > rescue > callbacks > perform
+trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
 Each step wraps the next one. Transactions wrap your database calls. Callbacks hook into the lifecycle. Errors are caught and converted. You get all of this out of the box, and every step can be configured or disabled.
@@ -101,10 +101,10 @@ If your class computes a value – no database writes, no external API calls –
 - [Call & Results](/operation/calling-convention) – `call` vs `call!`, pattern matching, fire-and-forget warning
 - [Callbacks](/operation/callbacks) – `before`, `after`, `around`
 - [Transactions](/operation/transactions) – automatic database transactions
-- [Advisory Locking](/operation/advisory-lock) – database-level concurrency control
 - [Async](/operation/async) – background execution via ActiveJob
 - [Tracing](/operation/tracing) – automatic execution IDs, trace stacks, and actor tracking
 - [Middleware](/operation/pipeline) – customize the execution pipeline
+- [Recipes](/operation/recipes/) – copy-ready layers: advisory locking, idempotency, outcome recording
 - [Contracts](/operation/contracts) – introspect declared props, errors, and guards
 - [Explain](/operation/explain) – preflight check: context, guards, keys, and settings in one call
 - [Registry & Export](/tooling/registry) – description DSL, class registry, contract export as hash or JSON Schema

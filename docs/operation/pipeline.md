@@ -11,7 +11,7 @@ Every operation runs through a pipeline of middleware layers. Understanding the 
 The default pipeline, from outermost to innermost:
 
 ```
-trace > result > guard > lock > transaction > rescue > callbacks > perform
+trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
 Each layer wraps everything inside it. `trace` assigns the execution ID and pushes the operation frame before anything else runs. `transaction` wraps `rescue`, `callbacks`, and `perform`. `result` converts `error!` halts into `Dex::Error` exceptions.
@@ -24,7 +24,6 @@ Employee::Onboard.pipeline.layers
 #   #<data name=:trace, layer=Dex::Layer::Trace>,
 #   #<data name=:result, layer=Dex::Layer::Result>,
 #   #<data name=:guard, layer=Dex::Layer::Guard>,
-#   #<data name=:lock, layer=Dex::Layer::Lock>,
 #   #<data name=:transaction, layer=Dex::Layer::Transaction>,
 #   #<data name=:rescue, layer=Dex::Layer::Rescue>,
 #   #<data name=:callback, layer=Dex::Layer::Callback>
@@ -245,117 +244,10 @@ end
 
 For `completed` records, it decodes and returns the result (using `ResultCoder` for type-safe round-trips when `success Type` is declared). For `error` records, it raises the reconstructed `Dex::Error`. Non-terminal states (`pending`, `running`, `failed`) raise `ArgumentError` – handle those explicitly in your layer logic.
 
-## Patterns
+## More recipes
 
-The base `Dex::Layer` class provides building blocks for common infrastructure patterns. Here are two examples showing how to build recording and idempotency as custom layers.
+Copy-ready layers that build on these primitives live in [Operation Recipes](/operation/recipes/):
 
-### Recording layer
-
-Persist every operation execution to a database table:
-
-```ruby
-class RecordingLayer < Dex::Layer
-  module DSL
-    def record(enabled = true, params: true, result: true)
-      set(:record, enabled: enabled,
-        params: params, result: result)
-    end
-  end
-
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:record)
-    return next_step.call unless settings[:enabled]
-
-    capture_outcome(next_step) do |outcome|
-      save_record(ctx, settings, outcome)
-    end
-  end
-
-  private
-
-  def save_record(ctx, settings, outcome)
-    op = ctx.operation
-    attrs = {
-      id: ctx.id,
-      name: op.class.name,
-      status: outcome[:status].to_s,
-      performed_at: Time.current
-    }
-
-    if settings[:params]
-      attrs[:params] = op.props_to_h
-    end
-
-    if settings[:result] && outcome[:status] == :completed
-      attrs[:result] = Operation::ResultCoder.encode(
-        outcome[:result], op.class
-      )
-    end
-
-    if outcome[:status] == :error
-      attrs[:error_code] = outcome[:code].to_s
-      attrs[:error_message] = outcome[:message]
-    end
-
-    OperationRecord.create!(attrs)
-  end
-end
-```
-
-### Idempotency layer
-
-Run-once semantics using a scoped key:
-
-```ruby
-class IdempotencyLayer < Dex::Layer
-  module DSL
-    def once(*props, expires_in: nil, &block)
-      set(:once, props: props, expires_in: expires_in,
-        block: block)
-    end
-  end
-
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:once)
-    return next_step.call unless settings[:props] || settings[:block]
-
-    key = derive_key(ctx, settings)
-    record = OperationRecord.find_by(idempotency_key: key)
-
-    if record && !expired?(record, settings)
-      return replay_outcome(record, ctx.operation.class)
-    end
-
-    capture_outcome(next_step) do |outcome|
-      save_with_key(ctx, key, settings, outcome)
-    end
-  end
-
-  private
-
-  def derive_key(ctx, settings)
-    op = ctx.operation
-    if settings[:block]
-      op.instance_exec(&settings[:block])
-    else
-      Dex::Id.scope_key(
-        op.class.name,
-        **settings[:props].to_h { |p| [p, op.send(p)] }
-      )
-    end
-  end
-
-  def expired?(record, settings)
-    return false unless settings[:expires_in]
-
-    record.created_at < settings[:expires_in].ago
-  end
-
-  def save_with_key(ctx, key, settings, outcome)
-    # Store the outcome with the idempotency key
-    # ... (same shape as recording layer)
-  end
-end
-```
-
-Both patterns use `capture_outcome` and `replay_outcome` from the base `Dex::Layer` class. `Dex::Id.scope_key` generates deterministic, URL-safe keys from a namespace and component values – see [Stripe-Style IDs](/utilities/prefixed-ids#scope-keys).
+- [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks.
+- [Idempotency](/operation/recipes/idempotency) – run-once semantics with scoped keys and outcome replay.
+- [Outcome Recording](/operation/recipes/recording) – persist every execution for audit, debugging, or analytics.

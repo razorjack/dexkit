@@ -31,7 +31,7 @@ class TestOperationExplain < Minitest::Test
   def test_all_keys_present
     op = build_operation { def perform = "ok" }
     info = op.explain
-    expected = %i[operation props context guards lock transaction rescue_from callbacks pipeline callable]
+    expected = %i[operation props context guards transaction rescue_from callbacks pipeline callable]
     assert_equal expected.sort, info.keys.sort
   end
 
@@ -201,44 +201,6 @@ class TestOperationExplain < Minitest::Test
     refute called
   end
 
-  # Lock
-
-  def test_lock_inactive_when_not_declared
-    op = build_operation { def perform = "ok" }
-    info = op.explain
-    assert_equal({ active: false }, info[:lock])
-  end
-
-  def test_lock_active_with_string_key
-    op = build_operation do
-      advisory_lock "my_lock"
-      def perform = "ok"
-    end
-    info = op.explain
-    assert info[:lock][:active]
-    assert_equal "my_lock", info[:lock][:key]
-    assert_nil info[:lock][:timeout]
-  end
-
-  def test_lock_with_timeout
-    op = build_operation do
-      advisory_lock "my_lock", timeout: 5
-      def perform = "ok"
-    end
-    info = op.explain
-    assert_equal 5, info[:lock][:timeout]
-  end
-
-  def test_lock_with_proc_key
-    op = build_operation do
-      prop :order_id, Integer
-      advisory_lock { "order:#{order_id}" }
-      def perform = "ok"
-    end
-    info = op.explain(order_id: 7)
-    assert_equal "order:7", info[:lock][:key]
-  end
-
   # Transaction
 
   def test_transaction_enabled_by_default
@@ -302,7 +264,7 @@ class TestOperationExplain < Minitest::Test
   def test_pipeline_steps
     op = build_operation { def perform = "ok" }
     info = op.explain
-    assert_equal %i[trace result guard lock transaction rescue callback], info[:pipeline]
+    assert_equal %i[trace result guard transaction rescue callback], info[:pipeline]
   end
 
   # Callable
@@ -370,14 +332,6 @@ class TestOperationExplain < Minitest::Test
     assert info[:guards][:passed]
     assert_empty info[:guards][:results]
     assert info[:callable]
-
-    # Lock step removed
-    lock_op = build_operation do
-      advisory_lock "my_lock"
-      pipeline.remove(:lock)
-      def perform = "ok"
-    end
-    assert_equal({ active: false }, lock_op.explain[:lock])
 
     # Transaction step removed
     tx_op = build_operation do
@@ -474,7 +428,7 @@ class TestOperationExplain < Minitest::Test
     assert info[:transaction][:enabled]
     assert_equal({ "ArgumentError" => :bad_input }, info[:rescue_from])
     assert_equal({ before: 1, after: 1, around: 0 }, info[:callbacks])
-    assert_equal %i[trace result guard lock transaction rescue callback], info[:pipeline]
+    assert_equal %i[trace result guard transaction rescue callback], info[:pipeline]
   end
 
   def test_partial_guards_not_evaluated
@@ -486,38 +440,6 @@ class TestOperationExplain < Minitest::Test
     info = op.explain(name: 123)
     refute info[:guards][:passed]
     assert_empty info[:guards][:results]
-  end
-
-  def test_partial_lock_key_resolution
-    # Dynamic lock — nil key (can't evaluate with bad props)
-    dynamic_op = build_operation do
-      prop :order_id, Integer
-      advisory_lock { "order:#{order_id}" }
-      def perform = "ok"
-    end
-    info = dynamic_op.explain(order_id: "bad")
-    assert info[:lock][:active]
-    assert_nil info[:lock][:key]
-
-    # Static string key — preserved despite bad props
-    static_op = build_operation do
-      prop :name, String
-      advisory_lock "global_lock"
-      def perform = "ok"
-    end
-    info = static_op.explain(name: 123)
-    assert info[:lock][:active]
-    assert_equal "global_lock", info[:lock][:key]
-
-    # No-arg lock — class name as key, preserved despite bad props
-    define_operation(:PartialLockNamed) do
-      prop :name, String
-      advisory_lock
-      def perform = "ok"
-    end
-    info = PartialLockNamed.explain(name: 123)
-    assert info[:lock][:active]
-    assert_equal "PartialLockNamed", info[:lock][:key]
   end
 
   def test_partial_context_sources

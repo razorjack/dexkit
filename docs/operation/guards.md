@@ -257,10 +257,10 @@ end
 
 ## Pipeline position
 
-Guards run right after `result`, before locking and transactions:
+Guards run right after `result`, before transactions:
 
 ```
-trace > result > guard > lock > transaction > rescue > callbacks > perform
+trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
 Guard failures are caught by `result` (normal `error!` behavior). If a guard block itself raises, `rescue` still applies because it wraps the inner pipeline. Callbacks don't fire when a guard fails – the operation was rejected, not attempted.

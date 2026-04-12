@@ -30,7 +30,7 @@ class TestOperationInheritance < Minitest::Test
     child = build_operation(parent: parent)
 
     layer_names = child.pipeline.layers.map(&:name)
-    expected = %i[trace result guard lock transaction rescue callback]
+    expected = %i[trace result guard transaction rescue callback]
 
     expected.each do |name|
       count = layer_names.count(name)
@@ -44,7 +44,7 @@ class TestOperationInheritance < Minitest::Test
     grandchild = build_operation(parent: child)
 
     layer_names = grandchild.pipeline.layers.map(&:name)
-    expected = %i[trace result guard lock transaction rescue callback]
+    expected = %i[trace result guard transaction rescue callback]
 
     expected.each do |name|
       count = layer_names.count(name)

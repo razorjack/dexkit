@@ -75,7 +75,6 @@ lib/
       trace.rb           # Dex::Layer::Trace
       result.rb          # Dex::Layer::Result (error!/success! DSL + halt interception)
       guard.rb           # Dex::Layer::Guard (inline preconditions)
-      lock.rb            # Dex::Layer::Lock (advisory locking)
       transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
       rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
       callback.rb        # Dex::Layer::Callback (before/after/around)
@@ -277,7 +276,7 @@ bundle exec rake test
 
 Tests that verify dexkit works without ActiveRecord. Gated behind `DEX_PROBE_TESTS=1` (slow locally — subprocess-per-test). When working on Mongoid-only compatibility, boot behavior, or optional dependency detection, run with `DEX_PROBE_TESTS=1`. CI runs these automatically.
 
-**DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `advisory_lock`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
+**DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
 
 ## Finishing Up
 

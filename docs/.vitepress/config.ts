@@ -282,11 +282,20 @@ export default defineConfig({
           { text: 'Ambient Context', link: '/operation/context' },
           { text: 'Guards', link: '/operation/guards' },
           { text: 'Transactions', link: '/operation/transactions' },
-          { text: 'Advisory Locking', link: '/operation/advisory-lock' },
           { text: 'Tracing', link: '/operation/tracing' },
           { text: 'Middleware', link: '/operation/pipeline' },
           { text: 'Contracts', link: '/operation/contracts' },
           { text: 'Explain', link: '/operation/explain' }
+        ]
+      },
+      {
+        text: 'Operation (Recipes)',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/operation/recipes/' },
+          { text: 'Advisory Locking', link: '/operation/recipes/advisory-lock' },
+          { text: 'Idempotency', link: '/operation/recipes/idempotency' },
+          { text: 'Outcome Recording', link: '/operation/recipes/recording' }
         ]
       },
       {

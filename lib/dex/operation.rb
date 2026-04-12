@@ -8,7 +8,6 @@ require_relative "execution"
 require_relative "layer/trace"
 require_relative "layer/result"
 require_relative "layer/guard"
-require_relative "layer/lock"
 require_relative "layer/transaction"
 require_relative "layer/rescue"
 require_relative "layer/callback"
@@ -97,7 +96,6 @@ module Dex
     use Layer::Trace, at: :outer
     use Layer::Result
     use Layer::Guard
-    use Layer::Lock
     use Layer::Transaction
     use Layer::Rescue
     use Layer::Callback

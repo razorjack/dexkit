@@ -298,7 +298,6 @@ Func is intentionally minimal. The following Operation features are absent:
 | Feature | Why absent |
 |---------|-----------|
 | `transaction` / `after_commit` | Not needed for computations |
-| `advisory_lock` | No concurrent mutation |
 | `guard` / `callable?` | No precondition system |
 | `before` / `after` / `around` callbacks | No lifecycle hooks |
 | `rescue_from` | No exception mapping |
