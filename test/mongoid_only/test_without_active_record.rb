@@ -107,6 +107,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
 
       handler_class = Class.new(Dex::Event::Handler) do
         on event_class
+        mode :async
 
         def perform
         end
@@ -114,7 +115,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
 
       user = ProbeUser.new(name: "Ada")
       serialized = operation_class.new(user: user).async.send(:serialized_params)
-      event_class.new(user: user).publish(sync: false)
+      event_class.new(user: user).publish
 
       puts "__RESULT__#{JSON.generate(
         serialized_class: serialized["user"].class.name,
@@ -128,7 +129,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
     assert_equal true, result["handler_name"]
   end
 
-  def test_async_event_handlers_raise_prescriptive_load_error_without_active_job
+  def test_async_event_handler_declaration_raises_prescriptive_load_error_without_active_job
     result = run_probe_json(<<~'RUBY')
       require "json"
       require "mongoid"
@@ -144,22 +145,21 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
 
       event_class = Class.new(Dex::Event)
 
-      Class.new(Dex::Event::Handler) do
-        on event_class
-
-        def perform
-        end
-      end
-
       begin
-        event_class.new.publish(sync: false)
+        Class.new(Dex::Event::Handler) do
+          on event_class
+          mode :async
+
+          def perform
+          end
+        end
       rescue LoadError, StandardError => e
         puts "__RESULT__#{JSON.generate(error_class: e.class.name, error_message: e.message)}"
       end
     RUBY
 
     assert_equal "LoadError", result["error_class"]
-    assert_match(/ActiveJob is required for async event handlers/, result["error_message"])
+    assert_match(/ActiveJob is not loaded/, result["error_message"])
   end
 
   def test_query_normalizes_mongoid_association_scopes_without_active_record

@@ -35,7 +35,7 @@ def test_publishes_order_placed
 end
 ```
 
-Outside `capture_events`, events dispatch synchronously (test safety).
+Outside `capture_events`, events dispatch to subscribers using each handler's declared mode.
 
 ## Assertions
 

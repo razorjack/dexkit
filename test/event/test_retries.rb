@@ -10,6 +10,7 @@ class TestEventRetries < Minitest::Test
     define_event(:TestRetryExpEvent) { prop :n, Integer }
     define_handler(:TestRetryExpHandler) do
       on TestRetryExpEvent
+      mode :async
       retries 3
       define_method(:perform) { raise "boom" }
     end
@@ -30,6 +31,7 @@ class TestEventRetries < Minitest::Test
     define_event(:TestRetryFixedEvent) { prop :n, Integer }
     define_handler(:TestRetryFixedHandler) do
       on TestRetryFixedEvent
+      mode :async
       retries 3, wait: 10
       define_method(:perform) { raise "boom" }
     end
@@ -50,6 +52,7 @@ class TestEventRetries < Minitest::Test
     define_event(:TestRetryProcEvent) { prop :n, Integer }
     define_handler(:TestRetryProcHandler) do
       on TestRetryProcEvent
+      mode :async
       retries 3, wait: ->(attempt) { attempt * 5 }
       define_method(:perform) { raise "boom" }
     end
@@ -71,6 +74,7 @@ class TestEventRetries < Minitest::Test
     define_event(:TestRetryBoundaryEvent) { prop :n, Integer }
     define_handler(:TestRetryBoundaryHandler) do
       on TestRetryBoundaryEvent
+      mode :async
       retries 2
       define_method(:perform) { raise "boom" }
     end

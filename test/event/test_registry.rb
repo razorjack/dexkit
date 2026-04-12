@@ -115,6 +115,7 @@ class TestEventRegistry < Minitest::Test
     define_event(:HandlerExportEvent) { prop :x, Integer }
     define_handler(:HandlerExportTest) do
       on HandlerExportEvent
+      mode :async
       retries 3
       transaction false
       def perform = nil
@@ -122,6 +123,7 @@ class TestEventRegistry < Minitest::Test
     h = HandlerExportTest.to_h
     assert_equal "HandlerExportTest", h[:name]
     assert_equal ["HandlerExportEvent"], h[:events]
+    assert_equal :async, h[:mode]
     assert_equal 3, h[:retries]
     refute h[:transaction]
     assert_instance_of Array, h[:pipeline]

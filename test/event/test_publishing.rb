@@ -13,12 +13,12 @@ class TestEventPublishing < Minitest::Test
     end
 
     # Instance publish
-    event_class.new(order_id: 1).publish(sync: true)
+    event_class.new(order_id: 1).publish
     assert_equal 1, received.size
     assert_equal 1, received.first.order_id
 
     # Class publish
-    event_class.publish(order_id: 2, sync: true)
+    event_class.publish(order_id: 2)
     assert_equal 2, received.size
     assert_equal 2, received.last.order_id
   end
@@ -39,7 +39,7 @@ class TestEventPublishing < Minitest::Test
     end
 
     parent = parent_class.new(name: "parent")
-    ChildPubEvent.publish(value: 42, caused_by: parent, sync: true)
+    ChildPubEvent.publish(value: 42, caused_by: parent)
 
     assert_equal 1, received.size
     assert_equal parent.id, received.first.caused_by_id
@@ -52,7 +52,7 @@ class TestEventPublishing < Minitest::Test
     end
 
     event = event_class.new(name: "lonely")
-    event.publish(sync: true)
+    event.publish
   end
 
   def test_publish_fans_out_to_multiple_handlers
@@ -72,7 +72,7 @@ class TestEventPublishing < Minitest::Test
       define_method(:perform) { calls << :second }
     end
 
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
     assert_equal %i[first second], calls
   end
 

@@ -19,7 +19,7 @@ class TestEventHandlerCallbacks < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[around_before before perform after around_after], log
   end
 
@@ -35,7 +35,7 @@ class TestEventHandlerCallbacks < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[first second perform done], log
   end
 
@@ -53,7 +53,7 @@ class TestEventHandlerCallbacks < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[parent_before perform], log
 
     # Child callbacks don't affect parent
@@ -74,7 +74,7 @@ class TestEventHandlerCallbacks < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[setup perform], log
   end
 
@@ -95,7 +95,7 @@ class TestEventHandlerCallbacks < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[wrapped perform], log
   end
 

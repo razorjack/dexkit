@@ -4,12 +4,13 @@
 require_relative "event/execution_state"
 require_relative "event/metadata"
 require_relative "event/suppression"
+require_relative "event/mode_override"
 
 module Dex
   class Event
     RESERVED_PROP_NAMES = %i[
       id timestamp trace_id caused_by_id caused_by event_ancestry
-      context publish metadata sync
+      context publish metadata
     ].to_set.freeze
 
     include PropsSetup
@@ -69,23 +70,33 @@ module Dex
     def event_ancestry = metadata.event_ancestry
 
     # Publishing
-    def publish(sync: false)
-      Bus.publish(self, sync: sync)
+    def publish
+      Bus.publish(self)
     end
 
-    def self.publish(sync: false, caused_by: nil, **kwargs)
+    def self.publish(caused_by: nil, **kwargs)
       if caused_by
         Dex::Trace.with_event_context(caused_by) do
-          new(**kwargs).publish(sync: sync)
+          new(**kwargs).publish
         end
       else
-        new(**kwargs).publish(sync: sync)
+        new(**kwargs).publish
       end
     end
 
     # Suppression
     def self.suppress(*classes, &block)
       Suppression.suppress(*classes, &block)
+    end
+
+    # Block-scoped override for handler execution mode. All handlers dispatched
+    # for events published inside the block run in the given mode, ignoring
+    # their declared mode. Intended for bulk operations (backfills, data
+    # migrations) where the operator wants a uniform dispatch strategy for
+    # one run only. Use sparingly — this bypasses handler-author decisions
+    # about retries and transactional coupling.
+    def self.with_handler_mode(mode, &block)
+      ModeOverride.with(mode, &block)
     end
 
     # Serialization

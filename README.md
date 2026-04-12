@@ -103,6 +103,7 @@ end
 
 class NotifyWarehouse < Dex::Event::Handler
   on Order::Placed
+  mode :async
   retries 3
 
   def perform

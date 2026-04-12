@@ -41,7 +41,7 @@ module Dex
           @_mutex.synchronize { @_subscribers.transform_values(&:dup) }
         end
 
-        def publish(event, sync:)
+        def publish(event)
           return if Suppression.suppressed?(event.class)
 
           trace_data = trace_data_for(event)
@@ -49,13 +49,18 @@ module Dex
           handlers = subscribers_for(event.class)
           return if handlers.empty?
 
-          handlers.each do |handler_class|
-            if sync
-              Dex::Trace.restore(trace_data) do
-                handler_class._event_handle(event)
-              end
-            else
-              enqueue(handler_class, event, trace_data)
+          override = ModeOverride.current
+          async_handlers, inline_handlers = handlers.partition do |handler_class|
+            (override || handler_class._event_handler_mode) == :async
+          end
+
+          # Enqueue async first so a crashing inline handler can't silently drop
+          # downstream async subscribers (enqueue is fire-and-forget and cheap).
+          async_handlers.each { |handler_class| enqueue(handler_class, event, trace_data) }
+
+          inline_handlers.each do |handler_class|
+            Dex::Trace.restore(trace_data) do
+              handler_class._event_handle(event)
             end
           end
         end
@@ -88,8 +93,6 @@ module Dex
         end
 
         def enqueue(handler_class, event, trace_data)
-          ensure_active_job_loaded!
-
           Dex::Event::Processor.perform_later(
             handler_class: handler_class.name,
             event_class: event.class.name,
@@ -160,12 +163,6 @@ module Dex
           else
             attributes
           end
-        end
-
-        def ensure_active_job_loaded!
-          return if defined?(ActiveJob::Base)
-
-          raise LoadError, "ActiveJob is required for async event handlers. Add 'activejob' to your Gemfile."
         end
       end
     end

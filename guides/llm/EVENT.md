@@ -30,7 +30,7 @@ class UserCreated < Dex::Event
 end
 ```
 
-Reserved names: `id`, `timestamp`, `trace_id`, `caused_by_id`, `caused_by`, `event_ancestry`, `context`, `publish`, `metadata`, `sync`.
+Reserved names: `id`, `timestamp`, `trace_id`, `caused_by_id`, `caused_by`, `event_ancestry`, `context`, `publish`, `metadata`.
 
 Events are frozen after creation. Each gets auto-generated `id` (`ev_...`), `timestamp` (UTC), `trace_id` (`tr_...` by default), optional `caused_by_id`, and `event_ancestry` (ordered ancestor event IDs).
 
@@ -44,19 +44,17 @@ Same types as Operation — `String`, `Integer`, `_Integer(1..)`, `_Array(String
 
 ```ruby
 # Class-level (most common)
-OrderPlaced.publish(order_id: 1, total: 99.99)              # async (default)
-OrderPlaced.publish(order_id: 1, total: 99.99, sync: true)   # sync
+OrderPlaced.publish(order_id: 1, total: 99.99)
 
 # Instance-level
 event = OrderPlaced.new(order_id: 1, total: 99.99)
-event.publish                    # async
-event.publish(sync: true)        # sync
+event.publish
 
 # With causality
 OrderPlaced.publish(order_id: 1, total: 99.99, caused_by: parent_event)
 ```
 
-**Async** (default): handlers dispatched via ActiveJob. If ActiveJob is not loaded, `publish(sync: false)` raises `LoadError`. **Sync**: handlers called inline.
+Publishers don't pick the execution model – each subscribed handler runs in its own declared mode (`mode :inline` or `mode :async`, see below). Handler failures in inline mode propagate to the publisher and share its transaction; handler failures in async mode are isolated to the job.
 
 ---
 
@@ -83,6 +81,55 @@ end
 
 **Multi-event handlers**: A single handler can subscribe to multiple event types.
 
+### Execution Mode
+
+Each handler declares how it runs: inline in the publisher's call stack, or async via ActiveJob. Default is `:inline` (no infrastructure required). DSL is `mode :inline` or `mode :async`.
+
+```ruby
+class AuditTrail < Dex::Event::Handler
+  on OrderPlaced
+  mode :inline                    # runs in publisher's call stack
+
+  def perform
+    AuditLog.record(event)
+  end
+end
+
+class SendReceipt < Dex::Event::Handler
+  on OrderPlaced
+  mode :async                     # dispatched via ActiveJob
+  retries 3
+
+  def perform
+    Mailer.receipt(event.order_id).deliver_later
+  end
+end
+```
+
+`mode :inline` semantics: shares the publisher's transaction, handler exceptions propagate to the publisher, `retries` is not applicable (declaring `retries` on an inline handler raises `ArgumentError`).
+
+`mode :async` semantics: dispatched via ActiveJob, runs in its own execution context, `retries` configures ActiveJob retry behavior. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+
+Mode is inherited – a subclass can override parent mode. Project-wide default:
+
+```ruby
+Dex.configure { |c| c.event_handler_mode = :async }   # default: :inline
+```
+
+Resolution order: block override (see below) > explicit DSL > inherited from parent > `Dex.configuration.event_handler_mode` > `:inline`.
+
+### Block-scoped override (bulk ops)
+
+`Dex::Event.with_handler_mode(:inline|:async) { ... }` overrides the declared mode for every handler dispatched inside the block. Intended for backfills, data migrations, and one-shot admin scripts:
+
+```ruby
+Dex::Event.with_handler_mode(:inline) do
+  Order.find_each { |o| Order::Repriced.publish(order_id: o.id) }
+end
+```
+
+Restores previous setting on block exit or exception; nests (inner wins). Suppression still wins – suppressed events are skipped before the override is consulted. Use sparingly: the override bypasses handler-author decisions about retries and transactional coupling.
+
 ### Loading Handlers (Rails)
 
 Handlers must be loaded for `on` to register. Standard pattern:
@@ -97,9 +144,12 @@ end
 
 ### Retries
 
+`retries` is async-only – declaring `retries` on an inline handler raises `ArgumentError`.
+
 ```ruby
 class ProcessPayment < Dex::Event::Handler
   on PaymentReceived
+  mode :async
   retries 3                              # exponential backoff (1s, 2s, 4s)
   retries 3, wait: 10                    # fixed 10s between retries
   retries 3, wait: ->(attempt) { attempt * 5 }  # custom delay
@@ -110,7 +160,7 @@ class ProcessPayment < Dex::Event::Handler
 end
 ```
 
-When retries exhausted, exception propagates normally. Async handlers and retries require ActiveJob to be loaded.
+When retries exhausted, exception propagates normally.
 
 ### Callbacks
 
@@ -298,6 +348,7 @@ end
 # config/initializers/dexkit.rb
 Dex.configure do |config|
   config.event_store = nil               # model for persistence (default: nil)
+  config.event_handler_mode = :inline    # default mode for handlers (:inline or :async)
 end
 ```
 
@@ -335,7 +386,7 @@ def test_publishes_order_placed
 end
 ```
 
-Outside `capture_events`, events are dispatched synchronously (test safety).
+Outside `capture_events`, events dispatch to subscribers using each handler's declared mode.
 
 ### Assertions
 
@@ -422,7 +473,7 @@ Order::Placed.to_h
 Order::Placed.to_json_schema   # JSON Schema (Draft 2020-12)
 
 NotifyWarehouse.to_h
-# => { name: "NotifyWarehouse", events: ["Order::Placed"], retries: 3, ... }
+# => { name: "NotifyWarehouse", events: ["Order::Placed"], mode: :inline, retries: 3, ... }
 
 Dex::Event.export                         # all events as hashes
 Dex::Event.export(format: :json_schema)   # all as JSON Schema

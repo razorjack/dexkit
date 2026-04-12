@@ -45,13 +45,13 @@ module Dex
       end
 
       module BusInterceptor
-        def publish(event, sync:)
+        def publish(event)
           if Dex::Event::EventTestWrapper.capturing?
             return if Dex::Event::Suppression.suppressed?(event.class)
 
             Dex::Event::EventTestWrapper.published_events << event
           else
-            super(event, sync: true)
+            super
           end
         end
       end
@@ -67,6 +67,7 @@ module Dex
         EventTestWrapper.clear_published!
         Dex::Trace.clear!
         Dex::Event::Suppression.clear!
+        Dex::Event::ModeOverride.clear!
       end
 
       def capture_events

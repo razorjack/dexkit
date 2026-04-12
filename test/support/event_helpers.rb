@@ -9,6 +9,7 @@ module EventHelpers
     Dex::Event::Bus.clear!
     Dex::Trace.clear!
     Dex::Event::Suppression.clear!
+    Dex::Event::ModeOverride.clear!
     super
   end
 

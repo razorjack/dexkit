@@ -9,6 +9,16 @@
   - `async.call` still returns a `Ticket`. `async.call!` raises `NoMethodError` with a prescriptive message pointing at `ticket.wait!` — the raw-or-raise choice happens at retrieval time.
   - `Dex::Query` (`Query.call` returns a relation) and `Dex::Event` (events use `publish`) are unaffected — no hidden breakage there.
   - Test helpers follow the same rename: `call_operation` / `call_func` return `Ok`/`Err`, `call_operation!` / `call_func!` return raw/raise.
+- **Event handler execution mode moved from the publisher to the handler.** `Dex::Event.publish(sync:)` and `event.publish(sync:)` no longer accept the `sync:` kwarg. Each `Dex::Event::Handler` subclass declares its own mode with `mode :inline` or `mode :async`. Publishers call `Event.publish(...)` with no mode flag; one publish call can fan out to handlers running in different modes.
+  - **Default mode changed from async to `:inline`.** Every pre-existing handler that relied on implicit async dispatch will now run inline in the publisher's call stack after upgrade, sharing the publisher's transaction. Apps that want the old behavior must either add `async` to each affected handler class or set `Dex.configure { |c| c.event_handler_mode = :async }`. This is the single biggest behavior change in this release – review every handler before deploying.
+  - Resolution order: explicit DSL > inherited from parent > `Dex.configuration.event_handler_mode` > `:inline`.
+  - Dispatch order inside `Bus.publish` is now: all async handlers enqueue first (fire-and-forget), then inline handlers run. Prevents a crashing inline handler from silently dropping downstream async subscribers.
+  - Declaring `mode :async` without ActiveJob loaded raises `LoadError` at handler class-load time (was: runtime `LoadError` at publish time). `Dex.configuration.event_handler_mode = :async` enforces the same check at config time.
+  - Declaring `retries` on an inline handler raises `ArgumentError` at declaration (either order). When a child handler overrides a parent's `mode :async` to `mode :inline`, the inherited retry config reports as `nil` from `_event_handler_retry_config` and `to_h` drops the `:retries` key, so introspection can't lie about unreachable retries.
+  - `Handler.to_h` now includes a `:mode` key (`:inline` or `:async`).
+  - `sync` is no longer a reserved event prop name.
+  - **New:** `Dex::Event.with_handler_mode(:inline|:async) { ... }` block override for bulk operations. Inside the block, every handler for every published event runs in the given mode, ignoring its declared mode. Restores previous value on exit (also on exception), nests sanely, and raises `LoadError` if set to `:async` without ActiveJob loaded. Suppression still takes precedence.
+  - **Migration:** for each handler, declare `mode :inline` or `mode :async` explicitly. For each `publish(sync: true)` call site, drop the kwarg and ensure the relevant handlers declare `mode :inline` (now the default).
 
 ## [0.12.0] - 2026-04-16
 

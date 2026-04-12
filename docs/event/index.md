@@ -38,11 +38,11 @@ Order::Placed.publish(order_id: 1, total: 99.99)
 
 ## What you get
 
-- **Typed properties** — same `prop` / `prop?` system as `Dex::Operation`
-- **Immutability** — events are frozen on creation
-- **Auto metadata** — prefixed `ev_...` IDs, UTC `timestamp`, `trace_id`, `event_ancestry`
-- **Async by default** — handlers dispatched via ActiveJob
-- **Causality tracing** — events share `trace_id` with the execution trace; explicit `caused_by:` links parent-child events
+- **Typed properties** – same `prop` / `prop?` system as `Dex::Operation`
+- **Immutability** – events are frozen on creation
+- **Auto metadata** – prefixed `ev_...` IDs, UTC `timestamp`, `trace_id`, `event_ancestry`
+- **Handler-owned execution** – each handler declares `inline` or `async`; publishers stay oblivious
+- **Causality tracing** – events share `trace_id` with the execution trace; explicit `caused_by:` links parent-child events
 - **Suppression** — block-scoped silencing for tests and migrations
 - **Ambient context** — auto-fill props from `Dex.with_context`, captured at publish time
 - **Optional persistence** — store events to DB when configured
@@ -121,7 +121,7 @@ Handlers also support `to_h` and bulk export:
 NotifyWarehouse.to_h
 # => { name: "NotifyWarehouse",
 #      events: ["Order::Placed"],
-#      retries: 3, transaction: false,
+#      mode: :inline, retries: 3, transaction: false,
 #      pipeline: [...] }
 
 Dex::Event::Handler.export(format: :hash)
@@ -151,5 +151,6 @@ All optional:
 ```ruby
 Dex.configure do |config|
   config.event_store = EventRecord              # persist events to DB
+  config.event_handler_mode = :inline           # default mode (:inline or :async)
 end
 ```

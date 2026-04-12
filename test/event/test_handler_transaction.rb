@@ -17,7 +17,7 @@ class TestEventHandlerTransaction < Minitest::Test
       define_method(:perform) { log << :perform }
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal [:perform], log
   end
 
@@ -35,7 +35,7 @@ class TestEventHandlerTransaction < Minitest::Test
       end
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[perform_tx committed_tx], log
 
     # Without transaction (default for handler)
@@ -50,7 +50,7 @@ class TestEventHandlerTransaction < Minitest::Test
       end
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[perform_no_tx committed_no_tx], log
   end
 
@@ -76,7 +76,7 @@ class TestEventHandlerTransaction < Minitest::Test
     end
 
     assert_raises(RuntimeError) do
-      event_class.new(name: "test").publish(sync: true)
+      event_class.new(name: "test").publish
     end
     assert_empty log
   end
@@ -96,7 +96,7 @@ class TestEventHandlerTransaction < Minitest::Test
       end
     end
 
-    event_class.new(name: "test").publish(sync: true)
+    event_class.new(name: "test").publish
     assert_equal %i[before perform after committed], log
   end
 end

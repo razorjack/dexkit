@@ -15,7 +15,7 @@ class TestEventStore < Minitest::Test
     end
 
     # Should not raise even without event_store
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
   end
 
   def test_persists_when_configured
@@ -44,7 +44,7 @@ class TestEventStore < Minitest::Test
     Dex.configure { |c| c.event_store = store }
 
     Dex::Trace.start(actor: { type: :user, id: 7 }) do
-      event_class.new(n: 42).publish(sync: true)
+      event_class.new(n: 42).publish
     end
     assert_mock store
   ensure
@@ -67,7 +67,7 @@ class TestEventStore < Minitest::Test
 
     Dex.configure { |c| c.event_store = broken_store }
 
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
     assert_equal 1, received.size
   ensure
     Dex.configure { |c| c.event_store = nil }

@@ -68,7 +68,7 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
 
     Dex.configure { |config| config.event_store = MongoEventStoreRecord }
 
-    event_class.new(name: "Ada").publish(sync: true)
+    event_class.new(name: "Ada").publish
 
     record = MongoEventStoreRecord.last
     assert_equal "MongoidOnlyStoredEvent", record.event_type
@@ -85,6 +85,7 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
 
     define_handler(:MongoidOnlyAsyncHandler) do
       on event_class
+      mode :async
 
       define_method(:perform) do
         MongoTestModel.create!(name: "async-#{event.name}")
@@ -92,7 +93,7 @@ class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
     end
 
     perform_enqueued_jobs do
-      event_class.new(name: "ada").publish(sync: false)
+      event_class.new(name: "ada").publish
     end
 
     assert_equal 1, MongoTestModel.where(name: "async-ada").count

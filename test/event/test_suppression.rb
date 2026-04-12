@@ -15,7 +15,7 @@ class TestEventSuppression < Minitest::Test
     end
 
     Dex::Event.suppress do
-      event_class.new(n: 1).publish(sync: true)
+      event_class.new(n: 1).publish
     end
 
     assert_empty received
@@ -43,8 +43,8 @@ class TestEventSuppression < Minitest::Test
     end
 
     Dex::Event.suppress(event_a) do
-      event_a.new(a: 1).publish(sync: true)
-      event_b.new(b: 2).publish(sync: true)
+      event_a.new(a: 1).publish
+      event_b.new(b: 2).publish
     end
 
     assert_equal 1, received.size
@@ -63,7 +63,7 @@ class TestEventSuppression < Minitest::Test
     end
 
     Dex::Event.suppress {}
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
 
     assert_equal 1, received.size
   end
@@ -91,11 +91,11 @@ class TestEventSuppression < Minitest::Test
 
     Dex::Event.suppress(event_a) do
       Dex::Event.suppress(event_b) do
-        event_a.new(a: 1).publish(sync: true)
-        event_b.new(b: 1).publish(sync: true)
+        event_a.new(a: 1).publish
+        event_b.new(b: 1).publish
       end
       # Only event_a still suppressed here
-      event_b.new(b: 2).publish(sync: true)
+      event_b.new(b: 2).publish
     end
 
     assert_equal [:b], received
@@ -126,7 +126,7 @@ class TestEventSuppression < Minitest::Test
     end
 
     Dex::Event.suppress(parent_class) do
-      child_class.new(n: 1).publish(sync: true)
+      child_class.new(n: 1).publish
     end
 
     assert_empty received

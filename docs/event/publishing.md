@@ -1,5 +1,5 @@
 ---
-description: Dex::Event publishing — dispatch events synchronously or asynchronously, with automatic metadata, tracing, and context capture.
+description: Dex::Event publishing – publishers emit events without picking an execution mode; each handler runs in its own declared mode.
 ---
 
 # Publishing Events
@@ -9,8 +9,7 @@ description: Dex::Event publishing — dispatch events synchronously or asynchro
 The most common way to publish:
 
 ```ruby
-Order::Placed.publish(order_id: 1, total: 99.99)             # async (default)
-Order::Placed.publish(order_id: 1, total: 99.99, sync: true) # sync
+Order::Placed.publish(order_id: 1, total: 99.99)
 ```
 
 ## Instance-level publish
@@ -19,17 +18,14 @@ Create the event first, then publish:
 
 ```ruby
 event = Order::Placed.new(order_id: 1, total: 99.99)
-event.publish                    # async
-event.publish(sync: true)        # sync
+event.publish
 ```
 
 Useful when you need the event object first (for example, to pass it as `caused_by:`).
 
-## Sync vs async
+## Publishers don't pick the execution mode
 
-**Async** (default): Each handler is dispatched as an ActiveJob. Handlers run independently — one failure doesn't affect others. If ActiveJob is not loaded, `publish(sync: false)` raises `LoadError`.
-
-**Sync**: Handlers called inline in the current thread. Useful for tests and when you need immediate execution.
+A publisher never decides how its subscribers run. Each handler class declares its own execution mode – `inline` or `async` – and one publish call can fan out to multiple handlers running in different contexts. See [Handling Events](./handling) for the mode DSL.
 
 ## Caused by
 
@@ -66,8 +62,8 @@ See [Ambient Context](/operation/context#events) for the full story.
 
 ## What happens on publish
 
-1. Check [suppression](./tracing#suppression) — skip if suppressed
+1. Check [suppression](./tracing#suppression) – skip if suppressed
 2. Persist to `event_store` if configured (failure doesn't halt)
 3. Find subscribed handlers
-4. Serialize the current trace for async dispatch (or restore it inline for sync)
-5. Dispatch each handler (async or sync)
+4. Serialize the current trace for async dispatch (or restore it inline)
+5. Dispatch each handler using its declared mode (`inline` or `async`)

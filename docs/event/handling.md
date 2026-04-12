@@ -40,13 +40,105 @@ class AuditLogger < Dex::Event::Handler
 end
 ```
 
+## Execution mode
+
+Each handler declares how it runs with `mode :inline` (in the publisher's call stack) or `mode :async` (dispatched via ActiveJob). The default is `:inline`, so zero infrastructure is needed to get started.
+
+```ruby
+class AuditTrail < Dex::Event::Handler
+  on Order::Placed
+  mode :inline                    # runs in publisher's call stack
+
+  def perform
+    AuditLog.record(event)
+  end
+end
+
+class SendReceipt < Dex::Event::Handler
+  on Order::Placed
+  mode :async                     # dispatched via ActiveJob
+  retries 3
+
+  def perform
+    Mailer.receipt(event.order_id).deliver_later
+  end
+end
+```
+
+`mode :inline` runs the handler synchronously in the publisher's call stack. It shares the publisher's transaction – if the publisher is inside `transaction true` and the handler raises, the publisher's transaction rolls back. Handler exceptions propagate to the publisher – broken handlers stay visible.
+
+`mode :async` dispatches via ActiveJob. The handler runs in its own execution context; the publisher's transaction commits (or rolls back) independently. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+
+`retries` applies only to async handlers. Declaring `retries` on an `inline` handler raises `ArgumentError` at declaration time.
+
+Mode is inherited from the parent handler class – a subclass can override:
+
+```ruby
+class AuditBase < Dex::Event::Handler
+  mode :async
+  retries 3
+end
+
+class PaymentAudit < AuditBase
+  on Payment::Received
+  # inherits async + retries 3
+end
+
+class FastAudit < AuditBase
+  on Admin::Action
+  mode :inline                    # overrides parent; retries irrelevant
+end
+```
+
+Project-wide default:
+
+```ruby
+# config/initializers/dex.rb
+Dex.configure do |c|
+  c.event_handler_mode = :async   # default: :inline
+end
+```
+
+Resolution order (highest priority wins): block override (see below) > explicit DSL on the handler class > mode inherited from parent > `Dex.configuration.event_handler_mode` > `:inline`.
+
+### Block-scoped override
+
+For bulk operations – backfills, data migrations, one-shot admin scripts – you sometimes want every handler for every event published in a block to run in a single uniform mode, regardless of what each handler declared. `Dex::Event.with_handler_mode` overrides the declared mode inside the block:
+
+```ruby
+Dex::Event.with_handler_mode(:inline) do
+  Order.find_each do |order|
+    Order::Repriced.publish(order_id: order.id, new_total: recalc(order))
+  end
+end
+```
+
+Inside the block, every handler – whether it declared `inline` or `async` – runs in the overridden mode. The block restores the previous setting on exit (also on exception).
+
+Use sparingly. The override bypasses handler-author decisions: forcing an `async + retries 3` handler to run inline skips the retry config and couples failures to the caller. Reserve it for operator-driven bulk work where you accept those trade-offs.
+
+Nested calls work the way you'd expect – the inner block wins, the outer value restores afterwards:
+
+```ruby
+Dex::Event.with_handler_mode(:inline) do
+  # ...
+  Dex::Event.with_handler_mode(:async) do
+    # everything here enqueues, regardless of declared mode
+  end
+  # back to :inline
+end
+```
+
+[Suppression](./publishing#what-happens-on-publish) still takes precedence – a suppressed event is skipped before the override is consulted.
+
 ## Retries
 
-Configure automatic retries for transient failures:
+Configure automatic retries for transient failures. `retries` is async-only:
 
 ```ruby
 class ProcessOrderPayment < Dex::Event::Handler
   on Order::Paid
+  mode :async
   retries 3                                           # exponential backoff
   retries 3, wait: 10                                 # fixed 10s delay
   retries 3, wait: ->(attempt) { attempt * 5 }        # custom delay
@@ -63,7 +155,7 @@ end
 | `wait: 10` | Fixed 10s between retries |
 | `wait: ->(n) { n * 5 }` | Custom: 5s, 10s, 15s, ... |
 
-When retries are exhausted, the exception propagates to the job framework. Async handlers and retries require ActiveJob to be loaded.
+When retries are exhausted, the exception propagates to the job framework.
 
 ## Callbacks
 

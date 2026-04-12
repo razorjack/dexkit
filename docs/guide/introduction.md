@@ -76,7 +76,7 @@ And there's more – [guards](/operation/guards) for precondition checks, [ambie
 
 ### Events
 
-Publish domain events, handle them sync or async:
+Publish domain events, each handler picks its own execution mode:
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -86,6 +86,7 @@ end
 
 class NotifyWarehouse < Dex::Event::Handler
   on Order::Placed
+  mode :async
   retries 3
 
   def perform
@@ -96,7 +97,7 @@ end
 Order::Placed.publish(order_id: 1, total: 99.99)
 ```
 
-Handlers run via ActiveJob by default. Retries use exponential backoff. Events carry [causality tracing](/event/tracing) and share the unified trace stack with operations – `caused_by:` links events in chains, and handler context sets causality automatically.
+Handlers declare `mode :inline` (runs in the publisher's call stack, zero infra) or `mode :async` (dispatched via ActiveJob, retries apply). Default is `:inline`, configurable project-wide. Events carry [causality tracing](/event/tracing) and share the unified trace stack with operations – `caused_by:` links events in chains, and handler context sets causality automatically.
 
 ### Queries
 

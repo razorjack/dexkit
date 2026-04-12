@@ -20,7 +20,7 @@ class TestEventTrace < Minitest::Test
       define_method(:perform) { child = event }
     end
 
-    child_class.publish(value: 42, caused_by: parent, sync: true)
+    child_class.publish(value: 42, caused_by: parent)
 
     assert_equal parent.id, child.caused_by_id
     assert_equal parent.trace_id, child.trace_id
@@ -38,11 +38,11 @@ class TestEventTrace < Minitest::Test
       on event_class
       define_method(:perform) do
         events_seen << event
-        event_class.publish(n: event.n + 1, sync: true) if event.n < 3
+        event_class.publish(n: event.n + 1) if event.n < 3
       end
     end
 
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
 
     assert_equal 3, events_seen.size
     assert_equal [], events_seen[0].event_ancestry
@@ -65,12 +65,12 @@ class TestEventTrace < Minitest::Test
       on event_class
       define_method(:perform) do
         events_seen << event
-        event_class.publish(n: event.n + 1, sync: true) if event.n == 1
+        event_class.publish(n: event.n + 1) if event.n == 1
       end
     end
 
     parent = parent_class.new(name: "parent")
-    event_class.publish(n: 1, caused_by: parent, sync: true)
+    event_class.publish(n: 1, caused_by: parent)
 
     assert_equal 2, events_seen.size
     assert_equal parent.id, events_seen[0].caused_by_id
@@ -100,7 +100,7 @@ class TestEventTrace < Minitest::Test
 
     Dex::Trace.start(actor: { type: :user, id: 7 }, trace_id: Dex::Id.generate("tr_")) do
       refute_equal original_trace_id, Dex::Trace.trace_id
-      original.publish(sync: true)
+      original.publish
     end
 
     assert_equal original_trace_id, seen_trace_id
@@ -194,7 +194,7 @@ class TestEventTrace < Minitest::Test
     end
 
     parent = parent_class.new(name: "root")
-    parent.publish(sync: true)
+    parent.publish
 
     assert_equal 1, children.size
     assert_equal parent.id, children.first.caused_by_id

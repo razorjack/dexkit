@@ -80,7 +80,7 @@ class TestEventHandler < Minitest::Test
       define_method(:perform) { received_event = event }
     end
 
-    event_class.new(name: "hello").publish(sync: true)
+    event_class.new(name: "hello").publish
     assert_equal "hello", received_event.name
   end
 
@@ -93,7 +93,10 @@ class TestEventHandler < Minitest::Test
 
   def test_retries_configuration
     # Stores config
-    handler = build_handler { retries 3, wait: 5 }
+    handler = build_handler do
+      mode :async
+      retries 3, wait: 5
+    end
     config = handler._event_handler_retry_config
     assert_equal 3, config[:count]
     assert_equal 5, config[:wait]
@@ -104,6 +107,7 @@ class TestEventHandler < Minitest::Test
 
     # Proc wait
     handler_proc = build_handler do
+      mode :async
       retries 5, wait: ->(attempt) { attempt * 2 }
     end
     config_proc = handler_proc._event_handler_retry_config

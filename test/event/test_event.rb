@@ -74,7 +74,7 @@ class TestEvent < Minitest::Test
   end
 
   def test_reserved_prop_names_raise
-    %i[id timestamp trace_id caused_by_id caused_by event_ancestry context publish metadata sync].each do |name|
+    %i[id timestamp trace_id caused_by_id caused_by event_ancestry context publish metadata].each do |name|
       assert_raises(ArgumentError) do
         build_event do
           prop name, String

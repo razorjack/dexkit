@@ -115,7 +115,7 @@ class TestEventBus < Minitest::Test
       define_method(:perform) { calls << :h2 }
     end
 
-    event_class.new(n: 1).publish(sync: true)
+    event_class.new(n: 1).publish
     assert_includes calls, :h1
     assert_includes calls, :h2
   end
