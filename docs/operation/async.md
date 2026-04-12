@@ -177,7 +177,7 @@ ticket.outcome  # => Ok or Err
 
 ## Outcome reconstruction
 
-`ticket.outcome` reconstructs `Ok` or `Err` from the ticket's business result – the same types as `.safe.call`. Use `include Dex::Match` for the short names:
+`ticket.outcome` reconstructs `Ok` or `Err` from the ticket's business result – the same types as `.call`. Use `include Dex::Match` for the short names:
 
 ```ruby
 include Dex::Match
@@ -209,7 +209,7 @@ end
 
 Enqueue an async operation, then wait briefly to see if it finishes. If it completes in time, proceed as if synchronous. If not, fall back to async UX. Requires `ticket_class`.
 
-### `wait` – safe mode (Ok / Err / nil)
+### `wait` – returns Ok / Err / nil
 
 ```ruby
 ticket = Order::SendReport.new(order_id: 123).async.call
@@ -239,8 +239,8 @@ redirect_to result[:url]
 
 | | Success | Business error | Infra crash | Timeout |
 |---|---|---|---|---|
-| `call` | value | raises `Dex::Error` | raises exception | n/a |
-| `safe.call` | `Ok` | `Err` | raises exception | n/a |
+| `call` | `Ok` | `Err` | raises exception | n/a |
+| `call!` | value | raises `Dex::Error` | raises exception | n/a |
 | `wait!(t)` | value | raises `Dex::Error` | raises `OperationFailed` | raises `Dex::Timeout` |
 | `wait(t)` | `Ok` | `Err` | raises `OperationFailed` | `nil` |
 
@@ -276,13 +276,12 @@ Three exception types cover async error handling:
 
 These are categorically distinct – `rescue Dex::Error` never catches crashes or timeouts.
 
-## `safe` and `async` are alternatives
+## `async.call!` is not a thing
 
-`safe` and `async` are alternative execution strategies, not composable:
+`async.call` returns a `Ticket`. There is no `async.call!` – the raw-value-or-raise choice happens at retrieval time via `ticket.wait!`:
 
 ```ruby
-op.safe.async   # => NoMethodError (prescriptive message)
-op.async.safe   # => NoMethodError (prescriptive message)
+op.async.call!   # => NoMethodError (prescriptive message)
 ```
 
-For async, use `wait`/`wait!` on the ticket to get `Ok`/`Err` wrapping.
+For async, use `wait`/`wait!` on the ticket to get the same `call`/`call!` semantics on the eventual outcome.

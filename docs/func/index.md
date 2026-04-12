@@ -38,17 +38,16 @@ result.
 ## Calling a Func
 
 ```ruby
-# Class-level shorthand
-plan = Shipping::Estimate.call(cart: cart, destination: "DE")
+# Ok/Err result – pattern-match or branch on .ok?
+result = Shipping::Estimate.call(cart: cart, destination: "DE")
 
-# Two-step form (needed for .safe)
-plan = Shipping::Estimate.new(
-  cart: cart, destination: "DE"
-).call
+# Raw value – raises Dex::Error on failure
+plan = Shipping::Estimate.call!(cart: cart, destination: "DE")
 ```
 
-On success, you get the return value. On `error!`, a `Dex::Error` is
-raised – same as Operation.
+`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises
+`Dex::Error`. Both are available at class and instance level – same
+convention as Operation.
 
 ## When to use Func vs Operation
 
@@ -79,8 +78,8 @@ Everything you need for typed computations:
 | `success Type` | Declared return type |
 | `error!(code, message, details:)` | Fail with business error |
 | `success!(value)` | Early return |
-| `.call` / `new(...).call` | Execute |
-| `.safe.call` | Returns `Ok` / `Err` |
+| `.call` / `new(...).call` | Returns `Ok` / `Err` |
+| `.call!` / `new(...).call!` | Returns raw value or raises |
 | `context` | Ambient context injection |
 | `description` | Human-readable description |
 | `contract` / `to_h` / `to_json_schema` | Introspection and export |
@@ -175,16 +174,12 @@ class Employee::EligibilityCheck < Dex::Func
 end
 ```
 
-## Safe mode
+## Pattern matching
 
-Call `.safe.call` to get `Ok` or `Err` instead of exceptions:
+`.call` returns `Ok` or `Err`, which pattern-matches cleanly:
 
 ```ruby
-result = Shipping::Estimate.new(
-  cart: cart, destination: "IR"
-).safe.call
-
-case result
+case Shipping::Estimate.call(cart: cart, destination: "IR")
 in Ok(cost:, eta:)
   render_estimate(cost, eta)
 in Err(code: :embargoed_country)
@@ -202,12 +197,10 @@ class ShippingController < ApplicationController
   include Dex::Match
 
   def estimate
-    result = Shipping::Estimate.new(
+    case Shipping::Estimate.call(
       cart: current_cart,
       destination: params[:country]
-    ).safe.call
-
-    case result
+    )
     in Ok[plan]
       render json: plan
     in Err(code:, message:)
@@ -262,25 +255,23 @@ end
 The caller composes them:
 
 ```ruby
-plan = Shipping::Estimate.call(
+plan = Shipping::Estimate.call!(
   cart: order.cart, destination: order.address.country
 )
-shipment = Shipping::Arrange.call(plan: plan, order: order)
+Shipping::Arrange.call!(plan: plan, order: order)
 ```
 
-Or with safe mode for full control:
+Or pattern-match on the estimate for full control:
 
 ```ruby
 include Dex::Match
 
-estimate = Shipping::Estimate.new(
+case Shipping::Estimate.call(
   cart: order.cart,
   destination: order.address.country
-).safe.call
-
-case estimate
+)
 in Ok[plan]
-  Shipping::Arrange.call(plan: plan, order: order)
+  Shipping::Arrange.call!(plan: plan, order: order)
 in Err(code: :embargoed_country)
   notify_customer_embargo(order)
 in Err(code: :oversized)
@@ -380,7 +371,7 @@ If you use operations, events, and funcs, `require "dex/test_helpers"` and `incl
 
 ### With test helpers
 
-`call_func` returns `Ok` / `Err` (safe mode). `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first argument or use the `testing` subject.
+`call_func` returns `Ok` / `Err`. `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first argument or use the `testing` subject.
 
 ```ruby
 class ShippingEstimateTest < Minitest::Test
@@ -423,7 +414,7 @@ Plain Minitest works fine too:
 ```ruby
 class ShippingEstimateTest < Minitest::Test
   def test_calculates_shipping
-    plan = Shipping::Estimate.call(
+    plan = Shipping::Estimate.call!(
       cart: build_cart(weight: 5),
       destination: "DE"
     )
@@ -433,7 +424,7 @@ class ShippingEstimateTest < Minitest::Test
 
   def test_rejects_embargoed_country
     error = assert_raises(Dex::Error) do
-      Shipping::Estimate.call(
+      Shipping::Estimate.call!(
         cart: build_cart(weight: 1),
         destination: "IR"
       )

@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### Breaking
+
+- **`.call` now returns `Ok`/`Err` by default; `.call!` raises** – `Dex::Operation` and `Dex::Func` swap their calling convention. `.call` is now the safe path (returns `Dex::Ok` on success, `Dex::Err` on `Dex::Error`). `.call!` is the strict path (returns the raw value or raises `Dex::Error`). Non-Dex exceptions propagate in both cases. Both forms work at class and instance level: `Order::Place.call(...)`, `Order::Place.call!(...)`, `op.call`, `op.call!`.
+  - **Fire-and-forget regression**: code that previously did `Order::Place.call(...)` in a cron job, after_commit hook, or any place the return value was ignored relied on raises to surface failures. After this change, an ignored `Err` is a silent drop — your error tracker never sees it. **Migrate fire-and-forget callers to `call!`.**
+  - `.safe` is removed entirely — `.safe.call` becomes `.call`, the `SafeProxy` / `SafeWrapper` classes and the `.safe` instance method are gone. `safe` is no longer a reserved prop name; `call!` now is.
+  - `async.call` still returns a `Ticket`. `async.call!` raises `NoMethodError` with a prescriptive message pointing at `ticket.wait!` — the raw-or-raise choice happens at retrieval time.
+  - `Dex::Query` (`Query.call` returns a relation) and `Dex::Event` (events use `publish`) are unaffected — no hidden breakage there.
+  - Test helpers follow the same rename: `call_operation` / `call_func` return `Ok`/`Err`, `call_operation!` / `call_func!` return raw/raise.
+
 ## [0.12.0] - 2026-04-16
 
 ### Breaking

@@ -16,17 +16,17 @@ class TestStubbing < Minitest::Test
     op = build_operation { def perform = "real" }
 
     stub_operation(op, returns: "fake") do
-      assert_equal "fake", op.new.call
+      assert_equal "fake", op.new.call!
     end
 
-    assert_equal "real", op.new.call
+    assert_equal "real", op.new.call!
   end
 
   def test_stub_operation_with_nil_return
     op = build_operation { def perform = "real" }
 
     stub_operation(op, returns: nil) do
-      assert_nil op.new.call
+      assert_nil op.new.call!
     end
   end
 
@@ -34,7 +34,7 @@ class TestStubbing < Minitest::Test
     op = build_operation { def perform = "real" }
 
     stub_operation(op, error: :fake_error) do
-      err = assert_raises(Dex::Error) { op.new.call }
+      err = assert_raises(Dex::Error) { op.new.call! }
       assert_equal :fake_error, err.code
     end
   end
@@ -43,7 +43,7 @@ class TestStubbing < Minitest::Test
     op = build_operation { def perform = "real" }
 
     stub_operation(op, error: { code: :fail, message: "custom msg" }) do
-      err = assert_raises(Dex::Error) { op.new.call }
+      err = assert_raises(Dex::Error) { op.new.call! }
       assert_equal :fail, err.code
       assert_equal "custom msg", err.message
     end
@@ -53,10 +53,10 @@ class TestStubbing < Minitest::Test
     op = build_operation { def perform = "real" }
 
     stub_operation(op, returns: "fake") do
-      assert_equal "fake", op.new.call
+      assert_equal "fake", op.new.call!
     end
 
-    assert_equal "real", op.new.call
+    assert_equal "real", op.new.call!
   end
 
   def test_stub_clears_on_exception
@@ -70,14 +70,14 @@ class TestStubbing < Minitest::Test
       nil
     end
 
-    assert_equal "real", op.new.call
+    assert_equal "real", op.new.call!
   end
 
   def test_stub_works_with_safe
     op = build_operation { def perform = "real" }
 
     stub_operation(op, error: :stubbed) do
-      result = op.new.safe.call
+      result = op.new.call
       assert result.error?
       assert_equal :stubbed, result.code
     end
@@ -93,7 +93,7 @@ class TestStubbing < Minitest::Test
     end
 
     stub_operation(op, returns: "fake") do
-      op.new.call
+      op.new.call!
     end
 
     refute performed
@@ -104,7 +104,7 @@ class TestStubbing < Minitest::Test
     Dex::TestLog.clear!
 
     stub_operation(op, returns: "fake") do
-      op.new.call
+      op.new.call!
     end
 
     assert Dex::TestLog.empty?

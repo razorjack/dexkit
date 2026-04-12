@@ -16,7 +16,7 @@ class TestOperationAdvisoryLock < Minitest::Test
     op = build_operation do
       def perform = "no lock"
     end
-    assert_equal "no lock", op.new.call
+    assert_equal "no lock", op.new.call!
   end
 
   def test_static_string_key
@@ -26,7 +26,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "locked"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }, capture_opts: ->(o) { opts = o }) do
-      assert_equal "locked", op.new.call
+      assert_equal "locked", op.new.call!
     end
     assert_equal "payments", key
     assert_equal({}, opts)
@@ -40,7 +40,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "charged"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }) do
-      assert_equal "charged", op.new(charge_id: "ch_123").call
+      assert_equal "charged", op.new(charge_id: "ch_123").call!
     end
     assert_equal "pay:ch_123", key
   end
@@ -54,7 +54,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "done"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }) do
-      assert_equal "done", op.new(id: 42).call
+      assert_equal "done", op.new(id: 42).call!
     end
     assert_equal "item:42", key
   end
@@ -66,7 +66,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "ok"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }) do
-      op.new.call
+      op.new.call!
     end
     assert_equal "TestLockClassNameOp", key
   end
@@ -78,7 +78,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "done"
     end
     stub_advisory_lock(capture_opts: ->(o) { opts = o }) do
-      op.new.call
+      op.new.call!
     end
     assert_equal({ timeout_seconds: 5 }, opts)
   end
@@ -90,7 +90,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "done"
     end
     stub_advisory_lock(capture_opts: ->(o) { opts = o }) do
-      op.new.call
+      op.new.call!
     end
     assert_equal({}, opts)
   end
@@ -101,7 +101,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "never"
     end
     stub_advisory_lock(fail: true) do
-      err = assert_raises(Dex::Error) { op.new.call }
+      err = assert_raises(Dex::Error) { op.new.call! }
       assert_equal :lock_timeout, err.code
       assert_match(/contested/, err.message)
     end
@@ -113,7 +113,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "never"
     end
     stub_advisory_lock(fail: true) do
-      result = op.new.safe.call
+      result = op.new.call
       assert result.error?
       assert_equal :lock_timeout, result.code
     end
@@ -128,7 +128,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "inherited"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }) do
-      assert_equal "inherited", child.new.call
+      assert_equal "inherited", child.new.call!
     end
     assert_equal "parent-lock", key
   end
@@ -143,7 +143,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = "overridden"
     end
     stub_advisory_lock(capture_key: ->(k) { key = k }) do
-      assert_equal "overridden", child.new.call
+      assert_equal "overridden", child.new.call!
     end
     assert_equal "child-lock", key
   end
@@ -153,7 +153,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       advisory_lock "missing-gem"
       def perform = "never"
     end
-    err = assert_raises(LoadError) { op.new.call }
+    err = assert_raises(LoadError) { op.new.call! }
     assert_match(/with_advisory_lock/, err.message)
   end
 
@@ -163,7 +163,7 @@ class TestOperationAdvisoryLock < Minitest::Test
       def perform = { status: "ok", count: 42 }
     end
     stub_advisory_lock do
-      result = op.new.call
+      result = op.new.call!
       assert_equal({ status: "ok", count: 42 }, result)
     end
   end

@@ -24,17 +24,20 @@ Every operation has a `perform` method that contains the business logic. Propert
 ## Calling an operation
 
 ```ruby
-# Class-level shorthand
-employee = Employee::Onboard.call(name: "Alice", email: "alice@example.com")
+# Ok/Err result – pattern-match or branch on .ok?
+result = Employee::Onboard.call(name: "Alice", email: "alice@example.com")
 
-# Two-step form (needed for .safe and .async)
-employee = Employee::Onboard.new(
+# Raw value – raises Dex::Error on failure
+employee = Employee::Onboard.call!(name: "Alice", email: "alice@example.com")
+
+# Two-step form (needed for .async)
+result = Employee::Onboard.new(
   name: "Alice",
   email: "alice@example.com"
 ).call
 ```
 
-Both forms do the same thing: instantiate with properties, then execute the pipeline. The two-step form is required when chaining modifiers like `.safe.call` or `.async.call`.
+`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises. Both are available at class and instance level. The two-step form is required when chaining `.async.call`. See [Call & Results](/operation/calling-convention) for the full story, including the fire-and-forget warning.
 
 ## What happens when you call
 
@@ -95,7 +98,7 @@ If your class computes a value – no database writes, no external API calls –
 - [Ambient Context](/operation/context) – auto-fill props from `current_user`, `locale`, etc.
 - [Guards](/operation/guards) – inline precondition checks before `perform`
 - [Error Handling](/operation/errors) – `error!`, `success!`, `rescue_from`
-- [Ok / Err](/operation/safe-mode) – safe mode with pattern-matched results
+- [Call & Results](/operation/calling-convention) – `call` vs `call!`, pattern matching, fire-and-forget warning
 - [Callbacks](/operation/callbacks) – `before`, `after`, `around`
 - [Transactions](/operation/transactions) – automatic database transactions
 - [Advisory Locking](/operation/advisory-lock) – database-level concurrency control

@@ -56,7 +56,7 @@ class TestTypesRef < Minitest::Test
       def perform = model.is_a?(TestModel)
     end
 
-    assert op.new(model: model).call
+    assert op.new(model: model).call!
   end
 
   def test_ref_prop_coerces_id_to_model
@@ -67,7 +67,7 @@ class TestTypesRef < Minitest::Test
       def perform = model
     end
 
-    result = op.new(model: model.id).call
+    result = op.new(model: model.id).call!
     assert_instance_of TestModel, result
     assert_equal model.id, result.id
   end
@@ -80,7 +80,7 @@ class TestTypesRef < Minitest::Test
       def perform = model.name
     end
 
-    assert_equal "OriginalName", op.new(model: model).call
+    assert_equal "OriginalName", op.new(model: model).call!
   end
 
   # === Serialization tests ===
@@ -131,7 +131,7 @@ class TestTypesRef < Minitest::Test
       end
     end
 
-    result = op.new(model: model.id).call
+    result = op.new(model: model.id).call!
     assert result
   end
 
@@ -144,7 +144,7 @@ class TestTypesRef < Minitest::Test
       define_method(:perform) { model }
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_instance_of TestModel, result
     assert_equal model.id, result.id
   end
@@ -214,7 +214,7 @@ class TestTypesRef < Minitest::Test
       def perform = model
     end
 
-    result = op.new(model: nil).call
+    result = op.new(model: nil).call!
     assert_nil result
   end
 
@@ -226,7 +226,7 @@ class TestTypesRef < Minitest::Test
       def perform = model
     end
 
-    result = op.new(model: model).call
+    result = op.new(model: model).call!
     assert_equal model, result
     assert_instance_of TestModel, result
   end
@@ -239,7 +239,7 @@ class TestTypesRef < Minitest::Test
       def perform = model
     end
 
-    result = op.new(model: model.id).call
+    result = op.new(model: model.id).call!
     assert_equal model.id, result.id
     assert_instance_of TestModel, result
   end

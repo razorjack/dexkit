@@ -268,8 +268,8 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/operation/' },
           { text: 'Properties & Types', link: '/operation/properties' },
+          { text: 'Call & Results', link: '/operation/calling-convention' },
           { text: 'Error Handling', link: '/operation/errors' },
-          { text: 'Ok / Err', link: '/operation/safe-mode' },
           { text: 'Callbacks', link: '/operation/callbacks' },
           { text: 'Async', link: '/operation/async' },
           { text: 'Testing', link: '/operation/testing' }

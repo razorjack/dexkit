@@ -33,12 +33,15 @@ end
 **Calling:**
 
 ```ruby
-CreateUser.call(email: "a@b.com", name: "Alice")            # shorthand for new(...).call
-CreateUser.new(email: "a@b.com", name: "Alice").safe.call    # Ok/Err wrapper
-CreateUser.new(email: "a@b.com", name: "Alice").async.call   # background job
+CreateUser.call(email: "a@b.com", name: "Alice")             # Ok/Err wrapper (default)
+CreateUser.call!(email: "a@b.com", name: "Alice")            # raw value or raises Dex::Error
+CreateUser.new(email: "a@b.com", name: "Alice").call         # same, on an instance
+CreateUser.new(email: "a@b.com", name: "Alice").async.call   # background job → Ticket
 ```
 
-Use `new(...)` form when chaining modifiers (`.safe`, `.async`, `.meta`).
+`.call` returns `Ok`/`Err` — only `Dex::Error` is captured; other exceptions propagate. `.call!` returns the raw value or raises. Both are at class and instance level. Use `new(...)` form when chaining `.async` or `.meta`.
+
+**Fire-and-forget warning:** if you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. For cron jobs, `after_commit` hooks, or any place you're not going to inspect the result, use `.call!` so failures raise and your error tracker catches them.
 
 ---
 
@@ -46,7 +49,7 @@ Use `new(...)` form when chaining modifiers (`.safe`, `.async`, `.meta`).
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`.
 
-Reserved names: `call`, `perform`, `async`, `safe`, `meta`, `initialize`.
+Reserved names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`.
 
 ### Literal Types Cheatsheet
 
@@ -310,12 +313,12 @@ end
 
 ---
 
-## Safe Execution (Ok/Err)
+## Ok/Err Results
 
-`.safe.call` wraps results instead of raising. Only catches `Dex::Error` — other exceptions propagate normally.
+`.call` returns `Ok` on success, `Err` on `Dex::Error`. Non-Dex exceptions propagate in both `.call` and `.call!`.
 
 ```ruby
-result = CreateUser.new(email: "a@b.com", name: "Alice").safe.call
+result = CreateUser.call(email: "a@b.com", name: "Alice")
 
 # Ok
 result.ok?     # => true
@@ -332,7 +335,7 @@ result.value!  # re-raises Dex::Error
 **Pattern matching:**
 
 ```ruby
-case CreateUser.new(email: "a@b.com", name: "Alice").safe.call
+case CreateUser.call(email: "a@b.com", name: "Alice")
 in Dex::Ok(name:) then puts "Created #{name}"
 in Dex::Err(code: :email_taken) then puts "Already exists"
 in Dex::Err(code:, message:) then puts "#{code}: #{message}"
@@ -369,7 +372,7 @@ end
 - `as:` (required): error code Symbol. `message:` (optional): overrides exception message
 - Original exception preserved in `err.details[:original]`
 - Subclass exceptions match parent handlers; child handlers take precedence
-- Converted errors trigger transaction rollback and work with `.safe` (consistent with `error!`)
+- Converted errors trigger transaction rollback and become `Err` in `call` (consistent with `error!`)
 
 ---
 
@@ -451,7 +454,7 @@ advisory_lock                           # class name as key
 advisory_lock :compute_key              # instance method
 ```
 
-On timeout: raises `Dex::Error(code: :lock_timeout)`. Works with `.safe`.
+On timeout: raises `Dex::Error(code: :lock_timeout)`. Becomes `Err(code: :lock_timeout)` under `.call`.
 
 ---
 
@@ -521,7 +524,7 @@ Record-dependent methods raise `ArgumentError` when `record` is nil (direct stra
 
 ### Outcome Reconstruction
 
-`ticket.outcome` reconstructs `Ok`/`Err` from the record — same types as `.safe.call`:
+`ticket.outcome` reconstructs `Ok`/`Err` from the record — same types as `.call`:
 
 - `completed` → `Ok(result)` with deep-symbolized keys
 - `error` → `Err(Dex::Error)` with symbolized code/details
@@ -534,7 +537,7 @@ Never raises, never reloads. Call `reload` first for fresh data.
 Speculative sync — poll until terminal or timeout:
 
 ```ruby
-# Safe mode (Ok/Err/nil)
+# Ok/Err/nil
 case ticket.wait(3.seconds)
 in Dex::Ok(url:)
   redirect_to url
@@ -552,8 +555,8 @@ redirect_to result[:url]
 
 | | Success | Business Error | Infra Crash | Timeout |
 |---|---|---|---|---|
-| `call` | value | `Dex::Error` | exception | n/a |
-| `safe.call` | `Ok` | `Err` | exception | n/a |
+| `call` | `Ok` | `Err` | exception | n/a |
+| `call!` | value | `Dex::Error` | exception | n/a |
 | `wait!(t)` | value | `Dex::Error` | `OperationFailed` | `Dex::Timeout` |
 | `wait(t)` | `Ok` | `Err` | `OperationFailed` | `nil` |
 
@@ -563,7 +566,7 @@ Options: `wait(timeout, interval: 0.2)`. Interval accepts a number or callable (
 `Dex::Timeout` (inherits `StandardError`): `timeout`, `ticket_id`, `operation_name`.
 Neither inherits `Dex::Error` — `rescue Dex::Error` never catches them.
 
-`safe` and `async` are non-composable — `op.safe.async` and `op.async.safe` raise `NoMethodError` with prescriptive messages.
+`async.call!` raises `NoMethodError` with a prescriptive message — async returns a Ticket, use `ticket.wait!` for raw-or-raise retrieval.
 
 ### Ticket Model Setup
 

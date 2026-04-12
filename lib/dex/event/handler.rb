@@ -85,7 +85,7 @@ module Dex
         instance = new
         instance.instance_variable_set(:@event, event)
         instance.instance_variable_set(:@_dex_execution_id, execution_id)
-        instance.send(:call)
+        instance.send(:call!)
       ensure
         Dex::Trace.pop if pushed
         Dex::Trace.stop! if auto_started
@@ -126,13 +126,14 @@ module Dex
 
       transaction false
       private :call
+      private :call!
 
-      # Guard must be defined after `include Executable` (which defines #call).
+      # Guard must be defined after `include Executable` (which defines #call/#call!).
       def self.method_added(method_name)
         super
 
-        if method_name == :call
-          raise ArgumentError, "#{name || "Handler"} must not define #call — define #perform instead"
+        if method_name == :call || method_name == :call!
+          raise ArgumentError, "#{name || "Handler"} must not define ##{method_name} — define #perform instead"
         end
 
         private :perform if method_name == :perform

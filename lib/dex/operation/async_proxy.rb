@@ -17,10 +17,10 @@ module Dex
         end
       end
 
-      def safe(*)
+      def call!(*)
         raise NoMethodError,
-          "safe and async are alternative execution strategies. " \
-          "For async outcome reconstruction, use wait/wait! on the ticket."
+          "async operations return a Ticket, not a raw value. " \
+          "For strict retrieval, call ticket.wait!(timeout) on the returned Ticket."
       end
 
       private

@@ -42,7 +42,7 @@ module Dex
         end
       end
 
-      def call
+      def call!
         stub = Dex::Operation::TestWrapper.find_stub(self.class)
         return _test_apply_stub(stub) if stub
 

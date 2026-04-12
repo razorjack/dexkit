@@ -92,7 +92,7 @@ tools = Dex::Tool.from_namespace("Order")
 When an LLM calls an operation tool, `Dex::Tool`:
 
 1. Receives the parameters from the LLM as a hash
-2. Calls the operation via `.safe.call` (so errors don't raise)
+2. Calls the operation via `.call` (so errors become `Err` instead of raising)
 3. On success – returns `value.as_json`
 4. On error – returns `{ error: code, message: message, details: details }`
 

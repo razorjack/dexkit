@@ -12,7 +12,7 @@ class TestOperationProps < Minitest::Test
       "#{name}-#{count}"
     end
 
-    assert_equal "test-3", op.new(name: "test", count: 3).call
+    assert_equal "test-3", op.new(name: "test", count: 3).call!
   end
 
   def test_props_available_in_callbacks
@@ -23,7 +23,7 @@ class TestOperationProps < Minitest::Test
       def perform = "done"
     end
 
-    op.new(name: "Alice").call
+    op.new(name: "Alice").call!
     assert_equal ["Alice"], log
   end
 
@@ -34,7 +34,7 @@ class TestOperationProps < Minitest::Test
     end
     child = build_operation(parent: parent)
 
-    assert_equal "inherited", child.new(name: "inherited").call
+    assert_equal "inherited", child.new(name: "inherited").call!
   end
 
   def test_reserved_prop_name_raises

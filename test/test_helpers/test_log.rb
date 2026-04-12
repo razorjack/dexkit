@@ -19,7 +19,7 @@ class TestTestLog < Minitest::Test
 
   def test_records_operation_call
     op = build_operation { def perform = "hello" }
-    op.new.call
+    op.new.call!
 
     assert_equal 1, Dex::TestLog.size
     refute Dex::TestLog.empty?
@@ -27,7 +27,7 @@ class TestTestLog < Minitest::Test
 
   def test_entry_contains_operation_info
     op = build_operation { def perform = 42 }
-    op.new.call
+    op.new.call!
 
     entry = Dex::TestLog.calls.first
     assert_equal "Operation", entry.type
@@ -41,7 +41,7 @@ class TestTestLog < Minitest::Test
     op = build_operation { def perform = 42 }
 
     Dex::Trace.start(actor: { type: :user, id: 1 }) do
-      op.new.call
+      op.new.call!
     end
 
     entry = Dex::TestLog.calls.first
@@ -56,7 +56,7 @@ class TestTestLog < Minitest::Test
       prop :name, String
       def perform = name
     end
-    op.new(name: "Alice").call
+    op.new(name: "Alice").call!
 
     entry = Dex::TestLog.calls.first
     assert_equal({ name: "Alice" }, entry.params)
@@ -69,7 +69,7 @@ class TestTestLog < Minitest::Test
     end
 
     begin
-      op.new.call
+      op.new.call!
     rescue Dex::Error
       nil
     end
@@ -81,7 +81,7 @@ class TestTestLog < Minitest::Test
 
   def test_clear_resets_log
     op = build_operation { def perform = nil }
-    op.new.call
+    op.new.call!
     assert_equal 1, Dex::TestLog.size
 
     Dex::TestLog.clear!
@@ -90,7 +90,7 @@ class TestTestLog < Minitest::Test
 
   def test_calls_returns_duplicate
     op = build_operation { def perform = nil }
-    op.new.call
+    op.new.call!
 
     calls = Dex::TestLog.calls
     calls.clear
@@ -101,9 +101,9 @@ class TestTestLog < Minitest::Test
     op_a = build_operation { def perform = "a" }
     op_b = build_operation { def perform = "b" }
 
-    op_a.new.call
-    op_b.new.call
-    op_a.new.call
+    op_a.new.call!
+    op_b.new.call!
+    op_a.new.call!
 
     found = Dex::TestLog.find(op_a)
     assert_equal 2, found.size
@@ -116,8 +116,8 @@ class TestTestLog < Minitest::Test
       def perform = name
     end
 
-    op.new(name: "Alice").call
-    op.new(name: "Bob").call
+    op.new(name: "Alice").call!
+    op.new(name: "Bob").call!
 
     found = Dex::TestLog.find(op, name: "Bob")
     assert_equal 1, found.size
@@ -130,7 +130,7 @@ class TestTestLog < Minitest::Test
 
   def test_summary_with_entries
     op = build_operation { def perform = "ok" }
-    op.new.call
+    op.new.call!
 
     summary = Dex::TestLog.summary
     assert_match(/Operations called \(1\)/, summary)
@@ -144,7 +144,7 @@ class TestTestLog < Minitest::Test
     end
 
     begin
-      op.new.call
+      op.new.call!
     rescue Dex::Error
       nil
     end
@@ -159,10 +159,10 @@ class TestTestLog < Minitest::Test
     end
 
     outer = define_operation(:SummaryOuterOp) do
-      define_method(:perform) { inner.call }
+      define_method(:perform) { inner.call! }
     end
 
-    outer.call
+    outer.call!
 
     summary = Dex::TestLog.summary
     assert_match(/1\. SummaryOuterOp/, summary)
@@ -176,7 +176,7 @@ class TestTestLog < Minitest::Test
     end
 
     begin
-      op.new.call
+      op.new.call!
     rescue RuntimeError
       nil
     end

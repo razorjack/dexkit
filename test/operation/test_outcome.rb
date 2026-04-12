@@ -116,46 +116,46 @@ class TestOperationOutcome < Minitest::Test
     end
   end
 
-  # Safe modifier tests
-  def test_safe_returns_ok_on_success
+  # Default call returns Ok/Err
+  def test_call_returns_ok_on_success
     op = operation do
       { status: "success" }
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
     assert_instance_of Dex::Ok, outcome
     assert outcome.ok?
     assert_equal({ status: "success" }, outcome.value)
   end
 
-  def test_safe_returns_err_on_error
+  def test_call_returns_err_on_error
     op = operation do
       error!(:failure, "Something went wrong")
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
     assert_instance_of Dex::Err, outcome
     assert outcome.error?
     assert_equal :failure, outcome.code
     assert_equal "Something went wrong", outcome.message
   end
 
-  def test_safe_with_hash_return
+  def test_call_with_hash_return
     op = operation do
       { id: 1, status: "completed" }
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
     assert outcome.ok?
     assert_equal({ id: 1, status: "completed" }, outcome.value)
   end
 
-  def test_safe_pattern_matching_success
+  def test_call_pattern_matching_success
     op = operation do
       { user_id: 42 }
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
 
     case outcome
     in Dex::Ok(user_id: id)
@@ -165,12 +165,12 @@ class TestOperationOutcome < Minitest::Test
     end
   end
 
-  def test_safe_pattern_matching_failure
+  def test_call_pattern_matching_failure
     op = operation do
       error!(:unauthorized, "Access denied")
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
 
     case outcome
     in Dex::Ok
@@ -178,6 +178,23 @@ class TestOperationOutcome < Minitest::Test
     in Dex::Err(code: :unauthorized, message:)
       assert_equal "Access denied", message
     end
+  end
+
+  def test_call_propagates_non_dex_exceptions
+    op = operation { raise StandardError, "not a dex error" }
+    assert_raises(StandardError) { op.new.call }
+  end
+
+  # call! returns raw / raises
+  def test_call_bang_returns_raw_value_on_success
+    op = operation { { status: "ok" } }
+    assert_equal({ status: "ok" }, op.new.call!)
+  end
+
+  def test_call_bang_raises_on_dex_error
+    op = operation { error!(:boom, "bang") }
+    err = assert_raises(Dex::Error) { op.new.call! }
+    assert_equal :boom, err.code
   end
 
   def test_match_module_provides_ok_and_err
@@ -294,23 +311,23 @@ class TestOperationOutcome < Minitest::Test
     assert_match(/declared:/, ex.message)
   end
 
-  def test_safe_call_tags_ok_with_source
+  def test_call_tags_ok_with_source
     op = operation { { status: "done" } }
-    result = op.new.safe.call
+    result = op.new.call
     assert_match(/Dex::Ok/, result.inspect)
   end
 
-  def test_safe_call_tags_err_with_source
+  def test_call_tags_err_with_source
     op = operation(errors: [:broken]) do
       error!(:broken, "it broke")
     end
-    result = op.new.safe.call
+    result = op.new.call
     assert_match(/:broken/, result.inspect)
     assert_match(/declared:.*:broken/, result.inspect)
   end
 
   # Integration test
-  def test_safe_with_params
+  def test_call_with_params
     op = operation(params: { value: Integer }) do
       if value < 0
         error!(:invalid_value, "Value must be positive")
@@ -320,12 +337,12 @@ class TestOperationOutcome < Minitest::Test
     end
 
     # Success case
-    success = op.new(value: 5).safe.call
+    success = op.new(value: 5).call
     assert success.ok?
     assert_equal({ doubled: 10 }, success.value)
 
     # Failure case
-    failure = op.new(value: -1).safe.call
+    failure = op.new(value: -1).call
     assert failure.error?
     assert_equal :invalid_value, failure.code
   end

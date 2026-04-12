@@ -16,7 +16,7 @@ class TestSpying < Minitest::Test
     op = build_operation { def perform = "ok" }
 
     spy_on_operation(op) do |spy|
-      op.new.call
+      op.new.call!
       assert spy.called?
       assert spy.called_once?
       assert_equal 1, spy.call_count
@@ -27,8 +27,8 @@ class TestSpying < Minitest::Test
     op = build_operation { def perform = "ok" }
 
     spy_on_operation(op) do |spy|
-      op.new.call
-      op.new.call
+      op.new.call!
+      op.new.call!
       assert_equal 2, spy.call_count
       refute spy.called_once?
     end
@@ -47,7 +47,7 @@ class TestSpying < Minitest::Test
     op = build_operation { def perform = 42 }
 
     spy_on_operation(op) do |spy|
-      op.new.call
+      op.new.call!
       assert spy.last_result.ok?
       assert_equal 42, spy.last_result.value
     end
@@ -61,7 +61,7 @@ class TestSpying < Minitest::Test
 
     spy_on_operation(op) do |spy|
       begin
-        op.new.call
+        op.new.call!
       rescue Dex::Error
         nil
       end
@@ -77,8 +77,8 @@ class TestSpying < Minitest::Test
     end
 
     spy_on_operation(op) do |spy|
-      op.new(name: "Alice").call
-      op.new(name: "Bob").call
+      op.new(name: "Alice").call!
+      op.new(name: "Bob").call!
 
       assert spy.called_with?(name: "Alice")
       assert spy.called_with?(name: "Bob")
@@ -91,8 +91,8 @@ class TestSpying < Minitest::Test
     op_b = build_operation { def perform = "b" }
 
     spy_on_operation(op_a) do |spy|
-      op_a.new.call
-      op_b.new.call
+      op_a.new.call!
+      op_b.new.call!
 
       assert_equal 1, spy.call_count
     end
@@ -100,11 +100,11 @@ class TestSpying < Minitest::Test
 
   def test_spy_only_sees_calls_after_creation
     op = build_operation { def perform = "ok" }
-    op.new.call
+    op.new.call!
 
     spy_on_operation(op) do |spy|
       refute spy.called?
-      op.new.call
+      op.new.call!
       assert spy.called_once?
     end
   end
@@ -119,7 +119,7 @@ class TestSpying < Minitest::Test
     end
 
     spy_on_operation(op) do |spy|
-      op.new.call
+      op.new.call!
       assert spy.called?
     end
 
@@ -133,7 +133,7 @@ class TestSpying < Minitest::Test
 
     spy_on_operation(op) do |spy|
       begin
-        op.new.call
+        op.new.call!
       rescue RuntimeError
         nil
       end

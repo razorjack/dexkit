@@ -56,13 +56,12 @@ class Product::Import < Dex::Operation
 end
 ```
 
-On timeout, a `Dex::Error` with code `:lock_timeout` is raised. This integrates naturally with `.safe`:
+On timeout, a `Dex::Error` with code `:lock_timeout` is raised. This integrates naturally with `call`:
 
 ```ruby
 include Dex::Match
 
-result = Product::Import.new.safe.call
-case result
+case Product::Import.call
 in Err(code: :lock_timeout)
   puts "Import already in progress"
 end

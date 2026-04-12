@@ -5,7 +5,7 @@ require_relative "layer/result"
 
 module Dex
   class Func
-    RESERVED_PROP_NAMES = %i[call perform safe meta initialize].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call call! perform meta initialize].to_set.freeze
 
     include Executable
     include PropsSetup
@@ -48,6 +48,10 @@ module Dex
         new(**kwargs).call
       end
 
+      def call!(**kwargs)
+        new(**kwargs).call!
+      end
+
       private
 
       def _contract_params
@@ -77,10 +81,6 @@ module Dex
 
     private :perform
 
-    def safe
-      Func::SafeProxy.new(self)
-    end
-
     def meta(**)
       raise NoMethodError,
         "Dex::Func does not support meta. " \
@@ -96,6 +96,5 @@ module Dex
   end
 end
 
-require_relative "func/safe_proxy"
 require_relative "func/export"
 require_relative "func/contract"

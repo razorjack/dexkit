@@ -5,12 +5,12 @@ module Dex
     module TestHelpers
       def call_operation(*args, **params)
         klass = _dex_resolve_subject(args)
-        klass.new(**params).safe.call
+        klass.new(**params).call
       end
 
       def call_operation!(*args, **params)
         klass = _dex_resolve_subject(args)
-        klass.new(**params).call
+        klass.new(**params).call!
       end
 
       private

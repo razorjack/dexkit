@@ -37,7 +37,7 @@ class Order::Place < Dex::Operation
   end
 end
 
-order = Order::Place.call(customer: 42, product: 7, quantity: 2)
+result = Order::Place.call(customer: 42, product: 7, quantity: 2)
 ```
 
 Here's what you got:
@@ -51,12 +51,12 @@ Here's what you got:
 
 ### Pattern matching
 
-`.safe.call` returns `Ok` or `Err` instead of raising. `case/in` is exhaustive – miss an error code and Ruby crashes with the operation name, the code, and every declared code:
+`.call` returns `Ok` or `Err` instead of raising. `.call!` returns the raw value or raises `Dex::Error`. `case/in` is exhaustive – miss an error code and Ruby crashes with the operation name, the code, and every declared code:
 
 ```ruby
-case Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
-in Ok[result]
-  redirect_to order_path(result.id)
+case Order::Place.call(customer: 42, product: 7, quantity: 2)
+in Ok[order]
+  redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
   flash[:error] = "Product is out of stock"
   render :new

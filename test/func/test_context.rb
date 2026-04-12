@@ -10,7 +10,7 @@ class TestFuncContext < Minitest::Test
       def perform = user
     end
 
-    result = Dex.with_context(current_user: "alice") { func.call }
+    result = Dex.with_context(current_user: "alice") { func.call! }
     assert_equal "alice", result
   end
 
@@ -21,7 +21,7 @@ class TestFuncContext < Minitest::Test
       def perform = user
     end
 
-    result = Dex.with_context(current_user: "alice") { func.call(user: "bob") }
+    result = Dex.with_context(current_user: "alice") { func.call!(user: "bob") }
     assert_equal "bob", result
   end
 
@@ -32,7 +32,7 @@ class TestFuncContext < Minitest::Test
       def perform = locale
     end
 
-    result = Dex.with_context(locale: :fr) { func.call }
+    result = Dex.with_context(locale: :fr) { func.call! }
     assert_equal :fr, result
   end
 
@@ -44,7 +44,7 @@ class TestFuncContext < Minitest::Test
       def perform = [locale, user]
     end
 
-    result = Dex.with_context(locale: :en, current_user: "alice") { func.call }
+    result = Dex.with_context(locale: :en, current_user: "alice") { func.call! }
     assert_equal [:en, "alice"], result
   end
 
@@ -66,7 +66,7 @@ class TestFuncContext < Minitest::Test
       def perform = tenant
     end
 
-    assert_nil func.call
+    assert_nil func.call!
   end
 
   def test_optional_prop_filled_from_context
@@ -76,7 +76,7 @@ class TestFuncContext < Minitest::Test
       def perform = tenant
     end
 
-    result = Dex.with_context(current_tenant: "acme") { func.call }
+    result = Dex.with_context(current_tenant: "acme") { func.call! }
     assert_equal "acme", result
   end
 
@@ -95,7 +95,7 @@ class TestFuncContext < Minitest::Test
     end
     child = Class.new(parent)
 
-    result = Dex.with_context(current_user: "alice") { child.call }
+    result = Dex.with_context(current_user: "alice") { child.call! }
     assert_equal "alice", result
   end
 end

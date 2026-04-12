@@ -1,15 +1,46 @@
 ---
-description: Dex::Operation safe mode — call operations and get Ok or Err results for pattern matching instead of raised exceptions.
+description: Dex::Operation call & results – call returns Ok/Err for pattern matching, call! returns the raw value or raises. Covers the fire-and-forget warning.
 ---
 
-# Ok / Err
+# Call & Results
 
-Call `.safe.call` on any operation to get an `Ok` or `Err` result instead of a raised exception. The real payoff is pattern matching – you can destructure the outcome in a `case/in` block and handle each case cleanly.
+Every operation has two entry points:
+
+- `.call` – returns `Ok` or `Err`. Pattern-match or branch on `.ok?`. This is the default path.
+- `.call!` – returns the raw value on success or raises `Dex::Error` on failure. Use when you want exceptions.
+
+Both are available at class and instance level:
+
+```ruby
+Order::Place.call(customer: 42, product: 7)          # => Ok or Err
+Order::Place.new(customer: 42, product: 7).call      # => Ok or Err
+
+Order::Place.call!(customer: 42, product: 7)         # => raw value or raises
+Order::Place.new(customer: 42, product: 7).call!     # => raw value or raises
+```
+
+`call` captures **only** `Dex::Error` into `Err`. Every other exception propagates normally, just like it would from `call!`.
+
+## Fire-and-forget warning
+
+If you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. Your background error tracker never sees it.
+
+```ruby
+Order::Place.call(customer: 1, product: 7)   # ignored Err – silent failure
+```
+
+For fire-and-forget code that should raise on failure – background jobs, cron tasks, after_commit hooks – use `call!`:
+
+```ruby
+Order::Place.call!(customer: 1, product: 7)  # raises Dex::Error – Sentry catches it
+```
+
+The rule is simple: if you're going to use the return value, `call`. If you're going to ignore it, `call!`.
 
 ## Pattern matching
 
 ```ruby
-result = Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
+result = Order::Place.call(customer: 42, product: 7, quantity: 2)
 
 case result
 in Ok[order]
@@ -44,7 +75,7 @@ end
 Returned when the operation succeeds. Wraps the return value.
 
 ```ruby
-result = Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
+result = Order::Place.call(customer: 42, product: 7, quantity: 2)
 
 result.ok?     # => true
 result.error?  # => false
@@ -57,7 +88,7 @@ result.value!  # => same as .value (just returns it)
 Returned when the operation calls `error!` or a `rescue_from` mapping triggers. Wraps the `Dex::Error`.
 
 ```ruby
-result = Order::Place.new(customer: 42, product: 7, quantity: 2).safe.call
+result = Order::Place.call(customer: 42, product: 7, quantity: 2)
 
 result.ok?      # => false
 result.error?   # => true
@@ -77,13 +108,11 @@ class OrdersController < ApplicationController
   include Dex::Match
 
   def create
-    op = Order::Place.new(
+    case Order::Place.call(
       customer: current_user.id,
       product: params[:product_id],
       quantity: params[:quantity]
     )
-
-    case op.safe.call
     in Ok[order]
       redirect_to order_path(order.id)
     in Err(code: :out_of_stock, message:)
@@ -97,18 +126,28 @@ end
 ## Composing operations
 
 ```ruby
-op = Order::Place.new(
+order_result = Order::Place.call(
   customer: customer_id,
   product: product_id,
   quantity: 1
 )
-order_result = op.safe.call
 return if order_result.error?
 
-Order::SendConfirmation.call(order_id: order_result.value.id)
+Order::SendConfirmation.call!(order_id: order_result.value.id)
 ```
 
-For fire-and-forget calls where you just want exceptions to propagate, the regular `.call` is simpler.
+## Async
+
+`async.call` returns a `Ticket` – it neither returns `Ok`/`Err` nor raises. There is no `async.call!`: the safe-vs-strict choice happens at retrieval time via `ticket.wait` / `ticket.wait!`, which already follows this convention.
+
+```ruby
+ticket = Order::Place.new(customer: 42).async.call
+
+outcome = ticket.wait(3.seconds)    # => Ok / Err / nil (nil on timeout)
+value   = ticket.wait!(3.seconds)   # => raw value or raises
+```
+
+Calling `ticket.wait!` gives you the exact same semantics as `call!` – raw value or raise.
 
 ## Exhaustive matching
 
@@ -126,9 +165,7 @@ Handle all three – runs cleanly:
 ```ruby
 include Dex::Match
 
-case Order::Place.new(
-  customer: 42, product: 7, quantity: 2
-).safe.call
+case Order::Place.call(customer: 42, product: 7, quantity: 2)
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
@@ -155,9 +192,7 @@ You see the operation, the code you got, and every code you could handle. The fi
 Use a wildcard `in Err` branch as a catch-all when you don't need per-code handling:
 
 ```ruby
-case Order::Place.new(
-  customer: 42, product: 7, quantity: 2
-).safe.call
+case Order::Place.call(customer: 42, product: 7, quantity: 2)
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
@@ -169,6 +204,6 @@ in Err(code:, message:)
 end
 ```
 
-This works automatically with `safe.call` and `ticket.wait` – no opt-in needed.
+This works automatically with `call` and `ticket.wait` – no opt-in needed.
 
 Note that `case/in` exhaustiveness is a **runtime** check – Ruby raises `NoMatchingPatternError` when an unmatched value is actually encountered, not at definition time. It catches bugs the moment they happen in a running app or test, but it won't flag a missing branch that never executes. Review your declared error codes to make sure every branch is covered.

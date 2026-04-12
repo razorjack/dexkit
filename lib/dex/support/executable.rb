@@ -49,6 +49,13 @@ module Dex
     end
 
     def call
+      result = call!
+      Dex::Ok.new(result, source: self.class)
+    rescue Dex::Error => e
+      Dex::Err.new(e, source: self.class)
+    end
+
+    def call!
       execution_id = defined?(@_dex_execution_id) ? @_dex_execution_id : nil
       meta = defined?(@_dex_meta) ? @_dex_meta : nil
       ticketed = defined?(@_dex_ticketed) && @_dex_ticketed

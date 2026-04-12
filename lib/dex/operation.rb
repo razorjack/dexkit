@@ -13,13 +13,12 @@ require_relative "layer/transaction"
 require_relative "layer/rescue"
 require_relative "layer/callback"
 
-# Async/Safe stay as simple includes — they're proxy factories, not pipeline participants
+# Async stays as a simple include — it's a proxy factory, not a pipeline participant
 require_relative "operation/async_wrapper"
-require_relative "operation/safe_wrapper"
 
 module Dex
   class Operation
-    RESERVED_PROP_NAMES = %i[call perform async safe meta initialize].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize].to_set.freeze
 
     include Executable
     include PropsSetup
@@ -88,8 +87,11 @@ module Dex
       new(**kwargs).call
     end
 
+    def self.call!(**kwargs)
+      new(**kwargs).call!
+    end
+
     include AsyncWrapper
-    include SafeWrapper
     include Match
 
     use Layer::Trace, at: :outer
@@ -103,7 +105,6 @@ module Dex
 end
 
 # Nested classes (reopen Operation after it's defined)
-require_relative "operation/safe_proxy"
 require_relative "operation/async_proxy"
 require_relative "operation/transaction_adapter"
 require_relative "operation/jobs"

@@ -496,7 +496,7 @@ class OnboardingForm < Dex::Form
   def save
     return false unless valid?
 
-    case operation.safe.call
+    case operation.call
     in Ok then true
     in Err => e then errors.add(:base, e.message) and false
     end
@@ -576,7 +576,7 @@ class OnboardingForm < Dex::Form
   def save
     return false unless valid?
 
-    case operation.safe.call
+    case operation.call
     in Ok then true
     in Err => e then errors.add(:base, e.message) and false
     end

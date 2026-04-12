@@ -652,18 +652,11 @@ class TestOperationTicket < Minitest::Test
 
   # --- Prescriptive errors ---
 
-  def test_safe_proxy_async_raises_prescriptive_error
+  def test_async_proxy_call_bang_raises_prescriptive_error
     op = build_operation { def perform = nil }.new
-    error = assert_raises(NoMethodError) { op.safe.async }
-    assert_match(/alternative execution strategies/, error.message)
-    assert_match(/wait/, error.message)
-  end
-
-  def test_async_proxy_safe_raises_prescriptive_error
-    op = build_operation { def perform = nil }.new
-    error = assert_raises(NoMethodError) { op.async.safe }
-    assert_match(/alternative execution strategies/, error.message)
-    assert_match(/wait/, error.message)
+    error = assert_raises(NoMethodError) { op.async.call! }
+    assert_match(/async operations return a Ticket/, error.message)
+    assert_match(/wait!/, error.message)
   end
 
   # --- Outcome: typed result coercion ---

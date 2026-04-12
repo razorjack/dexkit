@@ -16,7 +16,7 @@ class TestOperationContext < Minitest::Test
       def perform = user
     end
 
-    result = Dex.with_context(current_user: "alice") { op.call }
+    result = Dex.with_context(current_user: "alice") { op.call! }
     assert_equal "alice", result
   end
 
@@ -27,7 +27,7 @@ class TestOperationContext < Minitest::Test
       def perform = user
     end
 
-    result = Dex.with_context(current_user: "alice") { op.call(user: "bob") }
+    result = Dex.with_context(current_user: "alice") { op.call!(user: "bob") }
     assert_equal "bob", result
   end
 
@@ -38,7 +38,7 @@ class TestOperationContext < Minitest::Test
       def perform = user
     end
 
-    assert_equal "explicit", op.call(user: "explicit")
+    assert_equal "explicit", op.call!(user: "explicit")
   end
 
   def test_required_prop_raises_when_no_context_and_no_kwarg
@@ -48,7 +48,7 @@ class TestOperationContext < Minitest::Test
       def perform = user
     end
 
-    assert_raises(ArgumentError) { op.call }
+    assert_raises(ArgumentError) { op.call! }
   end
 
   # Identity shorthand
@@ -60,7 +60,7 @@ class TestOperationContext < Minitest::Test
       def perform = locale
     end
 
-    result = Dex.with_context(locale: :fr) { op.call }
+    result = Dex.with_context(locale: :fr) { op.call! }
     assert_equal :fr, result
   end
 
@@ -74,7 +74,7 @@ class TestOperationContext < Minitest::Test
       def perform = [locale, user]
     end
 
-    result = Dex.with_context(locale: :en, current_user: "alice") { op.call }
+    result = Dex.with_context(locale: :en, current_user: "alice") { op.call! }
     assert_equal [:en, "alice"], result
   end
 
@@ -89,7 +89,7 @@ class TestOperationContext < Minitest::Test
       def perform = [user, locale]
     end
 
-    result = Dex.with_context(current_user: "alice", locale: :de) { op.call }
+    result = Dex.with_context(current_user: "alice", locale: :de) { op.call! }
     assert_equal ["alice", :de], result
   end
 
@@ -102,7 +102,7 @@ class TestOperationContext < Minitest::Test
       def perform = tenant
     end
 
-    assert_nil op.call
+    assert_nil op.call!
   end
 
   def test_optional_prop_filled_from_context
@@ -112,7 +112,7 @@ class TestOperationContext < Minitest::Test
       def perform = tenant
     end
 
-    result = Dex.with_context(current_tenant: "acme") { op.call }
+    result = Dex.with_context(current_tenant: "acme") { op.call! }
     assert_equal "acme", result
   end
 
@@ -123,7 +123,7 @@ class TestOperationContext < Minitest::Test
       def perform = tenant
     end
 
-    result = Dex.with_context(current_tenant: nil) { op.call }
+    result = Dex.with_context(current_tenant: nil) { op.call! }
     assert_nil result
   end
 
@@ -134,7 +134,7 @@ class TestOperationContext < Minitest::Test
       def perform = tenant
     end
 
-    result = Dex.with_context(locale: :en) { op.call }
+    result = Dex.with_context(locale: :en) { op.call! }
     assert_equal "fallback", result
   end
 
@@ -151,7 +151,7 @@ class TestOperationContext < Minitest::Test
 
     result = Dex.with_context(current_user: "alice", locale: :en) do
       Dex.with_context(locale: :fr) do
-        op.call
+        op.call!
       end
     end
 
@@ -204,7 +204,7 @@ class TestOperationContext < Minitest::Test
     end
 
     child = build_operation(parent: parent)
-    result = Dex.with_context(current_user: "alice") { child.call }
+    result = Dex.with_context(current_user: "alice") { child.call! }
     assert_equal "alice", result
   end
 
@@ -221,7 +221,7 @@ class TestOperationContext < Minitest::Test
       def perform = [user, locale]
     end
 
-    result = Dex.with_context(current_user: "alice", locale: :en) { child.call }
+    result = Dex.with_context(current_user: "alice", locale: :en) { child.call! }
     assert_equal ["alice", :en], result
   end
 
@@ -250,8 +250,8 @@ class TestOperationContext < Minitest::Test
       def perform = "ok"
     end
 
-    assert_equal "ok", Dex.with_context(current_role: "admin") { op.call }
-    assert_raises(Dex::Error) { Dex.with_context(current_role: "guest") { op.call } }
+    assert_equal "ok", Dex.with_context(current_role: "admin") { op.call! }
+    assert_raises(Dex::Error) { Dex.with_context(current_role: "guest") { op.call! } }
   end
 
   def test_callable_with_context
@@ -290,7 +290,7 @@ class TestOperationContext < Minitest::Test
       def perform = error!(:denied)
     end
 
-    result = Dex.with_context(current_user: "alice") { op.new.safe.call }
+    result = Dex.with_context(current_user: "alice") { op.new.call }
     assert result.error?
     assert_equal :denied, result.code
   end
@@ -371,10 +371,10 @@ class TestOperationContext < Minitest::Test
     end
 
     outer_op = Class.new(Dex::Operation) do
-      define_method(:perform) { inner_op.call }
+      define_method(:perform) { inner_op.call! }
     end
 
-    result = Dex.with_context(current_user: "alice") { outer_op.call }
+    result = Dex.with_context(current_user: "alice") { outer_op.call! }
     assert_equal "alice", result
   end
 
@@ -392,7 +392,7 @@ class TestOperationContext < Minitest::Test
     end
 
     assert_equal({ user: :acting_user }, child.context_mappings)
-    result = Dex.with_context(acting_user: "bob") { child.call }
+    result = Dex.with_context(acting_user: "bob") { child.call! }
     assert_equal "bob", result
   end
 

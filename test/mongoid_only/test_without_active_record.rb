@@ -44,7 +44,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
       puts "__RESULT__#{JSON.generate(
         active_record: defined?(ActiveRecord),
         detected_adapter: Dex::Operation::TransactionAdapter.detect.inspect,
-        result: op.new(name: "Ada").call
+        result: op.new(name: "Ada").call!
       )}"
     RUBY
 
@@ -264,7 +264,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
             advisory_lock :sync
             def perform = nil
           end
-          op.new.call
+          op.new.call!
         rescue LoadError, StandardError => e
           lock_error = "#{e.class}: #{e.message}"
         end
@@ -336,7 +336,7 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
         railtie: defined?(Dex::Railtie),
         export_task: Rake::Task.task_defined?("dex:export"),
         guides_task: Rake::Task.task_defined?("dex:guides"),
-        result: op.new.call
+        result: op.new.call!
       )}"
     RUBY
 

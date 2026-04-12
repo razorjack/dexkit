@@ -16,10 +16,10 @@ class TestOperationGuards < Minitest::Test
       def perform = "ok"
     end
 
-    err = assert_raises(Dex::Error) { op.call(blocked: true) }
+    err = assert_raises(Dex::Error) { op.call!(blocked: true) }
     assert_equal :denied, err.code
 
-    assert_equal "ok", op.call(blocked: false)
+    assert_equal "ok", op.call!(blocked: false)
   end
 
   def test_guard_message_behavior
@@ -28,7 +28,7 @@ class TestOperationGuards < Minitest::Test
       guard(:denied, "Access denied") { true }
       def perform = "ok"
     end
-    err1 = assert_raises(Dex::Error) { op1.new.call }
+    err1 = assert_raises(Dex::Error) { op1.new.call! }
     assert_equal :denied, err1.code
     assert_equal "Access denied", err1.message
 
@@ -37,7 +37,7 @@ class TestOperationGuards < Minitest::Test
       guard(:denied) { true }
       def perform = "ok"
     end
-    err2 = assert_raises(Dex::Error) { op2.new.call }
+    err2 = assert_raises(Dex::Error) { op2.new.call! }
     assert_equal "denied", err2.message
   end
 
@@ -47,7 +47,7 @@ class TestOperationGuards < Minitest::Test
       guard(:second_problem) { true }
       def perform = "ok"
     end
-    err = assert_raises(Dex::Error) { op.new.call }
+    err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :first_problem, err.code
     assert_equal 2, err.details.size
     assert_equal :first_problem, err.details[0][:guard]
@@ -60,7 +60,7 @@ class TestOperationGuards < Minitest::Test
       guard(:fails) { true }
       def perform = "ok"
     end
-    err = assert_raises(Dex::Error) { op.new.call }
+    err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :fails, err.code
     assert_equal 1, err.details.size
   end
@@ -71,8 +71,8 @@ class TestOperationGuards < Minitest::Test
       guard(:unauthorized) { user_role != "admin" }
       def perform = "ok"
     end
-    assert_equal "ok", op.call(user_role: "admin")
-    assert_raises(Dex::Error) { op.call(user_role: "guest") }
+    assert_equal "ok", op.call!(user_role: "admin")
+    assert_raises(Dex::Error) { op.call!(user_role: "guest") }
   end
 
   # Guard dependencies
@@ -85,7 +85,7 @@ class TestOperationGuards < Minitest::Test
     end
 
     # Dependent guard skipped when dependency fails
-    err = assert_raises(Dex::Error) { op.new.call }
+    err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal 1, err.details.size
     assert_equal :missing, err.details[0][:guard]
 
@@ -95,7 +95,7 @@ class TestOperationGuards < Minitest::Test
       guard(:invalid, requires: :missing) { true }
       def perform = "ok"
     end
-    err2 = assert_raises(Dex::Error) { op2.new.call }
+    err2 = assert_raises(Dex::Error) { op2.new.call! }
     assert_equal :invalid, err2.code
   end
 
@@ -107,7 +107,7 @@ class TestOperationGuards < Minitest::Test
       guard(:combined, requires: [:missing_a, :missing_b]) { true }
       def perform = "ok"
     end
-    err1 = assert_raises(Dex::Error) { op1.new.call }
+    err1 = assert_raises(Dex::Error) { op1.new.call! }
     assert_equal 1, err1.details.size
     assert_equal :missing_a, err1.details[0][:guard]
 
@@ -117,7 +117,7 @@ class TestOperationGuards < Minitest::Test
       guard(:level_2, requires: :level_1) { true }
       def perform = "ok"
     end
-    err2 = assert_raises(Dex::Error) { op2.new.call }
+    err2 = assert_raises(Dex::Error) { op2.new.call! }
     assert_equal 1, err2.details.size
     assert_equal :level_1, err2.details[0][:guard]
   end
@@ -137,7 +137,7 @@ class TestOperationGuards < Minitest::Test
       guard(:unauthorized) { false }
       def perform = error!(:unauthorized, "runtime check")
     end
-    err = assert_raises(Dex::Error) { op.new.call }
+    err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :unauthorized, err.code
     assert_equal "runtime check", err.message
   end
@@ -150,7 +150,7 @@ class TestOperationGuards < Minitest::Test
       def perform = "ok"
     end
     child = build_operation(parent: parent)
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :parent_guard, err.code
   end
 
@@ -162,7 +162,7 @@ class TestOperationGuards < Minitest::Test
     child = build_operation(parent: parent) do
       guard(:child_guard) { true }
     end
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :child_guard, err.code
   end
 
@@ -174,7 +174,7 @@ class TestOperationGuards < Minitest::Test
     child = build_operation(parent: parent) do
       guard(:child_guard) { true }
     end
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :parent_guard, err.details[0][:guard]
     assert_equal :child_guard, err.details[1][:guard]
   end
@@ -186,7 +186,7 @@ class TestOperationGuards < Minitest::Test
     build_operation(parent: parent) do
       guard(:child_guard) { true }
     end
-    assert_equal "ok", parent.new.call
+    assert_equal "ok", parent.new.call!
   end
 
   # callable / callable?
@@ -302,7 +302,7 @@ class TestOperationGuards < Minitest::Test
       end
       def perform = "ok"
     end
-    op.new.call
+    op.new.call!
     assert_equal [:guard, :before], log
 
     log.clear
@@ -312,7 +312,7 @@ class TestOperationGuards < Minitest::Test
       guard(:check) { true }
       def perform = "ok"
     end
-    assert_raises(Dex::Error) { op2.new.call }
+    assert_raises(Dex::Error) { op2.new.call! }
     assert_empty log
   end
 
@@ -322,7 +322,7 @@ class TestOperationGuards < Minitest::Test
       guard(:denied) { true }
       def perform = "ok"
     end
-    result = op1.new.safe.call
+    result = op1.new.call
     assert result.error?
     assert_equal :denied, result.code
 
@@ -332,7 +332,7 @@ class TestOperationGuards < Minitest::Test
       guard(:boom) { raise "guard exploded" }
       def perform = "ok"
     end
-    err = assert_raises(RuntimeError) { op2.new.safe.call }
+    err = assert_raises(RuntimeError) { op2.new.call }
     assert_equal "guard exploded", err.message
   end
 
@@ -343,7 +343,7 @@ class TestOperationGuards < Minitest::Test
         TestModel.create!(name: "should not exist")
       end
     end
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 

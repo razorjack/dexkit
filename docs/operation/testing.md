@@ -45,10 +45,10 @@ With `testing`, you don't need to pass the class to every helper call. You can s
 Two helpers that mirror the two calling conventions:
 
 ```ruby
-# Safe call – returns Ok or Err, never raises
+# Returns Ok or Err (captures Dex::Error)
 result = call_operation(name: "Alice")
 
-# Direct call – returns value or raises Dex::Error
+# Returns the raw value or raises Dex::Error
 value = call_operation!(name: "Alice")
 
 # Explicit class (overrides `testing` subject)

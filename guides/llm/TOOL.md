@@ -39,7 +39,7 @@ The params schema is the operation's `contract.to_json_schema`.
 
 1. Params are symbolized
 2. Operation is instantiated with params
-3. Called via `.safe.call` (returns `Ok` or `Err`, never raises)
+3. Called via `.call` (returns `Ok` or `Err`, captures `Dex::Error`)
 4. `Ok` — returns `value.as_json` (or raw value if no `as_json`)
 5. `Err` — returns `{ error:, message:, details: }`
 

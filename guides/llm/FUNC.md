@@ -35,11 +35,13 @@ end
 **Calling:**
 
 ```ruby
-Shipping::Estimate.call(cart: cart, destination: "US")           # shorthand for new(...).call
-Shipping::Estimate.new(cart: cart, destination: "US").safe.call  # Ok/Err wrapper
+Shipping::Estimate.call(cart: cart, destination: "US")           # Ok/Err wrapper (default)
+Shipping::Estimate.call!(cart: cart, destination: "US")          # raw value or raises Dex::Error
 ```
 
-Use `new(...)` form when chaining `.safe` or `.meta`.
+`.call` returns `Ok`/`Err` — only `Dex::Error` is captured; other exceptions propagate. `.call!` returns the raw value or raises. Both are at class and instance level.
+
+**Fire-and-forget warning:** if you ignore the return value of `.call` and the func fails, the `Err` is silently dropped. For code paths where you don't inspect the result, use `.call!`.
 
 **Func is a computation primitive.** Same props, same error handling, same `call` convention as Operation — but with a minimal 1-layer pipeline (Result only). No transactions, no callbacks, no async, no tracing. The minimal API surface signals "this class computes a value."
 
@@ -49,7 +51,7 @@ Use `new(...)` form when chaining `.safe` or `.meta`.
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`cart`, `destination`). Invalid values raise `Literal::TypeError`.
 
-Reserved names: `call`, `perform`, `safe`, `meta`, `initialize`.
+Reserved names: `call`, `call!`, `perform`, `meta`, `initialize`.
 
 ### Literal Types Cheatsheet
 
@@ -140,12 +142,12 @@ success!(cost: 0, eta: "N/A")       # kwargs become Hash
 
 ---
 
-## Safe Mode (Ok/Err)
+## Ok/Err Results
 
-`.safe.call` wraps results instead of raising. Only catches `Dex::Error` — other exceptions propagate normally.
+`.call` returns `Ok` on success, `Err` on `Dex::Error`. Non-Dex exceptions propagate in both `.call` and `.call!`.
 
 ```ruby
-result = Shipping::Estimate.new(cart: cart, destination: "US").safe.call
+result = Shipping::Estimate.call(cart: cart, destination: "US")
 
 # Ok
 result.ok?     # => true
@@ -162,7 +164,7 @@ result.details # => nil or Hash
 **Pattern matching:**
 
 ```ruby
-case Shipping::Estimate.new(cart: cart, destination: "US").safe.call
+case Shipping::Estimate.call(cart: cart, destination: "US")
 in Dex::Ok(cost:, eta:) then display(cost, eta)
 in Dex::Err(code: :embargoed_country) then show_embargo_notice
 in Dex::Err(code:, message:) then show_error(message)
@@ -394,7 +396,7 @@ class ShippingEstimateTest < Minitest::Test
 end
 ```
 
-`call_func` returns `Ok`/`Err` (safe mode). `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first arg or use the `testing` subject.
+`call_func` returns `Ok`/`Err`. `call_func!` returns the raw value or raises `Dex::Error`. Both accept an explicit class as first arg or use the `testing` subject.
 
 ### Direct call (without helpers)
 

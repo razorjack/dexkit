@@ -5,7 +5,7 @@ require "test_helper"
 class TestFuncBasics < Minitest::Test
   def test_call_invokes_perform_and_returns_value
     func = build_func { def perform = 42 }
-    assert_equal 42, func.call
+    assert_equal 42, func.call!
   end
 
   def test_props_work
@@ -14,7 +14,7 @@ class TestFuncBasics < Minitest::Test
       prop :y, Integer
       def perform = x + y
     end
-    assert_equal 7, func.new(x: 3, y: 4).call
+    assert_equal 7, func.new(x: 3, y: 4).call!
   end
 
   def test_optional_prop_defaults_to_nil
@@ -22,7 +22,7 @@ class TestFuncBasics < Minitest::Test
       prop? :label, String
       def perform = label
     end
-    assert_nil func.new.call
+    assert_nil func.new.call!
   end
 
   def test_class_level_call
@@ -30,7 +30,7 @@ class TestFuncBasics < Minitest::Test
       prop :n, Integer
       def perform = n * n
     end
-    assert_equal 25, func.call(n: 5)
+    assert_equal 25, func.call!(n: 5)
   end
 
   def test_perform_is_private
@@ -48,13 +48,13 @@ class TestFuncBasics < Minitest::Test
 
   def test_empty_perform_returns_nil
     func = build_func
-    assert_nil func.new.call
+    assert_nil func.new.call!
   end
 
   def test_reserved_prop_names_raises
     assert_raises(ArgumentError) { build_func { prop :call, String } }
+    assert_raises(ArgumentError) { build_func { prop :call!, String } }
     assert_raises(ArgumentError) { build_func { prop :perform, String } }
-    assert_raises(ArgumentError) { build_func { prop :safe, String } }
     assert_raises(ArgumentError) { build_func { prop :meta, String } }
     assert_raises(ArgumentError) { build_func { prop :initialize, String } }
   end
@@ -80,7 +80,7 @@ class TestFuncBasics < Minitest::Test
       pipeline.add(:spy, layer: layer, before: :result)
       def perform = "ok"
     end
-    func.call
+    func.call!
     assert seen_id.start_with?("fn_")
   end
 
@@ -100,8 +100,8 @@ class TestFuncBasics < Minitest::Test
     child = Class.new(parent) do
       def perform = x * 3
     end
-    assert_equal 6, parent.call(x: 3)
-    assert_equal 9, child.call(x: 3)
+    assert_equal 6, parent.call!(x: 3)
+    assert_equal 9, child.call!(x: 3)
   end
 
   def test_meta_raises_no_method_error
@@ -116,6 +116,6 @@ class TestFuncBasics < Minitest::Test
       prop :n, Integer
       def perform = n + 1
     end
-    assert_equal func.new(n: 7).call, func.call(n: 7)
+    assert_equal func.new(n: 7).call!, func.call!(n: 7)
   end
 end

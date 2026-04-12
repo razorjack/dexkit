@@ -16,7 +16,7 @@ class TestFuncErrors < Minitest::Test
       error :broken
       def perform = error!(:broken, "it broke")
     end
-    err = assert_raises(Dex::Error) { func.call }
+    err = assert_raises(Dex::Error) { func.call! }
     assert_equal :broken, err.code
     assert_equal "it broke", err.message
   end
@@ -26,7 +26,7 @@ class TestFuncErrors < Minitest::Test
       error :invalid
       def perform = error!(:invalid, "bad", details: { field: :name })
     end
-    err = assert_raises(Dex::Error) { func.call }
+    err = assert_raises(Dex::Error) { func.call! }
     assert_equal({ field: :name }, err.details)
   end
 
@@ -35,7 +35,7 @@ class TestFuncErrors < Minitest::Test
       error :known
       def perform = error!(:unknown, "oops")
     end
-    err = assert_raises(ArgumentError) { func.call }
+    err = assert_raises(ArgumentError) { func.call! }
     assert_match(/Undeclared error code/, err.message)
     assert_match(/:unknown/, err.message)
   end
@@ -57,7 +57,7 @@ class TestFuncErrors < Minitest::Test
       success Integer
       def perform = "not an int"
     end
-    assert_raises(ArgumentError) { func.call }
+    assert_raises(ArgumentError) { func.call! }
   end
 
   def test_success_type_passes_on_match
@@ -65,7 +65,7 @@ class TestFuncErrors < Minitest::Test
       success Integer
       def perform = 42
     end
-    assert_equal 42, func.call
+    assert_equal 42, func.call!
   end
 
   def test_success_bang_early_return
@@ -75,7 +75,7 @@ class TestFuncErrors < Minitest::Test
         raise "should not reach"
       end
     end
-    assert_equal 99, func.call
+    assert_equal 99, func.call!
   end
 
   def test_success_bang_with_kwargs
@@ -84,7 +84,7 @@ class TestFuncErrors < Minitest::Test
         success!(a: 1, b: 2)
       end
     end
-    assert_equal({ a: 1, b: 2 }, func.call)
+    assert_equal({ a: 1, b: 2 }, func.call!)
   end
 
   def test_error_codes_inherited
@@ -104,6 +104,6 @@ class TestFuncErrors < Minitest::Test
       def perform = 42
     end
     child = Class.new(parent) { def perform = 7 }
-    assert_equal 7, child.call
+    assert_equal 7, child.call!
   end
 end

@@ -19,12 +19,12 @@ module Dex
 
       def call_func(*args, **params)
         klass = _dex_resolve_func_subject(args)
-        klass.new(**params).safe.call
+        klass.new(**params).call
       end
 
       def call_func!(*args, **params)
         klass = _dex_resolve_func_subject(args)
-        klass.new(**params).call
+        klass.new(**params).call!
       end
 
       private

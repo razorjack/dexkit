@@ -14,13 +14,13 @@ class TestOperationInheritance < Minitest::Test
       rescue_from RuntimeError, as: :runtime_error
       def perform = raise(RuntimeError)
     end
-    err = assert_raises(Dex::Error) { op.new.call }
+    err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :runtime_error, err.code
   end
 
   def test_call_is_public
     op = build_operation { def perform = "ok" }
-    assert_equal "ok", op.new.call
+    assert_equal "ok", op.new.call!
   end
 
   # --- Each layer appears once regardless of depth ---
@@ -61,7 +61,7 @@ class TestOperationInheritance < Minitest::Test
       def perform = nil
     end
     child = build_operation(parent: parent)
-    child.new.call
+    child.new.call!
     assert_equal 1, log.count(:callback), "callback should run exactly once"
   end
 
@@ -73,7 +73,7 @@ class TestOperationInheritance < Minitest::Test
     end
     parent = build_operation(parent: grandparent)
     child = build_operation(parent: parent)
-    child.new.call
+    child.new.call!
     assert_equal 1, log.count(:callback), "callback should run exactly once in grandchild"
   end
 
@@ -86,7 +86,7 @@ class TestOperationInheritance < Minitest::Test
     end
     child = build_operation(parent: parent)
 
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :bad_arg, err.code
     assert_instance_of ArgumentError, err.details[:original]
   end
@@ -99,7 +99,7 @@ class TestOperationInheritance < Minitest::Test
     parent = build_operation(parent: grandparent)
     child = build_operation(parent: parent)
 
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :bad_arg, err.code
   end
 
@@ -112,7 +112,7 @@ class TestOperationInheritance < Minitest::Test
     end
     child = build_operation(parent: parent)
 
-    err = assert_raises(Dex::Error) { child.new.call }
+    err = assert_raises(Dex::Error) { child.new.call! }
     assert_equal :not_found, err.code
   end
 
@@ -123,7 +123,7 @@ class TestOperationInheritance < Minitest::Test
     parent = build_operation(parent: grandparent)
     child = build_operation(parent: parent)
 
-    assert_equal 42, child.new.call
+    assert_equal 42, child.new.call!
   end
 
   # --- 3-level grandchild integration test ---
@@ -149,7 +149,7 @@ class TestOperationInheritance < Minitest::Test
       end
     end
 
-    result = child.new(name: "world").call
+    result = child.new(name: "world").call!
 
     assert_equal "Override: world", result
     assert_equal [:before, :after], log
@@ -168,7 +168,7 @@ class TestOperationInheritance < Minitest::Test
     parent = define_operation(:ErrorFlowParent, parent: grandparent)
     child = define_operation(:ErrorFlowGrandchild, parent: parent)
 
-    err = assert_raises(Dex::Error) { child.new(name: "test").call }
+    err = assert_raises(Dex::Error) { child.new(name: "test").call! }
 
     assert_equal :not_found, err.code
   end
@@ -180,7 +180,7 @@ class TestOperationInheritance < Minitest::Test
     parent = build_operation(parent: grandparent)
     child = build_operation(parent: parent)
 
-    result = child.new.safe.call
+    result = child.new.call
 
     assert result.error?
     assert_equal :broken, result.code

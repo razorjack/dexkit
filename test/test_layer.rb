@@ -105,7 +105,7 @@ class TestLayer < Minitest::Test
       define_method(:perform) { { greeting: "hello" } }
     end
 
-    result = op_class.new.call
+    result = op_class.new.call!
     assert_equal({ greeting: "hello" }, result)
     assert_equal :completed, captured[:status]
     assert_equal({ greeting: "hello" }, captured[:result])
@@ -186,7 +186,7 @@ class TestLayer < Minitest::Test
       define_method(:perform) { nil }
     end
 
-    op_class.new.meta(idempotency_key: "webhook-123").call
+    op_class.new.meta(idempotency_key: "webhook-123").call!
     assert_equal({ idempotency_key: "webhook-123" }, seen_meta)
   end
 

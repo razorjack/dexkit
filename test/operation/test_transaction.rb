@@ -21,7 +21,7 @@ class TestOperationTransaction < Minitest::Test
         raise "Error"
       end
     end
-    assert_raises(RuntimeError) { op1.new.call }
+    assert_raises(RuntimeError) { op1.new.call! }
     assert_equal 0, TestModel.count
 
     # Explicitly enabled with `transaction true`
@@ -32,7 +32,7 @@ class TestOperationTransaction < Minitest::Test
         raise "Error"
       end
     end
-    assert_raises(RuntimeError) { op2.new.call }
+    assert_raises(RuntimeError) { op2.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -44,7 +44,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal "result", result
     assert_equal 1, TestModel.count
     assert_equal "Success", TestModel.last.name
@@ -60,7 +60,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 1, TestModel.count # Record was created despite error
   end
 
@@ -76,7 +76,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { child.new.call }
+    assert_raises(RuntimeError) { child.new.call! }
     assert_equal 1, TestModel.count # Inherited disabled state
   end
 
@@ -94,7 +94,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { child.new.call }
+    assert_raises(RuntimeError) { child.new.call! }
     assert_equal 0, TestModel.count # Child re-enabled transaction
   end
 
@@ -108,7 +108,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -122,7 +122,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -134,7 +134,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal({ status: "success", count: 1 }, result)
   end
 
@@ -146,7 +146,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -160,7 +160,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -174,12 +174,12 @@ class TestOperationTransaction < Minitest::Test
     outer_op = build_operation do
       define_method(:perform) do
         TestModel.create!(name: "Outer")
-        inner_op.new.call
+        inner_op.new.call!
         raise "Error in outer"
       end
     end
 
-    assert_raises(RuntimeError) { outer_op.new.call }
+    assert_raises(RuntimeError) { outer_op.new.call! }
     assert_equal 0, TestModel.count # Both should be rolled back
   end
 
@@ -193,7 +193,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -234,7 +234,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal %i[perform_done committed], log
     assert_equal 1, TestModel.count
   end
@@ -251,7 +251,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_empty log
   end
 
@@ -265,7 +265,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_empty log
   end
 
@@ -281,7 +281,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal %i[after_call deferred], log
   end
 
@@ -296,7 +296,7 @@ class TestOperationTransaction < Minitest::Test
         error!(:boom)
       end
     end
-    assert_raises(Dex::Error) { op1.new.call }
+    assert_raises(Dex::Error) { op1.new.call! }
     assert_empty log
 
     # Exception
@@ -307,7 +307,7 @@ class TestOperationTransaction < Minitest::Test
         raise "boom"
       end
     end
-    assert_raises(RuntimeError) { op2.new.call }
+    assert_raises(RuntimeError) { op2.new.call! }
     assert_empty log
   end
 
@@ -328,13 +328,13 @@ class TestOperationTransaction < Minitest::Test
       transaction false
 
       define_method(:perform) do
-        inner_op.new.call
+        inner_op.new.call!
         after_commit { log << :outer_committed }
         log << :outer_done
       end
     end
 
-    outer_op.new.call
+    outer_op.new.call!
     assert_equal %i[inner_done outer_done inner_committed outer_committed], log
   end
 
@@ -354,12 +354,12 @@ class TestOperationTransaction < Minitest::Test
       transaction false
 
       define_method(:perform) do
-        inner_op.new.call
+        inner_op.new.call!
         raise "outer failed"
       end
     end
 
-    assert_raises(RuntimeError) { outer_op.new.call }
+    assert_raises(RuntimeError) { outer_op.new.call! }
     assert_empty log
   end
 
@@ -374,7 +374,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal %i[first second third], log
   end
 
@@ -388,7 +388,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    op.new(name: "alice").call
+    op.new(name: "alice").call!
     assert_equal 1, TestModel.count
     assert_equal "ALICE", TestModel.last.name
   end
@@ -400,7 +400,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    error = assert_raises(ArgumentError) { op.new.call }
+    error = assert_raises(ArgumentError) { op.new.call! }
     assert_match(/after_commit requires a block/, error.message)
   end
 
@@ -415,7 +415,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal "done", result
     assert_equal [:committed], log
     assert_equal 1, TestModel.count
@@ -434,13 +434,13 @@ class TestOperationTransaction < Minitest::Test
     outer_op = build_operation do
       define_method(:perform) do
         TestModel.create!(name: "Outer")
-        inner_op.new.call
+        inner_op.new.call!
         after_commit { log << :outer_committed }
         log << :outer_perform_done
       end
     end
 
-    outer_op.new.call
+    outer_op.new.call!
     assert_equal %i[outer_perform_done inner_committed outer_committed], log
     assert_equal 2, TestModel.count
   end
@@ -457,12 +457,12 @@ class TestOperationTransaction < Minitest::Test
 
     outer_op = build_operation do
       define_method(:perform) do
-        inner_op.new.call
+        inner_op.new.call!
         raise "outer failed"
       end
     end
 
-    assert_raises(RuntimeError) { outer_op.new.call }
+    assert_raises(RuntimeError) { outer_op.new.call! }
     assert_empty log
     assert_equal 0, TestModel.count
   end
@@ -481,12 +481,12 @@ class TestOperationTransaction < Minitest::Test
 
     outer_op = build_operation do
       define_method(:perform) do
-        inner_op.new.call
+        inner_op.new.call!
         log << :outer_done
       end
     end
 
-    outer_op.new.call
+    outer_op.new.call!
     assert_equal %i[inner_done outer_done inner_committed], log
   end
 
@@ -503,12 +503,12 @@ class TestOperationTransaction < Minitest::Test
 
     outer_op = build_operation do
       define_method(:perform) do
-        inner_op.new.call
+        inner_op.new.call!
         raise "outer failed"
       end
     end
 
-    assert_raises(RuntimeError) { outer_op.new.call }
+    assert_raises(RuntimeError) { outer_op.new.call! }
     assert_empty log
   end
 
@@ -523,7 +523,7 @@ class TestOperationTransaction < Minitest::Test
     end
 
     ActiveRecord::Base.transaction do
-      op.new.call
+      op.new.call!
       raise ActiveRecord::Rollback
     end
 
@@ -542,7 +542,7 @@ class TestOperationTransaction < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
 
     assert_equal [:committed], log
   end
@@ -559,7 +559,7 @@ class TestOperationTransaction < Minitest::Test
     end
 
     ActiveRecord::Base.transaction do
-      op.new.call
+      op.new.call!
       raise ActiveRecord::Rollback
     end
 

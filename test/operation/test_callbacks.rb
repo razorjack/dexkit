@@ -18,7 +18,7 @@ class TestOperationCallbacks < Minitest::Test
       define_method(:setup_step) { log << :setup }
       define_method(:perform) { log << :perform }
     end
-    op1.new.call
+    op1.new.call!
     assert_equal [:setup, :perform], log
 
     # Lambda
@@ -28,7 +28,7 @@ class TestOperationCallbacks < Minitest::Test
       before callable
       define_method(:perform) { log << :perform }
     end
-    op2.new.call
+    op2.new.call!
     assert_equal [:before, :perform], log
 
     # Block
@@ -37,7 +37,7 @@ class TestOperationCallbacks < Minitest::Test
       before { log << :before }
       define_method(:perform) { log << :perform }
     end
-    op3.new.call
+    op3.new.call!
     assert_equal [:before, :perform], log
   end
 
@@ -48,7 +48,7 @@ class TestOperationCallbacks < Minitest::Test
       before { log << :second }
       define_method(:perform) { log << :perform }
     end
-    op.new.call
+    op.new.call!
     assert_equal [:first, :second, :perform], log
   end
 
@@ -58,8 +58,8 @@ class TestOperationCallbacks < Minitest::Test
       before { error!(:invalid) if name == "bad" }
       def perform = "ok"
     end
-    assert_raises(Dex::Error) { op.new(name: "bad").call }
-    assert_equal "ok", op.new(name: "good").call
+    assert_raises(Dex::Error) { op.new(name: "bad").call! }
+    assert_equal "ok", op.new(name: "good").call!
   end
 
   def test_before_error_prevents_perform
@@ -68,7 +68,7 @@ class TestOperationCallbacks < Minitest::Test
       before { error!(:stopped) }
       define_method(:perform) { log << :performed }
     end
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_empty log
   end
 
@@ -83,7 +83,7 @@ class TestOperationCallbacks < Minitest::Test
       define_method(:finish_step) { log << :finish }
       define_method(:perform) { log << :perform }
     end
-    op1.new.call
+    op1.new.call!
     assert_equal [:perform, :finish], log
 
     # Lambda
@@ -93,7 +93,7 @@ class TestOperationCallbacks < Minitest::Test
       after callable
       define_method(:perform) { log << :perform }
     end
-    op2.new.call
+    op2.new.call!
     assert_equal [:perform, :after], log
 
     # Block
@@ -102,7 +102,7 @@ class TestOperationCallbacks < Minitest::Test
       after { log << :after }
       define_method(:perform) { log << :perform }
     end
-    op3.new.call
+    op3.new.call!
     assert_equal [:perform, :after], log
   end
 
@@ -113,7 +113,7 @@ class TestOperationCallbacks < Minitest::Test
       after { log << :second }
       define_method(:perform) { log << :perform }
     end
-    op.new.call
+    op.new.call!
     assert_equal [:perform, :first, :second], log
   end
 
@@ -123,7 +123,7 @@ class TestOperationCallbacks < Minitest::Test
       after { log << :after }
       define_method(:perform) { raise "boom" }
     end
-    assert_raises(RuntimeError) { op.new.call }
+    assert_raises(RuntimeError) { op.new.call! }
     assert_empty log
   end
 
@@ -142,7 +142,7 @@ class TestOperationCallbacks < Minitest::Test
       }
       define_method(:perform) { log << :perform }
     end
-    op1.new.call
+    op1.new.call!
     assert_equal [:before, :perform, :after], log
 
     # Lambda
@@ -156,7 +156,7 @@ class TestOperationCallbacks < Minitest::Test
       around callable
       define_method(:perform) { log << :perform }
     end
-    op2.new.call
+    op2.new.call!
     assert_equal [:before, :perform, :after], log
   end
 
@@ -175,7 +175,7 @@ class TestOperationCallbacks < Minitest::Test
       }
       define_method(:perform) { log << :perform }
     end
-    op.new.call
+    op.new.call!
     assert_equal [:outer_start, :inner_start, :perform, :inner_end, :outer_end], log
   end
 
@@ -185,7 +185,7 @@ class TestOperationCallbacks < Minitest::Test
       around { |_cont| log << :short_circuit }
       define_method(:perform) { log << :perform }
     end
-    op.new.call
+    op.new.call!
     assert_equal [:short_circuit], log
   end
 
@@ -202,12 +202,12 @@ class TestOperationCallbacks < Minitest::Test
     child = build_operation(parent: parent) do
       before { log << :child }
     end
-    child.new.call
+    child.new.call!
     assert_equal [:parent, :child, :perform], log
 
     # Parent unaffected by child callbacks
     log.clear
-    parent.new.call
+    parent.new.call!
     assert_equal [:parent, :perform], log
   end
 
@@ -227,7 +227,7 @@ class TestOperationCallbacks < Minitest::Test
       after { log << :after2 }
       define_method(:perform) { log << :perform }
     end
-    op.new.call
+    op.new.call!
     assert_equal [:around_start, :before1, :before2, :perform, :after1, :after2, :around_end], log
   end
 
@@ -238,7 +238,7 @@ class TestOperationCallbacks < Minitest::Test
       before { error!(:aborted) }
       define_method(:perform) { TestModel.create!(name: "Should not exist") }
     end
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -247,7 +247,7 @@ class TestOperationCallbacks < Minitest::Test
       before { error!(:stopped) }
       def perform = "ok"
     end
-    result = op.new.safe.call
+    result = op.new.call
     assert result.error?
     assert_equal :stopped, result.code
   end

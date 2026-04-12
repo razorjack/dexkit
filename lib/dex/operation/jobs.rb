@@ -13,7 +13,7 @@ module Dex
             klass = class_name.constantize
             op = klass.new(**klass.send(:_coerce_serialized_hash, params))
             op.instance_variable_set(:@_dex_meta, meta) if meta
-            Dex::Trace.restore(trace) { op.call }
+            Dex::Trace.restore(trace) { op.call! }
           end
         end)
       when :TicketJob
@@ -30,7 +30,7 @@ module Dex
 
             safe_update(record, status: "running")
 
-            result = Dex::Trace.restore(trace) { op.call }
+            result = Dex::Trace.restore(trace) { op.call! }
             safe_update(record,
               status: "completed",
               result: Operation::ResultCoder.encode(result, klass))

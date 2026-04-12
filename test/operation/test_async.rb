@@ -244,7 +244,7 @@ class TestOperationAsync < Minitest::Test
 
     perform_enqueued_jobs do
       Dex::Trace.start(actor: { type: :user, id: 7 }) do
-        AsyncTraceParent.new(name: "Ada").call
+        AsyncTraceParent.new(name: "Ada").call!
       end
     end
 
@@ -315,7 +315,7 @@ class TestOperationAsync < Minitest::Test
     end
 
     assert_raises(Literal::TypeError) do
-      TestStrictOp.new(due: "2025-06-15").call
+      TestStrictOp.new(due: "2025-06-15").call!
     end
   end
 

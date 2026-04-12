@@ -16,7 +16,7 @@ module Dex
 
         define_method(:execute) do |**params|
           coerced = params.transform_keys(&:to_sym)
-          result = op.new(**coerced).safe.call
+          result = op.new(**coerced).call
           case result
           when Dex::Ok
             value = result.value

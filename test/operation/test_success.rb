@@ -14,7 +14,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_equal 42, op.new.call
+    assert_equal 42, op.new.call!
   end
 
   def test_success_with_kwargs
@@ -24,7 +24,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal({ name: "John", age: 30 }, result)
   end
 
@@ -35,7 +35,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_nil op.new.call
+    assert_nil op.new.call!
   end
 
   def test_success_short_circuits
@@ -48,7 +48,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal "done", result
     assert_equal [:before], log
   end
@@ -65,7 +65,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_equal "early exit", op.new.call
+    assert_equal "early exit", op.new.call!
   end
 
   def test_success_with_safe_returns_ok
@@ -75,7 +75,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
     assert outcome.ok?
     assert_equal 42, outcome.value
   end
@@ -88,7 +88,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal 1, TestModel.count
     assert_equal "Committed", TestModel.last.name
   end
@@ -103,7 +103,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal [:perform, :after], log
   end
 
@@ -121,7 +121,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal [:around_pre, :perform, :around_post], log
   end
 
@@ -135,7 +135,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_equal [:perform], log
   end
 
@@ -153,7 +153,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_equal [:around_pre, :perform], log
   end
 
@@ -165,7 +165,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    assert_raises(Dex::Error) { op.new.call }
+    assert_raises(Dex::Error) { op.new.call! }
     assert_equal 0, TestModel.count
   end
 
@@ -176,7 +176,7 @@ class TestOperationSuccess < Minitest::Test
       end
     end
 
-    outcome = op.new.safe.call
+    outcome = op.new.call
     assert outcome.error?
     assert_equal :not_found, outcome.code
   end

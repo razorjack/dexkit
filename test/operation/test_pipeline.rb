@@ -126,7 +126,7 @@ class TestOperationPipeline < Minitest::Test
       def perform = "done"
     end
 
-    result = op.new.call
+    result = op.new.call!
     assert_equal "done", result
     assert_equal %i[before after], log
   end
@@ -148,7 +148,7 @@ class TestOperationPipeline < Minitest::Test
       end
     end
 
-    op.new.call
+    op.new.call!
     assert_equal %i[audit perform], log
   end
 
@@ -204,7 +204,7 @@ class TestOperationPipeline < Minitest::Test
     assert_equal parent_layer_count, parent.pipeline.layers.size
     assert_equal parent_layer_count + 1, child.pipeline.layers.size
 
-    child.new.call
+    child.new.call!
     assert_equal [:extra], log
   end
 
@@ -302,7 +302,7 @@ class TestOperationPipeline < Minitest::Test
     end
 
     assert_equal "hello", op.settings_for(:custom)[:value]
-    result = op.new.call
+    result = op.new.call!
     assert_equal "done", result
   end
 end

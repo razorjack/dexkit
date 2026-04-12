@@ -4,7 +4,7 @@ description: Dex::Operation error handling — declare error codes, halt with er
 
 # Error Handling
 
-Operations provide structured error handling through `error!`, `success!`, and `rescue_from`. All of these integrate with transactions (errors roll back) and [Ok / Err](/operation/safe-mode) (errors become `Err`).
+Operations provide structured error handling through `error!`, `success!`, and `rescue_from`. All of these integrate with transactions (errors roll back) and the [Call & Results](/operation/calling-convention) convention (errors become `Err` in `call`, raise in `call!`).
 
 ## error!
 
@@ -131,19 +131,18 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 - The original exception is available in `details[:original]`
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
 - Unregistered exceptions propagate normally
-- Works naturally with `.safe` and transactions
+- Works naturally with `call` and transactions
 - Handlers inherit from parent classes; later declarations take priority
 
 ```ruby
 include Dex::Match
 
-result = Order::Charge.new(amount: 100).safe.call
-case result
+case Order::Charge.call(amount: 100)
 in Ok
   # charge succeeded
-in Err(code: :card_declined)
-  notify_user(result.message)
-in Err(code:, message:)
+in Err(code: :card_declined, message:)
+  notify_user(message)
+in Err(code:)
   retry_later   # :rate_limited, :provider_error
 end
 ```
