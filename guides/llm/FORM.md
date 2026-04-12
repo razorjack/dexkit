@@ -44,6 +44,24 @@ end
 
 ---
 
+## App Base Class
+
+Canonical path `app/forms/form.rb`, named `Form` — bare singular, no `Application` prefix. Subclasses: `class Employee::Form < Form`. Ruby constant resolution works because `< Form` evaluates in empty lexical scope and finds top-level `::Form`. Most forms inherit directly from `Dex::Form` until a shared concern shows up. Qualify on collision: `class MyApp::Form < Dex::Form`.
+
+```ruby
+# app/forms/form.rb
+class Form < Dex::Form
+  # shared normalizations, validators, context mappings
+end
+
+# app/forms/employee/form.rb
+class Employee::Form < Form
+  field :email, :string
+end
+```
+
+---
+
 ## Declaring Fields
 
 ### `field` — required

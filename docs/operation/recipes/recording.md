@@ -56,8 +56,8 @@ end
 ## The layer
 
 ```ruby
-# app/operation_layers/recording.rb
-module MyApp
+# app/lib/layers/recording.rb
+module Layers
   class Recording < Dex::Layer
     module DSL
       def record(enabled = true, params: true, result: true)
@@ -123,8 +123,8 @@ end
 Wire globally:
 
 ```ruby
-class ApplicationOperation < Dex::Operation
-  use MyApp::Recording
+class Operation < Dex::Operation
+  use Layers::Recording
   record
 end
 ```
@@ -133,7 +133,7 @@ Or selectively:
 
 ```ruby
 class Payment::Capture < Dex::Operation
-  use MyApp::Recording
+  use Layers::Recording
   record params: true, result: true
 
   prop :order_id, Integer
@@ -144,7 +144,7 @@ end
 Turn off for a specific subclass:
 
 ```ruby
-class PageView::Track < ApplicationOperation
+class PageView::Track < Operation
   record false  # too noisy to record
 end
 ```
@@ -162,7 +162,7 @@ class RecordingTest < Minitest::Test
 
   def test_records_successful_call
     op = Class.new(Dex::Operation) do
-      use MyApp::Recording
+      use Layers::Recording
       record
       prop :order_id, Integer
       def perform = { order_id: order_id, status: "shipped" }
@@ -178,7 +178,7 @@ class RecordingTest < Minitest::Test
 
   def test_records_business_error
     op = Class.new(Dex::Operation) do
-      use MyApp::Recording
+      use Layers::Recording
       record
       error :rejected
       def perform = error!(:rejected, "nope")

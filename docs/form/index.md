@@ -85,6 +85,25 @@ Rails form builders work great when a form maps directly to a single model. But 
 
 `Dex::Form` handles holding, normalizing, and validating form data. It does not handle persistence or record-to-form mapping – those are your responsibility, and the [Conventions](/form/conventions) page shows clean patterns for both.
 
+## Your app's Form base class
+
+When several forms share configuration – a normalization, a shared validator, a context mapping – hoist it onto a shared base. The canonical home is `app/forms/form.rb`, named just `Form`:
+
+```ruby
+# app/forms/form.rb
+class Form < Dex::Form
+  # shared configuration
+end
+
+# app/forms/employee/form.rb
+class Employee::Form < Form
+  field :email, :string
+  # ...
+end
+```
+
+`class Employee::Form < Form` looks visually doubled but resolves unambiguously – `< Form` evaluates in empty lexical scope and finds top-level `::Form`. Zeitwerk loads it from `app/forms/form.rb`. Most apps don't need this base – inherit directly from `Dex::Form` until a shared concern shows up.
+
 ## What's next
 
 - [Fields & Normalization](/form/attributes) – declaring fields, type casting, and transforming values

@@ -34,6 +34,25 @@ end
 
 ---
 
+## App Base Class
+
+Canonical path `app/queries/query.rb`, named `Query` — bare singular, no `Application` prefix. Subclasses: `class Employee::Query < Query`. Most queries inherit directly from `Dex::Query` until a shared concern (e.g., a tenant context mapping) shows up. Qualify on collision: `class MyApp::Query < Dex::Query`.
+
+```ruby
+# app/queries/query.rb
+class Query < Dex::Query
+  context tenant: :current_tenant
+end
+
+# app/queries/employee/query.rb
+class Employee::Query < Query
+  scope { Employee.all }
+  # ...
+end
+```
+
+---
+
 ## Defining Queries
 
 Queries declare a base scope, typed props for filter inputs, filter strategies, and sort columns.

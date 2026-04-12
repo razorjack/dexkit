@@ -259,13 +259,13 @@ contract.guards
 Guards inherit from the parent class. Parent guards run first, child guards are appended:
 
 ```ruby
-class BaseOperation < Dex::Operation
+class Operation < Dex::Operation
   guard :unauthorized do
     !user.admin?
   end
 end
 
-class Order::Cancel < BaseOperation
+class Order::Cancel < Operation
   guard :already_shipped, "Cannot cancel a shipped order" do
     order.shipped?
   end

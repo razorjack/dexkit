@@ -34,26 +34,34 @@ Employee::Onboard.pipeline.layers
 
 A layer is a class that inherits from `Dex::Layer` and defines `call(ctx, &next_step)`. Call `next_step.call` to proceed down the pipeline. This is the same pattern as Rack middleware.
 
+### Where layers live
+
+Custom layers are app-specific plumbing, not portable library code – they close over your AR models, `Rails.logger`, and gem-specific APIs. The canonical home is `app/lib/layers/`, namespaced under `Layers::`. Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier tells a reader "this is pipeline wiring" at a glance.
+
 ### Instrumentation
 
 A minimal layer that emits `ActiveSupport::Notifications` events, letting you hook into every operation from the outside – for logging, metrics, or APM:
 
 ```ruby
-class InstrumentationLayer < Dex::Layer
-  def call(ctx, &next_step)
-    ActiveSupport::Notifications.instrument(
-      "dex.operation",
-      operation: ctx.operation.class.name
-    ) { next_step.call }
+# app/lib/layers/instrumentation.rb
+module Layers
+  class Instrumentation < Dex::Layer
+    def call(ctx, &next_step)
+      ActiveSupport::Notifications.instrument(
+        "dex.operation",
+        operation: ctx.operation.class.name
+      ) { next_step.call }
+    end
   end
 end
 
-class ApplicationOperation < Dex::Operation
-  use InstrumentationLayer, at: :outer
+# app/operations/operation.rb
+class Operation < Dex::Operation
+  use Layers::Instrumentation, at: :outer
 end
 ```
 
-Every operation inheriting from `ApplicationOperation` now emits instrumentation events. Subscribe to them anywhere:
+Every operation inheriting from `Operation` now emits instrumentation events. Subscribe to them anywhere:
 
 ```ruby
 ActiveSupport::Notifications.subscribe("dex.operation") do |*, payload|
@@ -66,27 +74,30 @@ end
 A more advanced layer with a class-level DSL for configuration:
 
 ```ruby
-class RateLimitLayer < Dex::Layer
-  module DSL
-    def rate_limit(key, max:, period:)
-      set(:rate_limit, key: key, max: max, period: period)
+# app/lib/layers/rate_limit.rb
+module Layers
+  class RateLimit < Dex::Layer
+    module DSL
+      def rate_limit(key, max:, period:)
+        set(:rate_limit, key: key, max: max, period: period)
+      end
     end
-  end
 
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:rate_limit)
-    return next_step.call unless settings[:key]
+    def call(ctx, &next_step)
+      settings = ctx.operation.class.settings_for(:rate_limit)
+      return next_step.call unless settings[:key]
 
-    if RateLimiter.exceeded?(settings[:key])
-      ctx.operation.send(:error!, :rate_limited)
-    else
-      next_step.call
+      if RateLimiter.exceeded?(settings[:key])
+        ctx.operation.send(:error!, :rate_limited)
+      else
+        next_step.call
+      end
     end
   end
 end
 
-class ApiOperation < Dex::Operation
-  use RateLimitLayer
+class Api::Fetch < Dex::Operation
+  use Layers::RateLimit
 
   rate_limit "api", max: 100, period: 1.minute
 
@@ -121,7 +132,7 @@ use MyLayer, after: :rescue
 Layer names are derived from the class name (converting `CamelCase` to `snake_case`). Override with `as:`:
 
 ```ruby
-use MyLayer, as: :rate_limit
+use Layers::Telemetry, as: :rate_limit
 ```
 
 ## Removing middleware
@@ -129,7 +140,7 @@ use MyLayer, as: :rate_limit
 Pipeline layers can be removed by name:
 
 ```ruby
-class LightweightOperation < Dex::Operation
+class PublicRead < Dex::Operation
   pipeline.remove(:guard)
 end
 ```
@@ -139,11 +150,13 @@ end
 Each layer receives a context (`ctx`) and a block (`next_step`). Call `next_step.call` to continue execution. If it doesn't call `next_step`, the inner layers – including `perform` – are never called.
 
 ```ruby
-class MyLayer < Dex::Layer
-  def call(ctx, &next_step)
-    # before logic
-    next_step.call
-    # after logic
+module Layers
+  class Audit < Dex::Layer
+    def call(ctx, &next_step)
+      # before logic
+      next_step.call
+      # after logic
+    end
   end
 end
 ```
@@ -155,33 +168,35 @@ The `ctx` is a `Dex::Execution` object with `ctx.operation` (the operation insta
 A layer can have up to four parts:
 
 ```ruby
-class MetricsLayer < Dex::Layer
-  # 1. DSL – class-level declarations, extended onto Operation
-  module DSL
-    def metrics(enabled = true, tags: [])
-      set(:metrics, enabled: enabled, tags: tags)
+module Layers
+  class Metrics < Dex::Layer
+    # 1. DSL – class-level declarations, extended onto Operation
+    module DSL
+      def metrics(enabled = true, tags: [])
+        set(:metrics, enabled: enabled, tags: tags)
+      end
     end
-  end
 
-  # 2. InstanceMethods – user-facing methods, included into Operation
-  # module InstanceMethods
-  #   def add_metric_tag(tag) ...
-  # end
+    # 2. InstanceMethods – user-facing methods, included into Operation
+    # module InstanceMethods
+    #   def add_metric_tag(tag) ...
+    # end
 
-  # 3. Runtime – wraps execution
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:metrics)
-    return next_step.call unless settings[:enabled]
+    # 3. Runtime – wraps execution
+    def call(ctx, &next_step)
+      settings = ctx.operation.class.settings_for(:metrics)
+      return next_step.call unless settings[:enabled]
 
-    StatsD.measure("op.#{ctx.operation.class.name}") do
-      next_step.call
+      StatsD.measure("op.#{ctx.operation.class.name}") do
+        next_step.call
+      end
     end
-  end
 
-  # 4. Introspection – shows up in explain output
-  def explain(ctx)
-    s = ctx.operation.class.settings_for(:metrics)
-    s[:enabled] ? { enabled: true, tags: s[:tags] } : nil
+    # 4. Introspection – shows up in explain output
+    def explain(ctx)
+      s = ctx.operation.class.settings_for(:metrics)
+      s[:enabled] ? { enabled: true, tags: s[:tags] } : nil
+    end
   end
 end
 ```

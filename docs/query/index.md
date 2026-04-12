@@ -170,3 +170,22 @@ end
 ```
 
 Parent registries are duplicated on inheritance, so subclass changes don't affect the parent.
+
+## Your app's Query base class
+
+When several queries share configuration – a tenant context mapping, a shared filter, a base scope contract – hoist it onto a shared base. The canonical home is `app/queries/query.rb`, named just `Query`:
+
+```ruby
+# app/queries/query.rb
+class Query < Dex::Query
+  context tenant: :current_tenant
+end
+
+# app/queries/employee/query.rb
+class Employee::Query < Query
+  scope { Employee.all }
+  # ...
+end
+```
+
+`class Employee::Query < Query` resolves unambiguously – `< Query` evaluates in empty lexical scope and finds top-level `::Query`. Most apps don't need this base – inherit directly from `Dex::Query` until a shared concern shows up.

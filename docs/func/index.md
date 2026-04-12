@@ -289,6 +289,22 @@ This pattern shines because:
 - **Errors surface early** – the Func catches business rule violations
   before any side effects happen
 
+## Your app's Func base class
+
+Funcs rarely need a shared base – they're computations with no layers, no callbacks, and no transaction machinery. But if several funcs share a context mapping or description style, the canonical home is `app/funcs/func.rb`, named just `Func`:
+
+```ruby
+# app/funcs/func.rb
+class Func < Dex::Func
+  context :locale
+end
+
+# app/funcs/shipping/estimate.rb
+class Shipping::Estimate < Func
+  # ...
+end
+```
+
 ## Context
 
 Funcs support the same `context` DSL as Operation:

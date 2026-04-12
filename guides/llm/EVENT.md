@@ -40,6 +40,40 @@ Same types as Operation — `String`, `Integer`, `_Integer(1..)`, `_Array(String
 
 ---
 
+## App Base Classes
+
+- **Events** rarely need a shared base — they're value objects. If one is useful, the canonical home is `app/events/event.rb`, named `Event`.
+- **Handlers** more often do (shared transaction default, metrics layer, global callbacks). Canonical home is `app/event_handlers/handler.rb`, named `Handler`.
+
+```ruby
+# app/events/event.rb
+class Event < Dex::Event
+end
+
+# app/event_handlers/handler.rb
+class Handler < Dex::Event::Handler
+  transaction
+end
+
+class Order::Placed < Event
+  prop :order_id, Integer
+end
+
+class NotifyWarehouse < Handler
+  on Order::Placed
+  mode :async
+  retries 3
+
+  def perform
+    WarehouseApi.notify(event.order_id)
+  end
+end
+```
+
+Bare singular names — no `Application` prefix. The file path carries the signal. Most events inherit directly from `Dex::Event`, and many apps never need a `Handler` base either. Qualify on collision: `class MyApp::Event < Dex::Event`, `class MyApp::Handler < Dex::Event::Handler`.
+
+---
+
 ## Publishing
 
 ```ruby

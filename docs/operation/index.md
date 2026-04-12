@@ -73,11 +73,11 @@ You can also halt early with `success!` or `error!` – see [Error Handling](/op
 Operations are regular Ruby classes, so inheritance works as expected:
 
 ```ruby
-class BaseOperation < Dex::Operation
+class Read < Dex::Operation
   transaction false  # disable transactions for all children
 end
 
-class ReadOperation < BaseOperation
+class Employee::Find < Read
   prop :id, Integer
 
   def perform
@@ -87,6 +87,26 @@ end
 ```
 
 Settings, callbacks, error declarations, and pipeline steps all inherit from parent classes. Child classes can override or extend anything.
+
+## Your app's Operation base class
+
+When several operations share configuration – a callback, a guard, a custom layer – hoist it onto a shared base class. The canonical home is `app/operations/operation.rb`, and the canonical name is just `Operation`:
+
+```ruby
+# app/operations/operation.rb
+class Operation < Dex::Operation
+  # shared configuration goes here
+end
+
+# app/operations/order/place.rb
+class Order::Place < Operation
+  # ...
+end
+```
+
+`class Order::Place < Operation` reads like the code you'd want to write. The file path (`app/operations/operation.rb`) carries the "this is your app's base" signal – no `Application` prefix needed.
+
+If a top-level `Operation` collides with another gem's constant, qualify it: `class MyApp::Operation < Dex::Operation`, and have subclasses inherit from `MyApp::Operation`. But default to the bare name – most apps don't collide.
 
 ::: tip Computations?
 If your class computes a value – no database writes, no external API calls – see [Dex::Func](/func/). Same props, same errors, same `call` – but without transactions, callbacks, or async. The minimal surface tells readers "this class computes, it doesn't mutate."

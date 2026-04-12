@@ -198,12 +198,12 @@ Order::Place.context_mappings
 Child classes inherit parent context mappings and can add their own:
 
 ```ruby
-class BaseOperation < Dex::Operation
+class Operation < Dex::Operation
   prop :customer, _Ref(Customer)
   context customer: :current_customer
 end
 
-class Order::Place < BaseOperation
+class Order::Place < Operation
   prop :locale, Symbol
   context :locale   # adds to parent's mappings
 end

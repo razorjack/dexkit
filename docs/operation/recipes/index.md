@@ -27,11 +27,13 @@ Every recipe in this section follows the same template:
 
 ## Where to put recipe code
 
-Recipes are your code, so they live in your app – not in dexkit. A natural home is `app/operation_layers/` or `lib/operation_layers/`. If every operation in your app uses the layer, wire it on a shared base class:
+Recipes are your code, so they live in your app – not in dexkit. The canonical home is `app/lib/layers/`, with classes namespaced under `Layers::`. Zeitwerk autoloads `app/lib/` out of the box, `Layers::` signals "pipeline wiring" at a glance, and the folder stays out of `app/` proper – layers are app-specific plumbing, not domain code.
+
+If every operation uses the layer, wire it on your app's operation base class (`app/operations/operation.rb`):
 
 ```ruby
-class ApplicationOperation < Dex::Operation
-  use MyApp::Lock
+class Operation < Dex::Operation
+  use Layers::AdvisoryLock
 end
 ```
 

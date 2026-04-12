@@ -131,11 +131,11 @@ end
 Callbacks inherit from parent classes. Parent callbacks run first, then child callbacks:
 
 ```ruby
-class BaseOperation < Dex::Operation
+class Operation < Dex::Operation
   before { Rails.logger.info "Base before" }
 end
 
-class ChildOperation < BaseOperation
+class Order::Place < Operation
   before { Rails.logger.info "Child before" }
 
   def perform

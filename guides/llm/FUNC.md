@@ -47,6 +47,12 @@ Shipping::Estimate.call!(cart: cart, destination: "US")          # raw value or 
 
 ---
 
+## App Base Class
+
+Funcs rarely need a shared base — no layers, no callbacks, no transaction machinery to hoist. If a shared context mapping or description style justifies one, the canonical path is `app/funcs/func.rb`, named `Func` (bare singular). Subclasses: `class Shipping::Estimate < Func`. Qualify on collision: `class MyApp::Func < Dex::Func`. Most funcs inherit directly from `Dex::Func`.
+
+---
+
 ## Properties
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`cart`, `destination`). Invalid values raise `Literal::TypeError`.

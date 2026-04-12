@@ -114,11 +114,11 @@ Employee::Onboard.contract.to_h
 Contracts inherit from parent classes. A child class's declared errors are merged with the parent's:
 
 ```ruby
-class BaseOperation < Dex::Operation
+class Operation < Dex::Operation
   error :unauthorized
 end
 
-class Employee::Onboard < BaseOperation
+class Employee::Onboard < Operation
   error :email_taken
 
   def perform

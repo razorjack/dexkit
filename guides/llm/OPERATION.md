@@ -45,6 +45,31 @@ CreateUser.new(email: "a@b.com", name: "Alice").async.call   # background job �
 
 ---
 
+## App Base Class
+
+When multiple operations share configuration (callbacks, guards, custom layers), hoist onto a shared base class.
+
+- **Canonical path:** `app/operations/operation.rb`
+- **Canonical name:** `Operation` (bare singular — no `Application` prefix)
+
+```ruby
+# app/operations/operation.rb
+class Operation < Dex::Operation
+  # shared callbacks, guards, layers
+end
+
+# app/operations/order/place.rb
+class Order::Place < Operation
+  # ...
+end
+```
+
+Most operations inherit directly from `Dex::Operation` until a shared concern shows up. If top-level `Operation` collides with a gem constant, qualify it: `class MyApp::Operation < Dex::Operation`, then `class Order::Place < MyApp::Operation`.
+
+Custom layers live in `app/lib/layers/` under the `Layers::*` namespace — see the Pipeline section.
+
+---
+
 ## Properties
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`.
@@ -650,35 +675,41 @@ Each layer wraps execution with `call(ctx, &next_step)`. The `ctx` is a `Dex::Ex
 
 ### Custom Layers
 
-Add custom behavior by subclassing `Dex::Layer`:
+Add custom behavior by subclassing `Dex::Layer`. Canonical home is `app/lib/layers/`, namespaced under `Layers::` – Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier signals "pipeline wiring":
 
 ```ruby
-class MyApp::RecordingLayer < Dex::Layer
-  module DSL
-    def record(**options)
-      set(:recording, **options)
+# app/lib/layers/recording.rb
+module Layers
+  class Recording < Dex::Layer
+    module DSL
+      def record(**options)
+        set(:recording, **options)
+      end
     end
-  end
 
-  def call(ctx, &next_step)
-    capture_outcome(next_step) do |outcome|
-      persist(ctx, outcome)
+    def call(ctx, &next_step)
+      capture_outcome(next_step) do |outcome|
+        persist(ctx, outcome)
+      end
     end
-  end
 
-  def explain(ctx)
-    { enabled: true }
+    def explain(ctx)
+      { enabled: true }
+    end
   end
 end
 ```
 
-Register with `use`:
+Register with `use` on your app's operation base class (canonical home `app/operations/operation.rb`, named just `Operation`):
 
 ```ruby
-class ApplicationOperation < Dex::Operation
-  use MyApp::RecordingLayer, before: :transaction
+# app/operations/operation.rb
+class Operation < Dex::Operation
+  use Layers::Recording, before: :transaction
 end
 ```
+
+Subclasses inherit via `class Order::Place < Operation`. The file path carries the "this is your app's base" signal – no `Application` prefix needed. If a top-level `Operation` collides with another gem, qualify it: `class MyApp::Operation < Dex::Operation`.
 
 ### Layer Primitives
 
@@ -697,28 +728,31 @@ end
 **Recording layer** — persist every execution to a database table:
 
 ```ruby
-class MyApp::RecordingLayer < Dex::Layer
-  module DSL
-    def record(result: true, params: true)
-      set(:recording, enabled: true, result: result, params: params)
+# app/lib/layers/recording.rb
+module Layers
+  class Recording < Dex::Layer
+    module DSL
+      def record(result: true, params: true)
+        set(:recording, enabled: true, result: result, params: params)
+      end
     end
-  end
 
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:recording)
-    return next_step.call unless settings[:enabled]
+    def call(ctx, &next_step)
+      settings = ctx.operation.class.settings_for(:recording)
+      return next_step.call unless settings[:enabled]
 
-    capture_outcome(next_step) do |outcome|
-      attrs = { name: ctx.operation.class.name, status: outcome[:status].to_s }
-      attrs[:params] = ctx.operation.props_to_h if settings[:params]
-      if outcome[:status] == :completed && settings[:result]
-        attrs[:result] = Operation::ResultCoder.encode(outcome[:result], ctx.operation.class)
+      capture_outcome(next_step) do |outcome|
+        attrs = { name: ctx.operation.class.name, status: outcome[:status].to_s }
+        attrs[:params] = ctx.operation.props_to_h if settings[:params]
+        if outcome[:status] == :completed && settings[:result]
+          attrs[:result] = Operation::ResultCoder.encode(outcome[:result], ctx.operation.class)
+        end
+        if outcome[:status] == :error
+          attrs[:error_code] = outcome[:code].to_s
+          attrs[:error_message] = outcome[:message]
+        end
+        OperationRecord.create!(attrs)
       end
-      if outcome[:status] == :error
-        attrs[:error_code] = outcome[:code].to_s
-        attrs[:error_message] = outcome[:message]
-      end
-      OperationRecord.create!(attrs)
     end
   end
 end
@@ -727,27 +761,30 @@ end
 **Idempotency layer** — prevent duplicate execution using a scoped key:
 
 ```ruby
-class MyApp::IdempotencyLayer < Dex::Layer
-  module DSL
-    def once(*prop_names, expires_in: nil)
-      set(:once, props: prop_names, expires_in: expires_in)
-    end
-  end
-
-  def call(ctx, &next_step)
-    settings = ctx.operation.class.settings_for(:once)
-    return next_step.call unless settings[:props]
-
-    key = Dex::Id.scope_key(ctx.operation.class.name,
-      **settings[:props].to_h { |p| [p, ctx.operation.public_send(p)] })
-
-    existing = IdempotencyRecord.find_by(idempotency_key: key)
-    if existing && !expired?(existing, settings[:expires_in])
-      return replay_outcome(existing, ctx.operation.class)
+# app/lib/layers/idempotency.rb
+module Layers
+  class Idempotency < Dex::Layer
+    module DSL
+      def once(*prop_names, expires_in: nil)
+        set(:once, props: prop_names, expires_in: expires_in)
+      end
     end
 
-    capture_outcome(next_step) do |outcome|
-      IdempotencyRecord.create!(idempotency_key: key, **outcome_to_attrs(outcome))
+    def call(ctx, &next_step)
+      settings = ctx.operation.class.settings_for(:once)
+      return next_step.call unless settings[:props]
+
+      key = Dex::Id.scope_key(ctx.operation.class.name,
+        **settings[:props].to_h { |p| [p, ctx.operation.public_send(p)] })
+
+      existing = IdempotencyRecord.find_by(idempotency_key: key)
+      if existing && !expired?(existing, settings[:expires_in])
+        return replay_outcome(existing, ctx.operation.class)
+      end
+
+      capture_outcome(next_step) do |outcome|
+        IdempotencyRecord.create!(idempotency_key: key, **outcome_to_attrs(outcome))
+      end
     end
   end
 end

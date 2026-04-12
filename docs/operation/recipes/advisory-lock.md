@@ -26,9 +26,9 @@ gem "with_advisory_lock"
 ```
 
 ```ruby
-# app/operation_layers/lock.rb
-module MyApp
-  class Lock < Dex::Layer
+# app/lib/layers/advisory_lock.rb
+module Layers
+  class AdvisoryLock < Dex::Layer
     module DSL
       def advisory_lock(key = nil, timeout: nil, &block)
         lock_key = block || key
@@ -68,15 +68,15 @@ end
 Wire the layer onto a shared base class, or individual operations:
 
 ```ruby
-class ApplicationOperation < Dex::Operation
-  use MyApp::Lock, before: :transaction
+class Operation < Dex::Operation
+  use Layers::AdvisoryLock, before: :transaction
 end
 ```
 
 Declare the `:lock_timeout` error code on any operation that uses the DSL so the contract stays honest:
 
 ```ruby
-class Order::Fulfill < ApplicationOperation
+class Order::Fulfill < Operation
   prop :order_id, Integer
 
   error :lock_timeout
@@ -104,7 +104,7 @@ advisory_lock "import", timeout: 10    # wait up to 10s then raise
 The lock must acquire **before** the transaction opens, otherwise you're holding a DB transaction open while waiting on a lock. Wire it with `before: :transaction`:
 
 ```ruby
-use MyApp::Lock, before: :transaction
+use Layers::AdvisoryLock, before: :transaction
 ```
 
 Omitting this puts the layer at the innermost position (after the transaction opens), which defeats the purpose.
@@ -139,7 +139,7 @@ class LockTest < Minitest::Test
   def test_lock_key_and_success
     key = nil
     op = Class.new(Dex::Operation) do
-      use MyApp::Lock, before: :transaction
+      use Layers::AdvisoryLock, before: :transaction
       advisory_lock { "order:7" }
       def perform = "done"
     end
@@ -152,7 +152,7 @@ class LockTest < Minitest::Test
 
   def test_timeout_becomes_dex_error
     op = Class.new(Dex::Operation) do
-      use MyApp::Lock, before: :transaction
+      use Layers::AdvisoryLock, before: :transaction
       error :lock_timeout
       advisory_lock "contested"
       def perform = "never"
@@ -184,5 +184,5 @@ end
 ## Variations
 
 - **Re-entrant locks** – `with_advisory_lock` supports nesting; nested calls with the same key are no-ops.
-- **Transaction-scoped locks** – move `use MyApp::Lock, after: :transaction` if you explicitly want the lock held only for the transaction's duration. Most callers don't want this.
+- **Transaction-scoped locks** – move `use Layers::AdvisoryLock, after: :transaction` if you explicitly want the lock held only for the transaction's duration. Most callers don't want this.
 - **Telemetry** – wrap `next_step.call` in `ActiveSupport::Notifications.instrument("operation.lock", key: key)` for observability.

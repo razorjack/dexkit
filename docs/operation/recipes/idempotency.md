@@ -50,8 +50,8 @@ end
 ## The layer
 
 ```ruby
-# app/operation_layers/idempotency.rb
-module MyApp
+# app/lib/layers/idempotency.rb
+module Layers
   class Idempotency < Dex::Layer
     module DSL
       def once(*props, expires_in: nil, &key_block)
@@ -123,13 +123,13 @@ end
 ## DSL usage
 
 ```ruby
-class ApplicationOperation < Dex::Operation
-  use MyApp::Idempotency, before: :transaction
+class Operation < Dex::Operation
+  use Layers::Idempotency, before: :transaction
 end
 ```
 
 ```ruby
-class Payment::Capture < ApplicationOperation
+class Payment::Capture < Operation
   prop :order_id, Integer
   prop :amount_cents, Integer
 
@@ -160,7 +160,7 @@ first == second  # => true (same payment object round-tripped)
 `once` also accepts a block for full control over the key:
 
 ```ruby
-class Webhook::Process < ApplicationOperation
+class Webhook::Process < Operation
   prop :provider_event_id, String
 
   once { "webhook:#{provider_event_id}" }
@@ -176,7 +176,7 @@ end
 Place the layer **before** `transaction`. The idempotency check reads the records table outside any per-operation transaction, and the `capture_outcome` block persists the cached result after the transaction commits – so a rolled-back operation isn't mistakenly cached as "completed".
 
 ```ruby
-use MyApp::Idempotency, before: :transaction
+use Layers::Idempotency, before: :transaction
 ```
 
 ## Testing
@@ -193,7 +193,7 @@ class IdempotencyTest < Minitest::Test
   def test_second_call_replays_cached_result
     counter = 0
     op = Class.new(Dex::Operation) do
-      use MyApp::Idempotency, before: :transaction
+      use Layers::Idempotency, before: :transaction
       prop :order_id, Integer
       once :order_id
       define_method(:perform) do
@@ -211,7 +211,7 @@ class IdempotencyTest < Minitest::Test
 
   def test_cached_error_re_raises
     op = Class.new(Dex::Operation) do
-      use MyApp::Idempotency, before: :transaction
+      use Layers::Idempotency, before: :transaction
       prop :order_id, Integer
       error :rejected
       once :order_id

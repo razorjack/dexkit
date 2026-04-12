@@ -131,6 +131,40 @@ Dex::Event::Handler.export(format: :hash)
 
 Everything works without configuration. Define events, define handlers, publish. Persistence and context capture are opt-in.
 
+## App base classes
+
+When several events or handlers share configuration – a callback, a transaction default, a custom layer on every handler – hoist it onto a shared base class. Canonical homes:
+
+```ruby
+# app/events/event.rb
+class Event < Dex::Event
+  # shared across all events (rare – events are usually just value objects)
+end
+
+# app/event_handlers/handler.rb
+class Handler < Dex::Event::Handler
+  # shared across all handlers (common – transaction default, metrics layer)
+end
+```
+
+Subclasses read naturally:
+
+```ruby
+class Order::Placed < Event
+  prop :order_id, Integer
+end
+
+class NotifyWarehouse < Handler
+  on Order::Placed
+
+  def perform
+    WarehouseApi.notify(event.order_id)
+  end
+end
+```
+
+The file paths carry the "this is your app's base" signal – no `Application` prefix needed. If a top-level `Event` or `Handler` collides with another gem, qualify it (`class MyApp::Event < Dex::Event`). Most apps don't need the handler base – inherit from `Dex::Event::Handler` directly until a shared concern shows up.
+
 ## Loading handlers in Rails
 
 Handlers must be loaded so `on` can register subscriptions. With Zeitwerk, add an initializer:

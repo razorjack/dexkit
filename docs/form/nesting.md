@@ -204,18 +204,18 @@ Dex::Form.export(format: :hash)
 Nested definitions are safely inherited. Adding nested forms to a child class doesn't affect the parent:
 
 ```ruby
-class BaseForm < Dex::Form
+class Order::ShippingForm < Dex::Form
   nested_one :address do
     field :street, :string
   end
 end
 
-class ExtendedForm < BaseForm
+class Order::CheckoutForm < Order::ShippingForm
   nested_one :billing do
     field :card_number, :string
   end
 end
 
-BaseForm._nested_ones.keys     # => [:address]
-ExtendedForm._nested_ones.keys # => [:address, :billing]
+Order::ShippingForm._nested_ones.keys  # => [:address]
+Order::CheckoutForm._nested_ones.keys  # => [:address, :billing]
 ```
