@@ -203,6 +203,21 @@ end
 - Guard names are auto-declared as error codes (no separate `error :unauthorized` needed)
 - Same error code usable with `error!` in `perform`
 
+**Name guards as failure modes, not preconditions.** The guard name becomes the error code, so a positively-framed name produces a backwards error. Think `:unauthorized`, `:out_of_stock`, `:already_published` – not `:authorized`, `:in_stock`, `:draft`. The block always detects the threat; the name must describe that threat.
+
+```ruby
+# Wrong – :authorized fires precisely when user is NOT authorized.
+# Callers see Err(code: :authorized) for the unauthorized case.
+guard :authorized do
+  !user.admin?
+end
+
+# Right – code matches the failure.
+guard :unauthorized do
+  !user.admin?
+end
+```
+
 **Dependencies:** skip dependent guards when a dependency fails:
 
 ```ruby

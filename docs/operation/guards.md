@@ -38,6 +38,25 @@ end
 
 The guard name is the error code. The message is the human-readable description. The block detects the threat – return `true` (or any truthy value) to block execution.
 
+## Name guards as failure modes
+
+Because the guard name becomes the error code, guards must be named for what goes wrong, not for the precondition that should hold. `:out_of_stock` reads correctly at the call site; `:available_stock` reads backwards.
+
+```ruby
+# Wrong – :available_stock fires when product is OUT of stock.
+# Callers see Err(code: :available_stock) for the no-stock case.
+guard :available_stock, "Product must be in stock" do
+  !product.in_stock?
+end
+
+# Right – code matches the failure.
+guard :out_of_stock, "Product must be in stock" do
+  !product.in_stock?
+end
+```
+
+The block always detects the threat (truthy = threat present). The name must describe that threat, not its opposite. If you find yourself writing `guard :authorized { !user.admin? }`, rename to `:unauthorized`. The rule of thumb: read the guard name with "raised when …" in front of it – if that sentence describes the failure, the name is right.
+
 ## Dependencies between guards
 
 When guards depend on each other, use `requires:` to skip dependent guards when a dependency fails:
