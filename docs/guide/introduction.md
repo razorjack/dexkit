@@ -1,18 +1,21 @@
 ---
-description: "An overview of dexkit's four building blocks — operations, events, forms, and queries — and how they work together in a Rails app."
+description: "An overview of dexkit's building blocks – operations, funcs, events, forms, queries, and tools – and how they work together in a Rails app."
 ---
 
 # Introduction
 
-dexkit gives your Rails app typed base classes for operations, funcs, events, forms, and queries – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
+dexkit gives your Rails app typed base classes for operations, funcs, events, forms, queries, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
 
-Five building blocks, each independent – use one or all:
+Six building blocks, each independent – use one or all:
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
 - **[Dex::Func](/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
+- **[Dex::Tool](/tool/)** – turn operations and queries into LLM-callable tools via ruby-llm, typed params and security boundaries included
+
+Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, and Stripe-style prefixed IDs.
 
 ## A quick taste
 
@@ -178,6 +181,9 @@ dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model referenc
 - [Design Philosophy](/guide/philosophy) – why explicit, typed, and mechanically enforced
 - [Installation](/guide/installation) – add the gem and configure your app
 - [Operation Overview](/operation/) – typed service objects
+- [Func Overview](/func/) – side-effect-free computations
 - [Event Overview](/event/) – domain events and handlers
 - [Query Overview](/query/) – declarative filtering and sorting
 - [Form Overview](/form/) – form objects with typed fields
+- [Tool Overview](/tool/) – operations and queries as LLM-callable tools
+- [Registry & Export](/tooling/registry) – introspect and export your API surface

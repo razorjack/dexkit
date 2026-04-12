@@ -29,6 +29,10 @@
 4. Add a new grouped section in `themeConfig.sidebar` with `collapsed` behavior set intentionally.
 5. Update `SECTION_TITLES` and `SECTION_ENTRY_PATHS` in `docs/.vitepress/config.ts` so canonical metadata, structured data, and sitemap priority/changefreq work correctly for the new section.
 
+## Revisiting the Introduction Page
+
+Whenever you add something significant to the docs – a new top-level section, a new building block, a new Extras entry, or any addition that changes the shape of the overall offering – re-evaluate `docs/guide/introduction.md`. The introduction is the front door: it must list every building block, mention the Extras, and point at the new material from "Next steps". Small edits inside an existing section don't require this; structural additions always do.
+
 ## Run and Build
 
 - Dev server: `cd docs && npm run docs:dev`
