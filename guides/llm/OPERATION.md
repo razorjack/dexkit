@@ -675,120 +675,57 @@ Each layer wraps execution with `call(ctx, &next_step)`. The `ctx` is a `Dex::Ex
 
 ### Custom Layers
 
-Add custom behavior by subclassing `Dex::Layer`. Canonical home is `app/lib/layers/`, namespaced under `Layers::` – Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier signals "pipeline wiring":
+Subclass `Dex::Layer` and define `call(ctx, &next_step)`. Canonical home is `app/lib/layers/`, namespaced under `Layers::` – Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier signals "pipeline wiring":
 
 ```ruby
-# app/lib/layers/recording.rb
+# app/lib/layers/instrumentation.rb
 module Layers
-  class Recording < Dex::Layer
-    module DSL
-      def record(**options)
-        set(:recording, **options)
-      end
-    end
-
+  class Instrumentation < Dex::Layer
     def call(ctx, &next_step)
-      capture_outcome(next_step) do |outcome|
-        persist(ctx, outcome)
-      end
-    end
-
-    def explain(ctx)
-      { enabled: true }
+      ActiveSupport::Notifications.instrument(
+        "dex.operation", operation: ctx.operation.class.name
+      ) { next_step.call }
     end
   end
 end
 ```
 
-Register with `use` on your app's operation base class (canonical home `app/operations/operation.rb`, named just `Operation`):
+Register with `use` on your app's operation base class:
 
 ```ruby
 # app/operations/operation.rb
 class Operation < Dex::Operation
-  use Layers::Recording, before: :transaction
+  use Layers::Instrumentation, at: :outer
 end
 ```
 
-Subclasses inherit via `class Order::Place < Operation`. The file path carries the "this is your app's base" signal – no `Application` prefix needed. If a top-level `Operation` collides with another gem, qualify it: `class MyApp::Operation < Dex::Operation`.
+Layers can optionally define a `DSL` module (class-level declarations, extended onto Operation), an `InstanceMethods` module (included into Operation), and an `explain(ctx)` method (appears in `explain` output). `use` accepts `at: :outer | :inner`, `before: :step`, `after: :step`, and `as: :name`.
 
 ### Layer Primitives
 
-`Dex::Layer` provides two primitives for building custom layers that need to observe or replay outcomes:
+`Dex::Layer` provides two helpers for layers that observe or replay outcomes:
 
-**`capture_outcome(next_step) { |outcome| ... }`** — runs the next step, captures the outcome (success, business error, or exception), yields it to your observer block, then re-propagates errors/exceptions so the outer pipeline sees them unchanged. The outcome hash has one of three shapes:
+**`capture_outcome(next_step) { |outcome| ... }`** — runs the next step, captures the outcome, yields it to the block, then re-propagates errors/exceptions unchanged. Outcome shapes:
 
 - `{ status: :completed, result: value }`
 - `{ status: :error, code: :symbol, message: "...", details: ... }`
 - `{ status: :failed, exception: exception }`
 
-**`replay_outcome(record, operation_class)`** — reads a stored outcome from a record-like object and re-injects it into the pipeline. Returns the decoded result on success, raises `Dex::Error` on business error. Only works with terminal statuses (`completed`, `error`). Non-terminal statuses raise `ArgumentError`.
-
-### Custom Layer Examples
-
-**Recording layer** — persist every execution to a database table:
-
 ```ruby
-# app/lib/layers/recording.rb
 module Layers
-  class Recording < Dex::Layer
-    module DSL
-      def record(result: true, params: true)
-        set(:recording, enabled: true, result: result, params: params)
-      end
-    end
-
+  class Audit < Dex::Layer
     def call(ctx, &next_step)
-      settings = ctx.operation.class.settings_for(:recording)
-      return next_step.call unless settings[:enabled]
-
       capture_outcome(next_step) do |outcome|
-        attrs = { name: ctx.operation.class.name, status: outcome[:status].to_s }
-        attrs[:params] = ctx.operation.props_to_h if settings[:params]
-        if outcome[:status] == :completed && settings[:result]
-          attrs[:result] = Operation::ResultCoder.encode(outcome[:result], ctx.operation.class)
-        end
-        if outcome[:status] == :error
-          attrs[:error_code] = outcome[:code].to_s
-          attrs[:error_message] = outcome[:message]
-        end
-        OperationRecord.create!(attrs)
+        AuditLog.record(ctx.operation.class.name, outcome[:status])
       end
     end
   end
 end
 ```
 
-**Idempotency layer** — prevent duplicate execution using a scoped key:
+**`replay_outcome(record, operation_class)`** — re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
 
-```ruby
-# app/lib/layers/idempotency.rb
-module Layers
-  class Idempotency < Dex::Layer
-    module DSL
-      def once(*prop_names, expires_in: nil)
-        set(:once, props: prop_names, expires_in: expires_in)
-      end
-    end
-
-    def call(ctx, &next_step)
-      settings = ctx.operation.class.settings_for(:once)
-      return next_step.call unless settings[:props]
-
-      key = Dex::Id.scope_key(ctx.operation.class.name,
-        **settings[:props].to_h { |p| [p, ctx.operation.public_send(p)] })
-
-      existing = IdempotencyRecord.find_by(idempotency_key: key)
-      if existing && !expired?(existing, settings[:expires_in])
-        return replay_outcome(existing, ctx.operation.class)
-      end
-
-      capture_outcome(next_step) do |outcome|
-        IdempotencyRecord.create!(idempotency_key: key, **outcome_to_attrs(outcome))
-      end
-    end
-  end
-end
-```
+Complete implementations of idempotency, advisory locking, and outcome recording – each ~30–60 lines – live in `docs/operation/recipes/` and are designed to be copied into `app/lib/layers/` wholesale.
 
 ---
 
