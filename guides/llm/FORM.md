@@ -1,5 +1,7 @@
 # Dex::Form — LLM Reference
 
+Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/form/ · Source: https://github.com/razorjack/dexkit
+
 Install with `rake dex:guides` or copy manually to `app/forms/AGENTS.md`.
 
 ---

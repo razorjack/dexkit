@@ -1,5 +1,7 @@
 # Dex::Tool — LLM Reference
 
+Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/tool/ · Source: https://github.com/razorjack/dexkit
+
 Install with `rake dex:guides` or copy manually to `AGENTS.md`.
 
 ---

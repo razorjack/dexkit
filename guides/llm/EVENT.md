@@ -1,5 +1,7 @@
 # Dex::Event — LLM Reference
 
+Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/event/ · Source: https://github.com/razorjack/dexkit
+
 Install with `rake dex:guides` or copy manually to `app/events/AGENTS.md`.
 
 ---

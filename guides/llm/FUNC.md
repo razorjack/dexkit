@@ -1,5 +1,7 @@
 # Dex::Func — LLM Reference
 
+Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/func/ · Source: https://github.com/razorjack/dexkit
+
 Install with `rake dex:guides` or copy manually to `app/funcs/AGENTS.md`.
 
 ---

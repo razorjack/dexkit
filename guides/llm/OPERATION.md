@@ -1,5 +1,7 @@
 # Dex::Operation — LLM Reference
 
+Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/operation/ · Source: https://github.com/razorjack/dexkit
+
 Install with `rake dex:guides` or copy manually to `app/operations/AGENTS.md`.
 
 ---
@@ -725,7 +727,7 @@ end
 
 **`replay_outcome(record, operation_class)`** — re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
 
-Complete implementations of idempotency, advisory locking, and outcome recording – each ~30–60 lines – live in `docs/operation/recipes/` and are designed to be copied into `app/lib/layers/` wholesale.
+Complete implementations of idempotency, advisory locking, and outcome recording – each ~30–60 lines – live at https://dex.razorjack.net/operation/recipes/ and are designed to be copied into `app/lib/layers/` wholesale.
 
 ---
 
