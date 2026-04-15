@@ -190,11 +190,11 @@ def create
     )
   end
 
-  result = Order::Place.call(
+  result = Order::Place.new(
     customer: @customer,
     product: @product,
     quantity: params[:quantity]
-  )
+  ).call
   render json: result
 end
 ```

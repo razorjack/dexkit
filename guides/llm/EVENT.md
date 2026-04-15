@@ -445,7 +445,7 @@ assert_publishes(EventClass, prop: value) { code_that_publishes }
 ```ruby
 def test_no_side_effects
   Dex::Event.suppress do
-    CreateOrder.call(item_id: 1)  # events suppressed
+    CreateOrder.new(item_id: 1).call!  # events suppressed
   end
 end
 ```
@@ -458,7 +458,7 @@ class CreateOrderTest < Minitest::Test
 
   def test_publishes_order_placed
     capture_events do
-      order = CreateOrder.call(item_id: 1, quantity: 2)
+      order = CreateOrder.new(item_id: 1, quantity: 2).call!
 
       assert_event_published(OrderPlaced, order_id: order.id)
       assert_event_count(OrderPlaced, 1)
@@ -468,7 +468,7 @@ class CreateOrderTest < Minitest::Test
 
   def test_placing_order_publishes_event
     assert_publishes(OrderPlaced) do
-      CreateOrder.call(item_id: 1, quantity: 2)
+      CreateOrder.new(item_id: 1, quantity: 2).call
     end
   end
 end

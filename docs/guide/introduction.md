@@ -60,7 +60,7 @@ That's one class. Here's what you got:
 Call it – `.call` returns `Ok` or `Err`:
 
 ```ruby
-case Order::Place.call(customer: 42, product: 7, quantity: 2)
+case Order::Place.new(customer: 42, product: 7, quantity: 2).call
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
@@ -72,7 +72,7 @@ end
 `_Ref` props accept IDs – `customer: 42` finds `Customer.find(42)` automatically. Use `.call!` when you want the raw value and a raise on failure:
 
 ```ruby
-order = Order::Place.call!(customer: 42, product: 7, quantity: 2)
+order = Order::Place.new(customer: 42, product: 7, quantity: 2).call!
 ```
 
 And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), a [customizable pipeline](/operation/pipeline), and [copy-ready recipes](/operation/recipes/) for locking, idempotency, and outcome recording. See the full [Operation docs](/operation/) for everything.

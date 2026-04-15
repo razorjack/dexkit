@@ -20,7 +20,7 @@ class Order::Place < Dex::Operation
   end
 end
 
-Order::Place.call(customer_id: 42, product_id: 7)
+Order::Place.new(customer_id: 42, product_id: 7).call
 ```
 
 No step DSL. No `call` chains. No result objects you're forced to unwrap. Write whatever Ruby you want inside `perform` – dexkit doesn't care. It owns the mechanics around your code (transactions, tracing, error handling), not the code itself.

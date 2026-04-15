@@ -37,7 +37,7 @@ class Order::Place < Dex::Operation
   end
 end
 
-result = Order::Place.call(customer: 42, product: 7, quantity: 2)
+result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
 ```
 
 Here's what you got:
@@ -54,7 +54,7 @@ Here's what you got:
 `.call` returns `Ok` or `Err` instead of raising. `.call!` returns the raw value or raises `Dex::Error`. `case/in` is exhaustive – miss an error code and Ruby crashes with the operation name, the code, and every declared code:
 
 ```ruby
-case Order::Place.call(customer: 42, product: 7, quantity: 2)
+case Order::Place.new(customer: 42, product: 7, quantity: 2).call
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)

@@ -149,8 +149,8 @@ end
 Calling twice with the same args returns the cached result from the first call:
 
 ```ruby
-first  = Payment::Capture.call(order_id: 7, amount_cents: 1999)  # runs
-second = Payment::Capture.call(order_id: 7, amount_cents: 1999)  # replays
+first  = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # runs
+second = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # replays
 
 first == second  # => true (same payment object round-tripped)
 ```

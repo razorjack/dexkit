@@ -57,7 +57,7 @@ These are conventions, not enforced types. Use whatever makes sense for your app
 
 ```ruby
 Dex::Trace.start(actor: Dex.system("nightly_cleanup")) do
-  Order::Cleanup.call
+  Order::Cleanup.new.call
 end
 
 Dex.system               # => { type: :system }
@@ -151,7 +151,7 @@ actor = {
 }
 Dex::Trace.start(actor: actor) do
   Dex.with_context(current_customer: customer) do
-    Order::Place.call(product: product, customer: customer, quantity: 1)
+    Order::Place.new(product: product, customer: customer, quantity: 1).call
   end
 end
 
@@ -161,7 +161,7 @@ actor = {
   impersonated_by: admin.id
 }
 Dex::Trace.start(actor: actor) do
-  Order::Place.call(product: product, customer: customer, quantity: 1)
+  Order::Place.new(product: product, customer: customer, quantity: 1).call
 end
 ```
 
@@ -174,7 +174,7 @@ When a user asks a chatbot to perform an action, the user is still the actor –
 ```ruby
 # User-initiated, agent-assisted
 Dex::Trace.start(actor: { type: :user, id: user.id, via: "support-bot" }) do
-  Order::Place.call(product: product)
+  Order::Place.new(product: product).call
 end
 ```
 
@@ -191,7 +191,7 @@ Use `:agent` when there's no human in the loop – autonomous agents acting on p
 
 ```ruby
 Dex::Trace.start(actor: { type: :agent, name: "content-writer" }) do
-  Content::Generate.call(topic: topic)
+  Content::Generate.new(topic: topic).call
 end
 ```
 

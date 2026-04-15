@@ -35,13 +35,14 @@ end
 **Calling:**
 
 ```ruby
-CreateUser.call(email: "a@b.com", name: "Alice")             # Ok/Err wrapper (default)
-CreateUser.call!(email: "a@b.com", name: "Alice")            # raw value or raises Dex::Error
-CreateUser.new(email: "a@b.com", name: "Alice").call         # same, on an instance
+CreateUser.new(email: "a@b.com", name: "Alice").call         # Ok/Err
+CreateUser.new(email: "a@b.com", name: "Alice").call!        # raw value or raises Dex::Error
 CreateUser.new(email: "a@b.com", name: "Alice").async.call   # background job → Ticket
+CreateUser.call(email: "a@b.com", name: "Alice")             # shortcut for .new(...).call
+CreateUser.call!(email: "a@b.com", name: "Alice")            # shortcut for .new(...).call!
 ```
 
-`.call` returns `Ok`/`Err` — only `Dex::Error` is captured; other exceptions propagate. `.call!` returns the raw value or raises. Both are at class and instance level. Use `new(...)` form when chaining `.async` or `.meta`.
+Build with `new`, then call it. Chain `.meta`, `.async`, or any other modifier onto the instance. `.call` returns `Ok`/`Err` (only `Dex::Error` is captured; other exceptions propagate). `.call!` returns the raw value or raises. For one-off calls with no chaining, `.call(kwargs)` / `.call!(kwargs)` are class-level shortcuts.
 
 **Fire-and-forget warning:** if you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. For cron jobs, `after_commit` hooks, or any place you're not going to inspect the result, use `.call!` so failures raise and your error tracker catches them.
 
@@ -171,7 +172,7 @@ end
 
 ```ruby
 Dex.with_context(current_customer: customer, locale: I18n.locale) do
-  Order::Place.call(product: product)   # customer + locale auto-filled
+  Order::Place.new(product: product).call   # customer + locale auto-filled
 end
 ```
 
@@ -180,7 +181,7 @@ end
 **In tests** — just pass everything explicitly. No `Dex.with_context` needed:
 
 ```ruby
-Order::Place.call(product: product, customer: customer, locale: :en)
+Order::Place.new(product: product, customer: customer, locale: :en).call
 ```
 
 **Nesting** supported — inner blocks merge with outer, restore on exit. Nested operations inherit the same ambient context.
@@ -341,7 +342,7 @@ success!(name: "John", age: 30)    # kwargs become Hash
 
 ```ruby
 begin
-  CreateUser.call(email: "bad", name: "A")
+  CreateUser.new(email: "bad", name: "A").call!
 rescue Dex::Error => e
   case e
   in { code: :not_found } then handle_not_found
@@ -359,7 +360,7 @@ end
 `.call` returns `Ok` on success, `Err` on `Dex::Error`. Non-Dex exceptions propagate in both `.call` and `.call!`.
 
 ```ruby
-result = CreateUser.call(email: "a@b.com", name: "Alice")
+result = CreateUser.new(email: "a@b.com", name: "Alice").call
 
 # Ok
 result.ok?     # => true
@@ -376,7 +377,7 @@ result.value!  # re-raises Dex::Error
 **Pattern matching:**
 
 ```ruby
-case CreateUser.call(email: "a@b.com", name: "Alice")
+case CreateUser.new(email: "a@b.com", name: "Alice").call
 in Dex::Ok(name:) then puts "Created #{name}"
 in Dex::Err(code: :email_taken) then puts "Already exists"
 in Dex::Err(code:, message:) then puts "#{code}: #{message}"
@@ -630,7 +631,7 @@ Every operation call gets an `op_...` execution ID and joins a fiber-local trace
 
 ```ruby
 Dex::Trace.start(actor: { type: :user, id: current_user.id }) do
-  Order::Place.call(product: product, customer: customer, quantity: 2)
+  Order::Place.new(product: product, customer: customer, quantity: 2).call
 end
 
 Dex::Trace.trace_id   # => "tr_..."
@@ -832,7 +833,7 @@ Observe real execution without modifying behavior:
 
 ```ruby
 spy_on_operation(SendWelcomeEmail) do |spy|
-  CreateUser.call(email: "a@b.com", name: "Alice")
+  CreateUser.new(email: "a@b.com", name: "Alice").call
 
   spy.called?                          # => true
   spy.called_once?                     # => true
@@ -979,17 +980,19 @@ class Shipping::Estimate < Dex::Func
   end
 end
 
-plan = Shipping::Estimate.call(cart: cart, destination: "DE")
+plan = Shipping::Estimate.new(cart: cart, destination: "DE").call
 ```
 
 **Tandem pattern — Func decides, Operation executes:**
 
 ```ruby
-plan = Shipping::Estimate.call(cart: cart, destination: address.country)
-Shipping::Arrange.call(plan: plan, order: order)  # Operation with transaction
+plan = Shipping::Estimate.new(
+  cart: cart, destination: address.country
+).call
+Shipping::Arrange.new(plan: plan, order: order).call  # Operation with transaction
 ```
 
-**What Func has:** `prop`/`prop?`, `error`/`error!`, `success`/`success!`, `call`, `safe.call` (Ok/Err), `context`, `description`, `contract`/`to_h`/`to_json_schema`, registry (`Dex::Func.registry`, separate from Operation).
+**What Func has:** `prop`/`prop?`, `error`/`error!`, `success`/`success!`, `call` (Ok/Err), `call!` (raw or raises), `context`, `description`, `contract`/`to_h`/`to_json_schema`, registry (`Dex::Func.registry`, separate from Operation).
 
 **What Func does NOT have:** `transaction`, `after_commit`, `guard`, `before`/`after`/`around`, `rescue_from`, `async`, tracing, `explain`, `use`. Calling `use` raises `NoMethodError`.
 

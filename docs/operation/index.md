@@ -25,19 +25,17 @@ Every operation has a `perform` method that contains the business logic. Propert
 
 ```ruby
 # Ok/Err result – pattern-match or branch on .ok?
-result = Employee::Onboard.call(name: "Alice", email: "alice@example.com")
+result = Employee::Onboard.new(
+  name: "Alice", email: "alice@example.com"
+).call
 
 # Raw value – raises Dex::Error on failure
-employee = Employee::Onboard.call!(name: "Alice", email: "alice@example.com")
-
-# Two-step form (needed for .async)
-result = Employee::Onboard.new(
-  name: "Alice",
-  email: "alice@example.com"
-).call
+employee = Employee::Onboard.new(
+  name: "Alice", email: "alice@example.com"
+).call!
 ```
 
-`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises. Both are available at class and instance level. The two-step form is required when chaining `.async.call`. See [Call & Results](/operation/calling-convention) for the full story, including the fire-and-forget warning.
+`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises. Chain `.meta`, `.async`, or any other modifier onto the instance. For one-off calls with no chaining, `.call(kwargs)` and `.call!(kwargs)` are class-level shortcuts – see [Call & Results](/operation/calling-convention) for the full story, including the fire-and-forget warning.
 
 ## What happens when you call
 
@@ -63,7 +61,7 @@ class Employee::BadgeLabel < Dex::Operation
   end
 end
 
-Employee::BadgeLabel.call(first: "John", last: "Doe")  # => "John Doe"
+Employee::BadgeLabel.new(first: "John", last: "Doe").call  # => "John Doe"
 ```
 
 You can also halt early with `success!` or `error!` – see [Error Handling](/operation/errors) for the full story.

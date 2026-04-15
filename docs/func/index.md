@@ -39,15 +39,15 @@ result.
 
 ```ruby
 # Ok/Err result – pattern-match or branch on .ok?
-result = Shipping::Estimate.call(cart: cart, destination: "DE")
+result = Shipping::Estimate.new(cart: cart, destination: "DE").call
 
 # Raw value – raises Dex::Error on failure
-plan = Shipping::Estimate.call!(cart: cart, destination: "DE")
+plan = Shipping::Estimate.new(cart: cart, destination: "DE").call!
 ```
 
 `.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises
-`Dex::Error`. Both are available at class and instance level – same
-convention as Operation.
+`Dex::Error`. For one-off calls with no chaining, `.call(kwargs)` and
+`.call!(kwargs)` are class-level shortcuts – same convention as Operation.
 
 ## When to use Func vs Operation
 
@@ -78,8 +78,8 @@ Everything you need for typed computations:
 | `success Type` | Declared return type |
 | `error!(code, message, details:)` | Fail with business error |
 | `success!(value)` | Early return |
-| `.call` / `new(...).call` | Returns `Ok` / `Err` |
-| `.call!` / `new(...).call!` | Returns raw value or raises |
+| `new(...).call` / `.call` | Returns `Ok` / `Err` |
+| `new(...).call!` / `.call!` | Returns raw value or raises |
 | `context` | Ambient context injection |
 | `description` | Human-readable description |
 | `contract` / `to_h` / `to_json_schema` | Introspection and export |
@@ -178,7 +178,7 @@ end
 `.call` returns `Ok` or `Err`, which pattern-matches cleanly:
 
 ```ruby
-case Shipping::Estimate.call(cart: cart, destination: "IR")
+case Shipping::Estimate.new(cart: cart, destination: "IR").call
 in Ok(cost:, eta:)
   render_estimate(cost, eta)
 in Err(code: :embargoed_country)
@@ -196,10 +196,10 @@ class ShippingController < ApplicationController
   include Dex::Match
 
   def estimate
-    case Shipping::Estimate.call(
+    case Shipping::Estimate.new(
       cart: current_cart,
       destination: params[:country]
-    )
+    ).call
     in Ok[plan]
       render json: plan
     in Err(code:, message:)
@@ -254,10 +254,10 @@ end
 The caller composes them:
 
 ```ruby
-plan = Shipping::Estimate.call!(
+plan = Shipping::Estimate.new(
   cart: order.cart, destination: order.address.country
-)
-Shipping::Arrange.call!(plan: plan, order: order)
+).call!
+Shipping::Arrange.new(plan: plan, order: order).call!
 ```
 
 Or pattern-match on the estimate for full control:
@@ -265,12 +265,12 @@ Or pattern-match on the estimate for full control:
 ```ruby
 include Dex::Match
 
-case Shipping::Estimate.call(
+case Shipping::Estimate.new(
   cart: order.cart,
   destination: order.address.country
-)
+).call
 in Ok[plan]
-  Shipping::Arrange.call!(plan: plan, order: order)
+  Shipping::Arrange.new(plan: plan, order: order).call!
 in Err(code: :embargoed_country)
   notify_customer_embargo(order)
 in Err(code: :oversized)
@@ -325,7 +325,7 @@ end
 
 ```ruby
 Dex.with_context(currency: :usd) do
-  Order::PriceBreakdown.call(line_items: items)
+  Order::PriceBreakdown.new(line_items: items).call
 end
 ```
 
@@ -429,20 +429,20 @@ Plain Minitest works fine too:
 ```ruby
 class ShippingEstimateTest < Minitest::Test
   def test_calculates_shipping
-    plan = Shipping::Estimate.call!(
+    plan = Shipping::Estimate.new(
       cart: build_cart(weight: 5),
       destination: "DE"
-    )
+    ).call!
 
     assert_equal :standard, plan.method
   end
 
   def test_rejects_embargoed_country
     error = assert_raises(Dex::Error) do
-      Shipping::Estimate.call!(
+      Shipping::Estimate.new(
         cart: build_cart(weight: 1),
         destination: "IR"
-      )
+      ).call!
     end
 
     assert_equal :embargoed_country, error.code

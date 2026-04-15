@@ -37,11 +37,13 @@ end
 **Calling:**
 
 ```ruby
-Shipping::Estimate.call(cart: cart, destination: "US")           # Ok/Err wrapper (default)
-Shipping::Estimate.call!(cart: cart, destination: "US")          # raw value or raises Dex::Error
+Shipping::Estimate.new(cart: cart, destination: "US").call       # Ok/Err
+Shipping::Estimate.new(cart: cart, destination: "US").call!      # raw value or raises Dex::Error
+Shipping::Estimate.call(cart: cart, destination: "US")           # shortcut for .new(...).call
+Shipping::Estimate.call!(cart: cart, destination: "US")          # shortcut for .new(...).call!
 ```
 
-`.call` returns `Ok`/`Err` — only `Dex::Error` is captured; other exceptions propagate. `.call!` returns the raw value or raises. Both are at class and instance level.
+Build with `new`, then call it. `.call` returns `Ok`/`Err` (only `Dex::Error` is captured; other exceptions propagate). `.call!` returns the raw value or raises. For one-off calls, `.call(kwargs)` / `.call!(kwargs)` are class-level shortcuts – same convention as Operation.
 
 **Fire-and-forget warning:** if you ignore the return value of `.call` and the func fails, the `Err` is silently dropped. For code paths where you don't inspect the result, use `.call!`.
 
@@ -120,7 +122,7 @@ error!(:invalid, "bad input", details: { field: :destination })
 
 ```ruby
 begin
-  Shipping::Estimate.call(cart: cart, destination: "NK")
+  Shipping::Estimate.new(cart: cart, destination: "NK").call!
 rescue Dex::Error => e
   case e
   in { code: :embargoed_country } then handle_embargo
@@ -155,7 +157,7 @@ success!(cost: 0, eta: "N/A")       # kwargs become Hash
 `.call` returns `Ok` on success, `Err` on `Dex::Error`. Non-Dex exceptions propagate in both `.call` and `.call!`.
 
 ```ruby
-result = Shipping::Estimate.call(cart: cart, destination: "US")
+result = Shipping::Estimate.new(cart: cart, destination: "US").call
 
 # Ok
 result.ok?     # => true
@@ -172,7 +174,7 @@ result.details # => nil or Hash
 **Pattern matching:**
 
 ```ruby
-case Shipping::Estimate.call(cart: cart, destination: "US")
+case Shipping::Estimate.new(cart: cart, destination: "US").call
 in Dex::Ok(cost:, eta:) then display(cost, eta)
 in Dex::Err(code: :embargoed_country) then show_embargo_notice
 in Dex::Err(code:, message:) then show_error(message)
@@ -213,7 +215,7 @@ end
 
 ```ruby
 Dex.with_context(current_customer: customer, locale: I18n.locale) do
-  Tax::Calculate.call(amount: order.subtotal)   # customer + locale auto-filled
+  Tax::Calculate.new(amount: order.subtotal).call   # customer + locale auto-filled
 end
 ```
 
@@ -222,7 +224,7 @@ end
 **In tests** — just pass everything explicitly. No `Dex.with_context` needed:
 
 ```ruby
-Tax::Calculate.call(amount: 100.0, customer: customer, locale: :en)
+Tax::Calculate.new(amount: 100.0, customer: customer, locale: :en).call
 ```
 
 **Nesting** supported — inner blocks merge with outer, restore on exit.
@@ -358,7 +360,7 @@ class Shipping::Arrange < Dex::Operation
   transaction true
 
   def perform
-    plan = Shipping::Estimate.call(cart: cart, destination: destination)
+    plan = Shipping::Estimate.new(cart: cart, destination: destination).call!
     shipment = Shipment.create!(cart: cart, plan: plan)
     after_commit { ShipmentMailer.with(shipment: shipment).deliver_later }
     shipment
@@ -409,13 +411,13 @@ end
 
 ```ruby
 def test_estimates_shipping
-  plan = Shipping::Estimate.call(cart: cart, destination: "US")
+  plan = Shipping::Estimate.new(cart: cart, destination: "US").call!
   assert_instance_of ShippingPlan, plan
 end
 
 def test_rejects_embargoed_country
   err = assert_raises(Dex::Error) do
-    Shipping::Estimate.call(cart: cart, destination: "NK")
+    Shipping::Estimate.new(cart: cart, destination: "NK").call!
   end
   assert_equal :embargoed_country, err.code
 end

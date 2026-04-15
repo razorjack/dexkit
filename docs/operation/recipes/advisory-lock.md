@@ -116,7 +116,7 @@ On timeout the layer raises `Dex::Error(code: :lock_timeout)`. Under `.call` it 
 ```ruby
 include Dex::Match
 
-case Order::Fulfill.call(order_id: 7)
+case Order::Fulfill.new(order_id: 7).call
 in Ok[_shipment]
   flash[:notice] = "Shipped."
 in Err(code: :lock_timeout)

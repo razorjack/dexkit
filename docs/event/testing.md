@@ -60,7 +60,7 @@ When you just want to verify a block publishes a specific event:
 
 ```ruby
 assert_publishes(Order::Placed, order_id: 1) do
-  Order::Place.call(item_id: 1)
+  Order::Place.new(item_id: 1).call
 end
 ```
 
@@ -73,7 +73,7 @@ Suppress events when testing code that publishes as a side effect:
 ```ruby
 def test_creates_order_without_events
   Dex::Event.suppress do
-    order = Order::Place.call(item_id: 1)
+    order = Order::Place.new(item_id: 1).call!
     assert order.persisted?
   end
 end
@@ -87,7 +87,7 @@ class Order::PlaceTest < Minitest::Test
 
   def test_publishes_order_placed
     capture_events do
-      order = Order::Place.call(item_id: 1, quantity: 2)
+      order = Order::Place.new(item_id: 1, quantity: 2).call!
 
       assert_event_published(Order::Placed, order_id: order.id)
       assert_event_count(Order::Placed, 1)
@@ -97,7 +97,7 @@ class Order::PlaceTest < Minitest::Test
 
   def test_placing_order_publishes_event
     assert_publishes(Order::Placed) do
-      Order::Place.call(item_id: 1, quantity: 2)
+      Order::Place.new(item_id: 1, quantity: 2).call
     end
   end
 end

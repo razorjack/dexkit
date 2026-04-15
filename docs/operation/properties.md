@@ -19,10 +19,10 @@ class Order::SendConfirmation < Dex::Operation
   end
 end
 
-Order::SendConfirmation.call(
+Order::SendConfirmation.new(
   to: "alice@example.com", subject: "Hi",
   body: "Hello!"
-)
+).call
 ```
 
 Missing or wrongly-typed properties raise `Literal::TypeError` immediately – you never enter `perform` with bad inputs.
@@ -42,7 +42,7 @@ class Product::Create < Dex::Operation
   end
 end
 
-Product::Create.call(title: "Widget")  # description: nil, status: "draft"
+Product::Create.new(title: "Widget").call  # description: nil, status: "draft"
 ```
 
 ## Type system
@@ -88,8 +88,8 @@ class Order::Cancel < Dex::Operation
 end
 
 # Both work – pass an instance or an ID
-Order::Cancel.call(order: Order.find(1), customer: current_customer)
-Order::Cancel.call(order: 1, customer: 42)
+Order::Cancel.new(order: Order.find(1), customer: current_customer).call
+Order::Cancel.new(order: 1, customer: 42).call
 ```
 
 Inside `perform`, the property is always a model instance – the lookup happens during initialization.
@@ -106,7 +106,7 @@ class Employee::Update < Dex::Operation
   end
 end
 
-Employee::Update.call(employee: 1, department: nil)  # works fine
+Employee::Update.new(employee: 1, department: nil).call  # works fine
 ```
 
 ### Locking refs
@@ -123,7 +123,7 @@ class Order::Debit < Dex::Operation
 end
 
 # Executes: Order.lock.find(42)
-Order::Debit.call(order: 42)
+Order::Debit.new(order: 42).call
 ```
 
 This is especially useful inside transactions to prevent race conditions.

@@ -9,30 +9,41 @@ Every operation has two entry points:
 - `.call` – returns `Ok` or `Err`. Pattern-match or branch on `.ok?`. This is the default path.
 - `.call!` – returns the raw value on success or raises `Dex::Error` on failure. Use when you want exceptions.
 
-Both are available at class and instance level:
+Build an operation with `new`, then call it:
 
 ```ruby
-Order::Place.call(customer: 42, product: 7)          # => Ok or Err
 Order::Place.new(customer: 42, product: 7).call      # => Ok or Err
-
-Order::Place.call!(customer: 42, product: 7)         # => raw value or raises
 Order::Place.new(customer: 42, product: 7).call!     # => raw value or raises
 ```
 
-`call` captures **only** `Dex::Error` into `Err`. Every other exception propagates normally, just like it would from `call!`.
+`.call` captures **only** `Dex::Error` into `Err`. Every other exception propagates normally, just like it would from `.call!`.
+
+`.meta` and `.async` compose onto the instance the same way:
+
+```ruby
+Order::Place.new(customer: 42).meta(request_id: "r_1").call
+Order::Place.new(customer: 42).async(queue: :low).call   # => Ticket
+```
+
+For one-off calls with no chaining, `.call(kwargs)` and `.call!(kwargs)` are class-level shortcuts for `.new(kwargs).call` / `.new(kwargs).call!`:
+
+```ruby
+Order::Place.call(customer: 42, product: 7)    # same as .new(...).call
+Order::Place.call!(customer: 42, product: 7)   # same as .new(...).call!
+```
 
 ## Fire-and-forget warning
 
 If you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. Your background error tracker never sees it.
 
 ```ruby
-Order::Place.call(customer: 1, product: 7)   # ignored Err – silent failure
+Order::Place.new(customer: 1, product: 7).call   # ignored Err – silent failure
 ```
 
 For fire-and-forget code that should raise on failure – background jobs, cron tasks, after_commit hooks – use `call!`:
 
 ```ruby
-Order::Place.call!(customer: 1, product: 7)  # raises Dex::Error – Sentry catches it
+Order::Place.new(customer: 1, product: 7).call!  # raises Dex::Error – Sentry catches it
 ```
 
 The rule is simple: if you're going to use the return value, `call`. If you're going to ignore it, `call!`.
@@ -40,7 +51,7 @@ The rule is simple: if you're going to use the return value, `call`. If you're g
 ## Pattern matching
 
 ```ruby
-result = Order::Place.call(customer: 42, product: 7, quantity: 2)
+result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
 
 case result
 in Ok[order]
@@ -75,7 +86,7 @@ end
 Returned when the operation succeeds. Wraps the return value.
 
 ```ruby
-result = Order::Place.call(customer: 42, product: 7, quantity: 2)
+result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
 
 result.ok?     # => true
 result.error?  # => false
@@ -88,7 +99,7 @@ result.value!  # => same as .value (just returns it)
 Returned when the operation calls `error!` or a `rescue_from` mapping triggers. Wraps the `Dex::Error`.
 
 ```ruby
-result = Order::Place.call(customer: 42, product: 7, quantity: 2)
+result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
 
 result.ok?      # => false
 result.error?   # => true
@@ -108,11 +119,11 @@ class OrdersController < ApplicationController
   include Dex::Match
 
   def create
-    case Order::Place.call(
+    case Order::Place.new(
       customer: current_user.id,
       product: params[:product_id],
       quantity: params[:quantity]
-    )
+    ).call
     in Ok[order]
       redirect_to order_path(order.id)
     in Err(code: :out_of_stock, message:)
@@ -126,14 +137,14 @@ end
 ## Composing operations
 
 ```ruby
-order_result = Order::Place.call(
+order_result = Order::Place.new(
   customer: customer_id,
   product: product_id,
   quantity: 1
-)
+).call
 return if order_result.error?
 
-Order::SendConfirmation.call!(order_id: order_result.value.id)
+Order::SendConfirmation.new(order_id: order_result.value.id).call!
 ```
 
 ## Async
@@ -165,7 +176,7 @@ Handle all three – runs cleanly:
 ```ruby
 include Dex::Match
 
-case Order::Place.call(customer: 42, product: 7, quantity: 2)
+case Order::Place.new(customer: 42, product: 7, quantity: 2).call
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
@@ -192,7 +203,7 @@ You see the operation, the code you got, and every code you could handle. The fi
 Use a wildcard `in Err` branch as a catch-all when you don't need per-code handling:
 
 ```ruby
-case Order::Place.call(customer: 42, product: 7, quantity: 2)
+case Order::Place.new(customer: 42, product: 7, quantity: 2).call
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)

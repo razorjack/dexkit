@@ -44,7 +44,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-Now `Order::Place.call(product: product)` auto-fills `customer` from `Dex.context[:current_customer]`.
+Now `Order::Place.new(product: product).call` auto-fills `customer` from `Dex.context[:current_customer]`.
 
 ### Identity shorthand
 
@@ -74,7 +74,7 @@ context customer: :current_customer
 
 When an operation is instantiated, context-mapped props resolve in this order:
 
-1. **Explicit kwarg** – `Order::Place.call(customer: admin)` always wins
+1. **Explicit kwarg** – `Order::Place.new(customer: admin).call` always wins
 2. **Ambient context** – `Dex.context[:current_customer]`
 3. **Prop default** – if `prop?` or `default:`
 4. **Nothing** – `Literal::TypeError` for required props
@@ -82,7 +82,7 @@ When an operation is instantiated, context-mapped props resolve in this order:
 This makes tests trivial – just pass everything explicitly, no `Dex.with_context` needed:
 
 ```ruby
-Order::Place.call(product: product, customer: customer)
+Order::Place.new(product: product, customer: customer).call
 ```
 
 ## Optional props
@@ -130,8 +130,8 @@ class Order::PlaceAndNotify < Dex::Operation
   context customer: :current_customer
 
   def perform
-    order = Order::Place.call(product: product)   # inherits current_customer
-    Notification::Send.call(order: order)          # same
+    order = Order::Place.new(product: product).call   # inherits current_customer
+    Notification::Send.new(order: order).call          # same
     order
   end
 end

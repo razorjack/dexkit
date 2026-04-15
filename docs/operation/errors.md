@@ -40,7 +40,7 @@ The caller receives a `Dex::Error` with `.code`, `.message`, and `.details`:
 
 ```ruby
 begin
-  Employee::Onboard.call(email: "taken@example.com")
+  Employee::Onboard.new(email: "taken@example.com").call!
 rescue Dex::Error => e
   e.code     # => :email_taken
   e.message  # => "This email is already in use"
@@ -66,7 +66,7 @@ class Order::Charge < Dex::Operation
   end
 end
 
-result = Order::Charge.call(amount: 100)
+result = Order::Charge.new(amount: 100).call!
 # => { charge_id: "ch_123", status: "paid" }
 ```
 
@@ -137,7 +137,7 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 ```ruby
 include Dex::Match
 
-case Order::Charge.call(amount: 100)
+case Order::Charge.new(amount: 100).call
 in Ok
   # charge succeeded
 in Err(code: :card_declined, message:)
@@ -153,7 +153,7 @@ All operation errors are `Dex::Error` instances. They support pattern matching:
 
 ```ruby
 begin
-  Employee::Onboard.call(email: "taken@example.com")
+  Employee::Onboard.new(email: "taken@example.com").call!
 rescue Dex::Error => e
   case e
   in { code: :email_taken }

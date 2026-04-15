@@ -23,7 +23,7 @@ class Employee::Find < Dex::Operation
   end
 end
 
-Employee::Find.call(employee_id: 1)  # => Employee instance (validated)
+Employee::Find.new(employee_id: 1).call!  # => Employee instance (validated)
 ```
 
 Returning a mismatched type raises `ArgumentError` immediately. Returning `nil` is always allowed (even with a success type declared).
