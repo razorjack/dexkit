@@ -30,6 +30,14 @@ The public API is the product. The internals are the engineering. Never sacrific
 11. **Isolate state** — fiber-local storage, no global mutation, `ensure` blocks for cleanup. Every `push` has a `pop`. Every state change is reversible on error.
 12. **No thin wrappers** — don't ship a helper that replaces one line of normal Ruby with one line of Dex-flavored Ruby. A helper earns its place by providing meaningfully better error messages, encapsulating non-trivial setup/teardown, or composing multiple steps. If the vanilla Ruby version is equally readable, the wrapper is dead weight.
 
+### Scope – what we ship (and what we don't)
+
+dexkit is not a feature junk drawer. A capability that looks useful isn't automatically worth shipping as a feature. Two design tools keep core lean while still serving advanced users:
+
+13. **Ship primitives, not features for the 5%** – when a proposed capability serves only a narrow audience, identify and expose the primitive that lets that audience roll their own. `capture_outcome` / `replay_outcome` exist instead of a `record_all_calls true` DSL. `Dex::Id.scope_key` exists instead of `idempotent true`. `Dex::Wire`, `Dex::Instrumentation`, `Frame::External`, `.call_serialized` – `docs/tooling/integration.md` is the hub. Primitives are tested to the same bar as features; every primitive gets a dedicated doc page. The library owns the genuinely hard parts (cross-backend dispatch, fiber-local state, canonical serialization), and the user owns the composition.
+14. **Recipes, not features, for ~30-line patterns** – when an implementation is small enough to paste into the user's codebase, ship a recipe instead of a feature. Advisory locking, idempotency, outcome recording – all live under `docs/<section>/recipes/` as copy-ready code with narrative, built on the public primitives. See `docs/operation/recipes/` for the template. Copy-in beats depend-on when the audience is narrow: users fork and modify the recipe to fit their app, and we don't commit to API stability for code we never shipped as a feature.
+15. **Every feature in core earns its place** – broad applicability AND ownership of mechanics that can't honestly compress into a recipe. If the proposed feature is mostly "convenience wrapper around primitives X and Y", it's probably a recipe. If fewer than ~20% of users would reach for it, it's probably a recipe. Speculative features – "we might want this later" – get removed. When in doubt: ship the primitive, write the recipe, let real usage prove whether the pattern deserves promotion to core.
+
 ## API Design
 
 **DSL methods are declarations, not commands.** `error :not_found` declares an error code. `transaction true` declares transactional behavior. They read as "this operation *is*" not "do this."
