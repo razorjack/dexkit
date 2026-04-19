@@ -90,6 +90,8 @@ module Dex
       new(**kwargs).call!
     end
 
+    # call_serialized is provided by Dex::TypeCoercion::ClassMethods.
+
     include AsyncWrapper
     include Match
 

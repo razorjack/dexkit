@@ -51,6 +51,18 @@ class TestTestLog < Minitest::Test
     assert_equal op.name || op.to_s, entry.trace.last.class_name
   end
 
+  def test_top_level_call_records_trace_id
+    # At :operation_finished time, a top-level Layer::Trace has already
+    # auto-stopped the fiber trace, so ambient trace_id is nil. The
+    # payload must carry the trace_id captured before the pop.
+    op = build_operation { def perform = 42 }
+    op.new.call!
+
+    entry = Dex::TestLog.calls.first
+    assert_match(/\Atr_[1-9A-HJ-NP-Za-km-z]{20}\z/, entry.trace_id,
+      "top-level call must record a trace_id, not nil")
+  end
+
   def test_entry_contains_params
     op = build_operation do
       prop :name, String

@@ -14,6 +14,13 @@ module Dex
         super
       end
 
+      # Handlers ship :handler_started / :handler_finished as their own
+      # instrumentation channel. They must NOT double-fire the generic
+      # :operation_* events from Executable.
+      def self._emits_operation_lifecycle?
+        false
+      end
+
       attr_reader :event
 
       def self.on(*event_classes)
@@ -118,7 +125,6 @@ module Dex
       def self._event_handle(event)
         execution_id = Dex::Id.generate("hd_")
         auto_started = Dex::Trace.ensure_started!(trace_id: event.trace_id)
-        pushed = false
         Dex::Trace.push(
           type: :handler,
           id: execution_id,
@@ -129,43 +135,35 @@ module Dex
         )
         pushed = true
 
-        instance = new
-        instance.instance_variable_set(:@event, event)
-        instance.instance_variable_set(:@_dex_execution_id, execution_id)
-        instance.send(:call!)
-      ensure
-        Dex::Trace.pop if pushed
-        Dex::Trace.stop! if auto_started
+        handler_payload = {
+          class: self,
+          execution_id: execution_id,
+          event_class: event.class,
+          event_id: event.id
+        }
+
+        begin
+          Dex::Instrumentation.lifecycle(
+            start_event: :handler_started,
+            finish_event: :handler_finished,
+            source: self,
+            start_payload: handler_payload,
+            finish_payload: -> { handler_payload }
+          ) do
+            instance = new
+            instance.instance_variable_set(:@event, event)
+            instance.instance_variable_set(:@_dex_execution_id, execution_id)
+            instance.send(:call!)
+          end
+        ensure
+          Dex::Trace.pop if pushed
+          Dex::Trace.stop! if auto_started
+        end
       end
 
       def self._event_handle_from_payload(event_class_name, payload, metadata_hash)
-        event_class = Object.const_get(event_class_name)
-        event = _event_reconstruct(event_class, payload, metadata_hash)
+        event = Dex::Event.reconstruct(event_class_name, payload, metadata_hash)
         _event_handle(event)
-      end
-
-      class << self
-        private
-
-        def _event_reconstruct(event_class, payload, metadata_hash)
-          coerced = event_class.send(:_coerce_serialized_hash, payload)
-          instance = event_class.allocate
-
-          event_class.literal_properties.each do |prop|
-            instance.instance_variable_set(:"@#{prop.name}", coerced[prop.name])
-          end
-
-          metadata = Event::Metadata.new(
-            id: metadata_hash["id"],
-            timestamp: Time.parse(metadata_hash["timestamp"]),
-            trace_id: metadata_hash["trace_id"],
-            caused_by_id: metadata_hash["caused_by_id"],
-            event_ancestry: metadata_hash["event_ancestry"] || []
-          )
-          instance.instance_variable_set(:@metadata, metadata)
-          instance.freeze
-          instance
-        end
       end
 
       use Layer::Transaction

@@ -32,6 +32,19 @@ Order::Place.call(customer: 42, product: 7)    # same as .new(...).call
 Order::Place.call!(customer: 42, product: 7)   # same as .new(...).call!
 ```
 
+## call_serialized
+
+When you have a string-keyed hash – a webhook body, a queue message, a row from a JSON column – `call_serialized` coerces the values to the declared prop types and runs the operation:
+
+```ruby
+Order::Place.call_serialized("customer" => 42, "product" => 7, "quantity" => 2)
+# => Ok / Err, same as .call
+```
+
+Symbol keys work too, and keys not in the input are left to fall through to ambient context or prop defaults. Invalid values raise `Literal::TypeError`, the same failure mode as passing bad kwargs to `.call`. Useful for generic "execute by name from JSON" dispatch – admin tooling, replay-from-log, webhook endpoints.
+
+The same method exists on `Dex::Func`.
+
 ## Fire-and-forget warning
 
 If you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. Your background error tracker never sees it.

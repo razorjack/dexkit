@@ -184,4 +184,6 @@ Each entry is a `Data.define` with:
 | `params` | Hash | Properties passed to the operation |
 | `result` | Ok or Err | The outcome |
 | `duration` | Float | Execution time in seconds |
-| `caller_location` | Thread::Backtrace::Location | Where the call originated |
+| `execution_id` | String | Stripe-style execution ID |
+| `trace_id` | String | Trace this operation participated in |
+| `trace` | Array | Frames captured for this operation |

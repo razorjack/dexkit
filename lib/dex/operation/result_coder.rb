@@ -15,8 +15,8 @@ module Dex
         else
           case result
           when nil then nil
-          when Hash then sanitize(result)
-          else { VALUE_KEY => sanitize(result) }
+          when Hash then Dex::Wire::Sanitizer.call(result)
+          else { VALUE_KEY => Dex::Wire::Sanitizer.call(result) }
           end
         end
       end
@@ -38,26 +38,6 @@ module Dex
         return stored unless stored.is_a?(Hash) && stored.key?(VALUE_KEY)
 
         stored[VALUE_KEY]
-      end
-
-      def sanitize(value) # rubocop:disable Metrics/MethodLength
-        case value
-        when NilClass, String, Integer, Float, TrueClass, FalseClass then value
-        when Symbol then value.to_s
-        when Hash
-          value.each_with_object({}) do |(key, nested), result|
-            result[key.to_s] = sanitize(nested)
-          end
-        when Array then value.map { |v| sanitize(v) }
-        when Exception then "#{value.class}: #{value.message}"
-        else
-          if value.respond_to?(:as_json)
-            serialized = value.as_json
-            return sanitize(serialized) unless serialized.equal?(value)
-          end
-
-          value.to_s
-        end
       end
     end
   end

@@ -25,6 +25,9 @@ Dex.configure do |config|
   # Event persistence – set a model class to persist events to DB
   # config.event_store = EventRecord
 
+  # Service identity – a short String used in log context,
+  # outcome enrichment, and multi-service trace correlation
+  # config.service_name = "orders"
 end
 ```
 

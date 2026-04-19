@@ -3,7 +3,7 @@
 module Dex
   module Trace
     module Frame
-      TYPES = %i[actor operation handler].freeze
+      TYPES = %i[actor operation handler external].freeze
 
       def self.build(hash)
         hash = symbolize_keys(hash)
@@ -14,6 +14,7 @@ module Dex
         when :actor then Actor.build(hash)
         when :operation then Operation.build(hash)
         when :handler then Handler.build(hash)
+        when :external then External.build(hash)
         else raise ArgumentError, "unknown trace frame type: #{type.inspect}"
         end
       end
@@ -124,6 +125,54 @@ module Dex
           hn = class_name || "Handler"
           display = Frame.display_id(id)
           display ? "[#{ec}] #{hn}(#{display})" : "[#{ec}] #{hn}"
+        end
+      end
+
+      # Boundary frame for "we crossed an opaque external edge." Use for
+      # webhook entry points, scheduled job batches, third-party API
+      # invocations; anything whose inside the current process does not
+      # own. `kind` and `target` are user-assigned strings.
+      class External < Data.define(:id, :kind, :target, :duration_ms)
+        def type = :external
+
+        def self.build(hash)
+          new(
+            id: (hash.key?(:id) && !hash[:id].nil?) ? hash[:id].to_s : nil,
+            kind: hash[:kind]&.to_s,
+            target: hash[:target]&.to_s,
+            duration_ms: hash[:duration_ms]
+          )
+        end
+
+        def to_h
+          h = { type: :external }
+          h[:id] = id if id
+          h[:kind] = kind if kind
+          h[:target] = target if target
+          h[:duration_ms] = duration_ms if duration_ms
+          h
+        end
+
+        # id is deliberately omitted from the trace-string form — external
+        # frames typically describe an opaque edge whose id is a local
+        # correlation token, noisy in a human-readable trace line. The id
+        # is still present on the frame and visible via to_h / .id.
+        def to_s
+          duration = duration_ms ? "#{duration_ms}ms" : nil
+          inside = [kind, duration].compact.join(", ")
+          inside = nil if inside.empty?
+
+          if target && inside
+            "#{target} [#{inside}]"
+          elsif target
+            target
+          elsif kind
+            "[#{inside}]"
+          elsif inside
+            "external [#{inside}]"
+          else
+            "external"
+          end
         end
       end
     end

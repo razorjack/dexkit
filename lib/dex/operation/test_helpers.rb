@@ -4,8 +4,21 @@ require_relative "../test_log"
 
 module Dex
   class Operation
+    # TestWrapper has two jobs:
+    #
+    # 1. Stubbing: short-circuit `call!` before the pipeline runs so
+    #    stub_operation can replace a real execution with a canned return
+    #    value or error. This has to intercept, so it stays as a prepend.
+    #
+    # 2. TestLog recording: observe every operation's outcome and push
+    #    an Entry onto Dex::TestLog. Pure observation, so it lives as a
+    #    :operation_finished subscriber on Dex::Instrumentation.
+    #    TestHelpers.setup re-registers the subscriber every test, so a
+    #    test calling Dex::Instrumentation.clear! doesn't permanently wipe
+    #    it.
     module TestWrapper
       @_installed = false
+      @_log_subscriber = nil
 
       class << self
         def install!
@@ -17,6 +30,15 @@ module Dex
 
         def installed?
           @_installed
+        end
+
+        # Register the TestLog subscriber exactly once, replacing any stale
+        # handle from a prior registration. Called from TestHelpers.setup.
+        def ensure_log_subscriber_installed!
+          Dex::Instrumentation.unsubscribe(@_log_subscriber) if @_log_subscriber
+          @_log_subscriber = Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
+            _record_from_notification(payload)
+          end
         end
 
         # Stub registry
@@ -40,27 +62,62 @@ module Dex
         def clear_all_stubs!
           stubs.clear
         end
+
+        private
+
+        def _record_from_notification(payload)
+          klass = payload[:class]
+          return unless klass.is_a?(Class) && klass <= Dex::Operation
+
+          # Read trace_id from the payload, not from Dex::Trace — by the
+          # time :operation_finished fires, a top-level call's Layer::Trace
+          # has already auto-stopped the fiber-local trace, so the ambient
+          # trace_id is nil there. ctx.trace_id (shipped in the payload) is
+          # set by Layer::Trace before it pops and survives.
+          entry = Dex::TestLog::Entry.new(
+            type: "Operation",
+            name: klass.name || klass.to_s,
+            operation_class: klass,
+            params: payload[:params] || {},
+            result: _outcome_for_log(payload[:outcome]),
+            duration: payload[:duration_ms] ? payload[:duration_ms] / 1000.0 : nil,
+            execution_id: payload[:execution_id],
+            trace_id: payload[:trace_id],
+            trace: Dex::Trace.current + [
+              Dex::Trace::Frame::Operation.new(
+                id: payload[:execution_id],
+                class_name: klass.name || klass.to_s
+              )
+            ]
+          )
+          Dex::TestLog.record(entry)
+        end
+
+        # Executable always emits Dex::Ok, Dex::Err, or a raw Exception in
+        # the :operation_finished outcome payload. Any other shape is a
+        # framework bug, not something to paper over here.
+        def _outcome_for_log(outcome)
+          case outcome
+          when Dex::Ok, Dex::Err then outcome
+          when Exception
+            Dex::Err.new(
+              Dex::Error.new(:exception, outcome.message, details: { exception_class: outcome.class.name })
+            )
+          else
+            raise ArgumentError,
+              "Unexpected :operation_finished outcome: #{outcome.inspect} (#{outcome.class})"
+          end
+        end
       end
 
+      # Prepended onto Dex::Operation: intercept call! for stubbing only.
+      # Timing, outcome capture, and TestLog recording happen via the
+      # :operation_finished subscriber registered in ensure_log_subscriber_installed!.
       def call!
         stub = Dex::Operation::TestWrapper.find_stub(self.class)
         return _test_apply_stub(stub) if stub
 
-        started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        result = nil
-        err = nil
-
-        begin
-          result = super
-        rescue Exception => e # rubocop:disable Lint/RescueException
-          err = e
-          raise
-        ensure
-          duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
-          _test_record_to_log(result, err, duration)
-        end
-
-        result
+        super
       end
 
       private
@@ -78,46 +135,6 @@ module Dex
           stub[:returns]
         end
       end
-
-      def _test_safe_params
-        respond_to?(:to_h) ? to_h : {}
-      rescue
-        {}
-      end
-
-      def _test_record_to_log(result, err, duration)
-        safe_result = if err
-          dex_err = if err.is_a?(Dex::Error)
-            err
-          else
-            Dex::Error.new(:exception, err.message, details: { exception_class: err.class.name })
-          end
-          Dex::Err.new(dex_err)
-        else
-          Dex::Ok.new(result)
-        end
-
-        trace = Dex::Trace.current + [
-          Dex::Trace::Frame::Operation.new(
-            id: @_dex_execution_id,
-            class_name: self.class.name || self.class.to_s
-          )
-        ]
-
-        entry = Dex::TestLog::Entry.new(
-          type: "Operation",
-          name: self.class.name || self.class.to_s,
-          operation_class: self.class,
-          params: _test_safe_params,
-          result: safe_result,
-          duration: duration,
-          caller_location: caller_locations(4, 1)&.first,
-          execution_id: @_dex_execution_id,
-          trace_id: @_dex_trace_id,
-          trace: trace
-        )
-        Dex::TestLog.record(entry)
-      end
     end
 
     module TestHelpers
@@ -133,6 +150,7 @@ module Dex
         Dex::Trace.clear!
         Dex::TestLog.clear!
         Dex::Operation::TestWrapper.clear_all_stubs!
+        Dex::Operation::TestWrapper.ensure_log_subscriber_installed!
       end
 
       module ClassMethods

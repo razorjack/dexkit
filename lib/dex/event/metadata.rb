@@ -3,15 +3,32 @@
 module Dex
   class Event
     class Metadata
-      attr_reader :id, :timestamp, :trace_id, :caused_by_id, :event_ancestry
+      attr_reader :id, :timestamp, :trace_id, :caused_by_id, :event_ancestry, :origin_service
 
-      def initialize(id:, timestamp:, trace_id:, caused_by_id:, event_ancestry:)
+      def initialize(id:, timestamp:, trace_id:, caused_by_id:, event_ancestry:, origin_service: nil)
         @id = id
         @timestamp = timestamp
         @trace_id = trace_id
         @caused_by_id = caused_by_id
-        @event_ancestry = event_ancestry
+        # Freeze the ancestry array so a caller-owned array can't be mutated
+        # after an event has been reconstructed. The event itself is frozen
+        # but its ivars (including this Array) would otherwise remain mutable.
+        @event_ancestry = event_ancestry.is_a?(Array) ? event_ancestry.dup.freeze : event_ancestry
+        @origin_service = origin_service
         freeze
+      end
+
+      # Return a new frozen Metadata with overrides applied. Fields not
+      # listed keep their current value.
+      def with(**overrides)
+        self.class.new(
+          id: overrides.fetch(:id, @id),
+          timestamp: overrides.fetch(:timestamp, @timestamp),
+          trace_id: overrides.fetch(:trace_id, @trace_id),
+          caused_by_id: overrides.fetch(:caused_by_id, @caused_by_id),
+          event_ancestry: overrides.fetch(:event_ancestry, @event_ancestry),
+          origin_service: overrides.fetch(:origin_service, @origin_service)
+        )
       end
 
       def self.build
@@ -42,6 +59,7 @@ module Dex
           "event_ancestry" => @event_ancestry
         }
         h["caused_by_id"] = @caused_by_id if @caused_by_id
+        h["origin_service"] = @origin_service if @origin_service
         h
       end
     end

@@ -205,6 +205,34 @@ class ApplicationJob < ActiveJob::Base
 end
 ```
 
+## External frames
+
+`Dex::Trace::Frame::External` is a generic boundary frame for "we crossed an opaque edge" – webhook entry points, scheduled job batches, third-party API calls. Push one onto the trace when your code calls something whose insides you don't own, and the trace string shows where the boundary was and how long it took.
+
+```ruby
+frame = Dex::Trace::Frame::External.new(
+  id: Dex::Id.generate("ext_"),
+  kind: "webhook",
+  target: "stripe.charge",
+  duration_ms: nil
+)
+
+Dex::Trace.with_frame(frame) do
+  StripeApi.create_charge(amount: 1000)
+end
+```
+
+`kind` and `target` are user-assigned strings – dexkit doesn't interpret them. Pick whatever makes your trace strings readable:
+
+```ruby
+Dex::Trace.to_s
+# => "user:42 > Order::Charge(op_3kPm8N) > stripe.charge [webhook]"
+```
+
+Populate `duration_ms` when you know it – the frame's `to_s` will include it.
+
+External frames serialize through `Dex::Trace.dump` and restore through `Dex::Trace.restore`, so they propagate across async boundaries just like operation and handler frames.
+
 ## PaperTrail integration
 
 ```ruby

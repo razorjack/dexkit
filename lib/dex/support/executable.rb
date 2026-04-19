@@ -17,6 +17,14 @@ module Dex
         @_pipeline ||= Pipeline.new
       end
 
+      # Classes that go through Executable#call! but shouldn't show up as
+      # operations in instrumentation (e.g., Event::Handler has its own
+      # :handler_started/:handler_finished channel) override this to return
+      # false. Default: true.
+      def _emits_operation_lifecycle?
+        true
+      end
+
       def use(layer_class, as: nil, before: nil, after: nil, at: nil)
         unless layer_class.is_a?(Class) && layer_class <= Dex::Layer
           raise ArgumentError,
@@ -60,15 +68,76 @@ module Dex
       meta = defined?(@_dex_meta) ? @_dex_meta : nil
       ticketed = defined?(@_dex_ticketed) && @_dex_ticketed
       ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: meta, ticketed: ticketed)
-      self.class.pipeline.execute(ctx) { perform }
-    ensure
-      @_dex_execution_id = ctx&.id
-      @_dex_trace_id = ctx&.trace_id
-      @_dex_ticketed = false
-      @_dex_meta = nil
+
+      begin
+        if self.class._emits_operation_lifecycle?
+          params_snapshot = _params_for_instrumentation
+          Dex::Instrumentation.lifecycle(
+            start_event: :operation_started,
+            finish_event: :operation_finished,
+            source: self.class,
+            # trace_id is still nil at start (Layer::Trace hasn't pushed
+            # our frame yet), but any ambient outer trace is visible.
+            start_payload: {
+              class: self.class,
+              execution_id: ctx.id,
+              trace_id: Dex::Trace.trace_id,
+              params: params_snapshot
+            },
+            # Evaluated lazily so ctx.trace_id reflects what Layer::Trace
+            # populated inside the pipeline.
+            finish_payload: -> {
+              {
+                class: self.class,
+                execution_id: ctx.id,
+                trace_id: ctx.trace_id,
+                params: params_snapshot
+              }
+            }
+          ) { self.class.pipeline.execute(ctx) { perform } }
+        else
+          self.class.pipeline.execute(ctx) { perform }
+        end
+      ensure
+        @_dex_execution_id = ctx&.id
+        @_dex_trace_id = ctx&.trace_id
+        @_dex_ticketed = false
+        @_dex_meta = nil
+      end
     end
 
     private
+
+    # Snapshot of prop values for instrumentation. The outer hash is frozen
+    # and mutable built-ins (Array, Hash, String) are recursively copied and
+    # frozen so a subscriber cannot turn telemetry into an accidental
+    # mutation hook by poking at payload[:params] or its nested values.
+    def _params_for_instrumentation
+      return {}.freeze unless self.class.respond_to?(:literal_properties)
+
+      result = self.class.literal_properties.each_with_object({}) do |prop, h|
+        name = prop.name
+        next unless instance_variable_defined?(:"@#{name}")
+
+        value = instance_variable_get(:"@#{name}")
+        h[name] = _deep_frozen_copy(value)
+      end
+      result.freeze
+    end
+
+    # Returns a deep-frozen copy of value for common mutable built-ins.
+    # Non-builtin objects (ActiveRecord models, mocks, PORO domain objects)
+    # pass through as-is — they usually aren't safe to dup and aren't what
+    # users tend to mutate through an instrumentation payload.
+    def _deep_frozen_copy(value)
+      case value
+      when NilClass, TrueClass, FalseClass, Numeric, Symbol then value
+      when Array then value.map { |v| _deep_frozen_copy(v) }.freeze
+      when Hash then value.each_with_object({}) { |(k, v), h| h[k] = _deep_frozen_copy(v) }.freeze
+      when String then value.dup.freeze
+      else value
+      end
+    end
 
     def _id_prefix = "op_"
   end

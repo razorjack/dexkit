@@ -15,6 +15,7 @@
 4. Make sure the page is not excluded by `srcExclude`. Built docs pages are included in the sitemap automatically.
 5. If adding a page to the Operation section, add it to the "What's next" list in `docs/operation/index.md` with a short description.
 6. Add a `description` field in the page's YAML frontmatter. This is used for the `<meta name="description">` tag, Open Graph/Twitter cards, and JSON-LD structured data. Keep it under 160 characters, specific to the page content, and include relevant class names (e.g., `Dex::Operation`). Lead with the class name, then describe what it does — not a feature shopping list. Example:
+
    ```yaml
    ---
    description: Dex::Operation callbacks — before, after, around, and after_commit hooks that run inside the execution pipeline.
@@ -28,6 +29,24 @@
 3. Register the section in `themeConfig.nav`.
 4. Add a new grouped section in `themeConfig.sidebar` with `collapsed` behavior set intentionally.
 5. Update `SECTION_TITLES` and `SECTION_ENTRY_PATHS` in `docs/.vitepress/config.ts` so canonical metadata, structured data, and sitemap priority/changefreq work correctly for the new section.
+
+## Integration Primitives (`docs/tooling/integration.md`)
+
+`docs/tooling/integration.md` is the canonical home for every integration-oriented primitive dexkit ships – now and in the future. Integration-oriented means: features that exist to help users bridge dexkit to systems beyond the current Ruby process (message queues, observability pipelines, event replay, JSON dispatch, cross-service calls, custom consumers).
+
+The page exists because the monolith-focused narrative on the front door has to stay welcoming for the 95% of users who never touch these features, while the minority who do need them must find the material by searching. Decentralizing the pieces – each primitive documented where its natural use lives – plus one hub page that ties the story together strikes that balance. A future contributor adding a new primitive follows this pattern instead of promoting integration to a new top-level sidebar group.
+
+**Requirements for every integration-oriented primitive:**
+
+1. It must have its own doc page. If there is a natural inline home (e.g., a trace frame belongs on the Tracing page), document it there. Otherwise, give it a dedicated page under **Extras** and link from the Integration Primitives hub.
+2. It must be listed in the hub page's table with a one-line description and a link to its doc page.
+3. When a new primitive unlocks a new combination with existing primitives, review the hub page's worked examples and add or adjust one if the combination clarifies the story.
+4. The hub page's framing stays **terminal** – never "these are building blocks for a future X." Every primitive is pitched on the user value it delivers on its own, not as a stepping stone to a framework feature dexkit might or might not ever ship.
+
+**Anti-patterns to avoid:**
+
+- "Coming soon", "foundation for", "enables future X" framing on any primitive page. Every primitive stands on its own.
+- Promoting primitives to a top-level sidebar section as a peer to Operation / Event / Form / Query. They are not building blocks on that axis.
 
 ## Revisiting the Introduction Page
 

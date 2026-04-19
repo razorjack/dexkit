@@ -1,0 +1,132 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class TestEventReconstruct < Minitest::Test
+  include EventHelpers
+
+  def test_reconstructs_event_with_same_prop_values
+    event_class = define_event("SampleEvent") do
+      prop :user_id, Integer
+      prop :name, String
+    end
+
+    metadata = build_event_metadata
+    event = Dex::Event.reconstruct(event_class, { "user_id" => 42, "name" => "Alice" }, metadata)
+
+    assert_kind_of event_class, event
+    assert_equal 42, event.user_id
+    assert_equal "Alice", event.name
+  end
+
+  def test_reconstructs_with_symbol_payload_keys
+    event_class = define_event("SampleEvent2") do
+      prop :x, Integer
+    end
+
+    metadata = build_event_metadata
+    event = Dex::Event.reconstruct(event_class, { x: 5 }, metadata)
+
+    assert_equal 5, event.x
+  end
+
+  def test_reconstructs_with_symbol_metadata_keys
+    event_class = define_event("SampleEvent3") do
+      prop :x, Integer
+    end
+
+    metadata = {
+      id: "ev_sym",
+      timestamp: Time.now.utc.iso8601(6),
+      trace_id: "tr_sym",
+      event_ancestry: []
+    }
+    event = Dex::Event.reconstruct(event_class, { "x" => 1 }, metadata)
+
+    assert_equal "ev_sym", event.id
+    assert_equal "tr_sym", event.trace_id
+  end
+
+  def test_string_class_name_resolves_via_const_get
+    define_event("LookupByName") { prop :x, Integer }
+
+    metadata = build_event_metadata
+    event = Dex::Event.reconstruct("LookupByName", { "x" => 9 }, metadata)
+
+    assert_equal 9, event.x
+  end
+
+  def test_unknown_class_name_raises
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct("Nonexistent::Event", {}, build_event_metadata)
+    end
+    assert_match(/Unknown event class "Nonexistent::Event"/, err.message)
+  end
+
+  def test_non_hash_payload_raises_prescriptive_error
+    event_class = define_event("BadPayloadSample") { prop :x, Integer }
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, "oops", build_event_metadata)
+    end
+    assert_match(/payload to be a Hash/, err.message)
+  end
+
+  def test_non_hash_metadata_raises_prescriptive_error
+    event_class = define_event("BadMetadataSample") { prop :x, Integer }
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "x" => 1 }, "oops")
+    end
+    assert_match(/metadata to be a Hash/, err.message)
+  end
+
+  def test_malformed_metadata_missing_timestamp_raises
+    event_class = define_event("SampleMissing") { prop :x, Integer }
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "x" => 1 }, { "id" => "ev_1", "trace_id" => "tr_1" })
+    end
+    assert_match(/timestamp/, err.message)
+  end
+
+  def test_complex_types_round_trip
+    event_class = define_event("ComplexSample") do
+      prop :items, _Array(Hash)
+      prop :tags, _Array(String)
+    end
+
+    original = event_class.new(items: [{ "k" => 1 }], tags: %w[a b])
+    payload = original._props_as_json
+    metadata = build_event_metadata
+
+    event = Dex::Event.reconstruct(event_class, payload, metadata)
+
+    assert_equal [{ "k" => 1 }], event.items
+    assert_equal %w[a b], event.tags
+  end
+
+  def test_reconstructed_event_is_frozen
+    event_class = define_event("FrozenSample") { prop :x, Integer }
+
+    event = Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata)
+
+    assert event.frozen?
+  end
+
+  def test_handler_event_handle_from_payload_still_works
+    event_class = define_event("HandlerSample") { prop :x, Integer }
+    seen = []
+    handler_class = define_handler("HandlerSampleHandler") do
+      on Object.const_get("HandlerSample")
+      define_method(:perform) { seen << event.x }
+    end
+
+    payload = { "x" => 7 }
+    metadata = build_event_metadata(
+      "id" => "ev_handler_sample",
+      "trace_id" => "tr_handler_sample"
+    )
+    handler_class._event_handle_from_payload(event_class.name, payload, metadata)
+
+    assert_equal [7], seen
+  end
+end

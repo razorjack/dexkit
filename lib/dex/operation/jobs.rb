@@ -39,7 +39,7 @@ module Dex
               status: "error",
               error_code: e.code.to_s,
               error_message: e.message,
-              error_details: Operation::ResultCoder.sanitize(e.details))
+              error_details: Dex::Wire::Sanitizer.call(e.details))
             raise
           rescue => e
             safe_update(record,

@@ -15,7 +15,7 @@ Six building blocks, each independent – use one or all:
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
 - **[Dex::Tool](/tool/)** – turn operations and queries into LLM-callable tools via ruby-llm, typed params and security boundaries included
 
-Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, and Stripe-style prefixed IDs.
+Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, notification hooks, and [integration primitives](/tooling/integration) for custom adapters.
 
 ## A quick taste
 

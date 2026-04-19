@@ -49,6 +49,15 @@ plan = Shipping::Estimate.new(cart: cart, destination: "DE").call!
 `Dex::Error`. For one-off calls with no chaining, `.call(kwargs)` and
 `.call!(kwargs)` are class-level shortcuts – same convention as Operation.
 
+For string-keyed input (JSON payloads, queue messages, replay rows),
+`call_serialized` coerces values to the declared prop types and runs
+the func:
+
+```ruby
+Shipping::Estimate.call_serialized("cart" => cart_hash, "destination" => "DE")
+# => Ok / Err
+```
+
 ## When to use Func vs Operation
 
 Operations do things – create records, send emails, charge cards.

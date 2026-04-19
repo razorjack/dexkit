@@ -46,6 +46,36 @@ module Dex
 
           trace_data = trace_data_for(event)
           persist(event, trace_data)
+
+          Dex::Instrumentation.notify(:event_published, event: event, trace_id: event.trace_id)
+
+          dispatch_to_handlers(event, trace_data)
+        end
+
+        # Dispatch an event received from outside this process. Runs
+        # handlers with no persistence and no :event_published notification,
+        # so subscribers that forward published events (e.g., a topic
+        # republisher) cannot echo received events back out.
+        def dispatch_external(event, origin: nil)
+          return if Suppression.suppressed?(event.class)
+
+          stamped = origin ? Dex::Event._with_origin(event, origin) : event
+
+          Dex::Instrumentation.notify(:event_received, event: stamped, origin: origin)
+
+          dispatch_to_handlers(stamped, trace_data_for(stamped))
+        end
+
+        def clear!
+          @_mutex.synchronize { @_subscribers.clear }
+        end
+
+        private
+
+        # Partition subscribers by mode, enqueue async first (fire-and-forget,
+        # cheap) so a crashing inline handler can't silently drop downstream
+        # async subscribers, then run inline handlers inside the restored trace.
+        def dispatch_to_handlers(event, trace_data)
           handlers = subscribers_for(event.class)
           return if handlers.empty?
 
@@ -54,8 +84,6 @@ module Dex
             (override || handler_class._event_handler_mode) == :async
           end
 
-          # Enqueue async first so a crashing inline handler can't silently drop
-          # downstream async subscribers (enqueue is fire-and-forget and cheap).
           async_handlers.each { |handler_class| enqueue(handler_class, event, trace_data) }
 
           inline_handlers.each do |handler_class|
@@ -64,12 +92,6 @@ module Dex
             end
           end
         end
-
-        def clear!
-          @_mutex.synchronize { @_subscribers.clear }
-        end
-
-        private
 
         def persist(event, trace_data)
           store = Dex.configuration.event_store

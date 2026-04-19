@@ -53,6 +53,110 @@ module Dex
       raise ArgumentError, "#{klass.inspect} is not a Dex::Event subclass"
     end
 
+    # Rebuild a frozen event instance from a serialized payload and metadata.
+    #
+    # Accepts the event class directly (MyEvent) or as a String ("MyEvent").
+    # The String form is useful for generic consumers that receive the class
+    # name on the wire. payload and metadata may use symbol or string keys
+    # interchangeably.
+    def self.reconstruct(event_class_or_name, payload, metadata_hash)
+      event_class = _resolve_event_class(event_class_or_name)
+      validate_event_class!(event_class)
+
+      unless payload.is_a?(Hash)
+        raise ArgumentError,
+          "Dex::Event.reconstruct expects payload to be a Hash, got #{payload.inspect} (#{payload.class})"
+      end
+      unless metadata_hash.is_a?(Hash)
+        raise ArgumentError,
+          "Dex::Event.reconstruct expects metadata to be a Hash, got #{metadata_hash.inspect} (#{metadata_hash.class})"
+      end
+
+      coerced = event_class.send(:_coerce_serialized_hash, payload)
+      metadata = Metadata.new(
+        id: Dex::HashAccess.fetch(metadata_hash, :id),
+        timestamp: _parse_timestamp(Dex::HashAccess.fetch(metadata_hash, :timestamp)),
+        trace_id: Dex::HashAccess.fetch(metadata_hash, :trace_id),
+        caused_by_id: Dex::HashAccess.fetch(metadata_hash, :caused_by_id),
+        event_ancestry: Dex::HashAccess.fetch(metadata_hash, :event_ancestry) || [],
+        origin_service: Dex::HashAccess.fetch(metadata_hash, :origin_service)
+      )
+
+      _build_frozen_event(event_class, metadata) do |name|
+        coerced[name]
+      end
+    end
+
+    def self._resolve_event_class(ref)
+      return ref if ref.is_a?(Class)
+
+      begin
+        Object.const_get(ref.to_s)
+      rescue NameError
+        raise ArgumentError, "Unknown event class #{ref.inspect}"
+      end
+    end
+
+    def self._parse_timestamp(value)
+      raise ArgumentError, "metadata must include :timestamp" if value.nil?
+      return value if value.is_a?(Time)
+
+      Time.parse(value.to_s)
+    end
+
+    # Run handlers for an event WITHOUT triggering publish-side effects
+    # (persistence, :event_published instrumentation). Used by custom
+    # message-queue consumers and replay tooling to dispatch an event
+    # that originated outside this process.
+    #
+    # The event argument is validated at the boundary: a deserialization
+    # bug in a queue consumer that yields the wrong object must fail
+    # loudly here, not silently no-op because no handlers match.
+    def self.dispatch_received(event, origin: nil)
+      unless event.is_a?(Dex::Event)
+        raise ArgumentError,
+          "Dex::Event.dispatch_received expects a Dex::Event instance, got #{event.class}"
+      end
+      if !origin.nil? && !(origin.is_a?(String) && !origin.empty?)
+        raise ArgumentError,
+          "Dex::Event.dispatch_received expects origin: to be a non-empty String or nil, " \
+          "got #{origin.inspect} (#{origin.class})"
+      end
+
+      Bus.dispatch_external(event, origin: origin)
+    end
+
+    # Rebuild a frozen event instance with a new metadata that carries
+    # origin_service. Preserves all prop values. Internal helper for
+    # dispatch_received, exposed so custom bus implementations can stamp
+    # received events without re-inventing the ceremony.
+    def self._with_origin(event, origin_service)
+      # Skip the rebuild when nothing changes: no origin to stamp, or the
+      # event already carries this exact origin. The nil case is defensive
+      # (Bus.dispatch_external already short-circuits on nil origin), but
+      # the guard keeps this method safe for external callers too.
+      return event if origin_service.nil? || event.metadata.origin_service == origin_service
+
+      new_metadata = event.metadata.with(origin_service: origin_service)
+      _build_frozen_event(event.class, new_metadata) do |name|
+        event.instance_variable_get(:"@#{name}")
+      end
+    end
+
+    # Allocate a frozen event instance with the given metadata. The block
+    # supplies the value for each declared prop name. Callers decide where
+    # those values come from — a coerced payload hash (reconstruct) or an
+    # existing event's instance variables (_with_origin).
+    def self._build_frozen_event(event_class, metadata)
+      instance = event_class.allocate
+      event_class.literal_properties.each do |prop|
+        instance.instance_variable_set(:"@#{prop.name}", yield(prop.name))
+      end
+      instance.instance_variable_set(:@metadata, metadata)
+      instance.freeze
+      instance
+    end
+
     # --- Instance ---
 
     attr_reader :metadata

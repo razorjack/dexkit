@@ -16,6 +16,18 @@ module Dex
         end.freeze
       end
 
+      # Execute with a string- or symbol-keyed hash of params. Coerces
+      # values according to declared prop types for keys that are present,
+      # then calls `.call`. Missing keys are left out so ambient context
+      # injection and prop defaults still apply. Unknown keys raise
+      # ArgumentError. Returns Ok/Err.
+      #
+      # A first-class public entry point for "execute from JSON" consumers:
+      # queues, webhooks, replay-from-log, generic admin tooling.
+      def call_serialized(hash)
+        call(**_coerce_present_serialized(hash))
+      end
+
       private
 
       def _find_ref_type(type)
@@ -80,6 +92,45 @@ module Dex
           name = prop.name
           raw = hash.key?(name) ? hash[name] : hash[name.to_s]
           result[name] = _coerce_value(prop.type, raw)
+        end
+        result
+      end
+
+      # Variant of _coerce_serialized_hash that skips keys not present in the
+      # input (so ambient context injection and prop defaults still apply)
+      # and raises on keys that do not match any declared prop. Used by the
+      # public call_serialized entry point. Malformed input fails loudly
+      # rather than silently dropping typos or stale fields.
+      def _coerce_present_serialized(hash)
+        unless hash.is_a?(Hash)
+          raise ArgumentError,
+            "#{name || self}.call_serialized expects a Hash, got #{hash.inspect} (#{hash.class})"
+        end
+
+        return hash.transform_keys(&:to_sym) unless respond_to?(:literal_properties)
+
+        declared = literal_properties.map(&:name)
+        declared_set = declared.to_set
+
+        unknown = hash.each_key.reject do |key|
+          declared_set.include?(key.is_a?(Symbol) ? key : key.to_sym)
+        end
+
+        unless unknown.empty?
+          raise ArgumentError,
+            "#{name || self} call_serialized received unknown keys: " \
+            "#{unknown.map(&:inspect).join(", ")}. " \
+            "Declared props: #{declared.map(&:inspect).join(", ")}."
+        end
+
+        result = {}
+        literal_properties.each do |prop|
+          pname = prop.name
+          if hash.key?(pname)
+            result[pname] = _coerce_value(prop.type, hash[pname])
+          elsif hash.key?(pname.to_s)
+            result[pname] = _coerce_value(prop.type, hash[pname.to_s])
+          end
         end
         result
       end

@@ -9,7 +9,6 @@ module Dex
       :params,
       :result,
       :duration,
-      :caller_location,
       :execution_id,
       :trace_id,
       :trace

@@ -52,6 +52,8 @@ module Dex
         new(**kwargs).call!
       end
 
+      # call_serialized is provided by Dex::TypeCoercion::ClassMethods.
+
       private
 
       def _contract_params

@@ -313,6 +313,7 @@ export default defineConfig({
           { text: 'Publishing', link: '/event/publishing' },
           { text: 'Handling', link: '/event/handling' },
           { text: 'Tracing & Suppression', link: '/event/tracing' },
+          { text: 'Custom Dispatch', link: '/event/custom-dispatch' },
           { text: 'Testing', link: '/event/testing' }
         ]
       },
@@ -352,7 +353,10 @@ export default defineConfig({
         items: [
           { text: 'Registry & Export', link: '/tooling/registry' },
           { text: 'LLM Guides', link: '/tooling/llm-guides' },
-          { text: 'Stripe-Style IDs', link: '/utilities/prefixed-ids' }
+          { text: 'Stripe-Style IDs', link: '/utilities/prefixed-ids' },
+          { text: 'Integration Primitives', link: '/tooling/integration' },
+          { text: 'Instrumentation', link: '/tooling/instrumentation' },
+          { text: 'Wire Format', link: '/tooling/wire-format' }
         ]
       }
     ],

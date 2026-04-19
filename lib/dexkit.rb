@@ -5,6 +5,7 @@ require "time"
 
 require_relative "dex/version"
 require_relative "dex/support/concern"
+require_relative "dex/support/hash_access"
 require_relative "dex/support/ref_type"
 require_relative "dex/support/type_coercion"
 require_relative "dex/support/props_setup"
@@ -15,6 +16,7 @@ require_relative "dex/operation_failed"
 require_relative "dex/timeout"
 require_relative "dex/halt"
 require_relative "dex/halt_interceptor"
+require_relative "dex/instrumentation"
 require_relative "dex/support/settings"
 require_relative "dex/support/pipeline"
 require_relative "dex/layer"
@@ -31,6 +33,7 @@ require_relative "dex/err"
 require_relative "dex/match"
 require_relative "dex/operation"
 require_relative "dex/func"
+require_relative "dex/wire"
 require_relative "dex/event"
 require_relative "dex/tool"
 require_relative "dex/form"
@@ -41,13 +44,25 @@ module Dex
     VALID_EVENT_HANDLER_MODES = %i[inline async].freeze
 
     attr_accessor :event_store
-    attr_reader :transaction_adapter, :ticket_class, :event_handler_mode
+    attr_reader :transaction_adapter, :ticket_class, :event_handler_mode, :service_name
 
     def initialize
       @ticket_class = nil
       @transaction_adapter = nil
       @event_store = nil
       @event_handler_mode = :inline
+      @service_name = nil
+    end
+
+    def service_name=(value)
+      if value.nil?
+        @service_name = nil
+      elsif value.is_a?(String) && !value.strip.empty?
+        @service_name = value
+      else
+        raise ArgumentError,
+          "service_name must be a non-blank String or nil, got #{value.inspect}"
+      end
     end
 
     def event_handler_mode=(mode)
