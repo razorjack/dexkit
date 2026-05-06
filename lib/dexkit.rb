@@ -38,6 +38,7 @@ require_relative "dex/event"
 require_relative "dex/tool"
 require_relative "dex/form"
 require_relative "dex/query"
+require_relative "dex/lifecycle"
 
 module Dex
   class Configuration

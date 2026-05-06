@@ -6,13 +6,14 @@ Typed patterns for Rails, crafted for DX. Equip to gain +4 DEX.
 
 > **Pre-1.0.** Active development. The public API may change between minor versions.
 
-Five base classes with contracts that enforce themselves:
+Six base classes with contracts that enforce themselves:
 
 - **[Dex::Operation](https://dex.razorjack.net/operation/)** – typed service objects with structured errors, transactions, and async execution
 - **[Dex::Func](https://dex.razorjack.net/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](https://dex.razorjack.net/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](https://dex.razorjack.net/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](https://dex.razorjack.net/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
+- **[Dex::Lifecycle](https://dex.razorjack.net/lifecycle/)** – state machines for ActiveRecord and Mongoid models with named transitions, on-record history, and dexkit-native tracing
 
 ## Operations
 
@@ -144,6 +145,53 @@ class Order::Form < Dex::Form
     field :quantity, :integer, default: 1
   end
 end
+```
+
+## Lifecycle
+
+```ruby
+class Order::Lifecycle < Dex::Lifecycle
+  model Order
+  history :transitions
+
+  state :draft, initial: true
+  state :pending
+  state :confirmed
+  state :cancelled
+
+  transition :submit,  from: :draft,                         to: :pending
+  transition :confirm, from: :pending,                       to: :confirmed
+  transition :cancel,  from: [:draft, :pending, :confirmed], to: :cancelled
+
+  guard :submit, :no_items, "Order must have at least one item" do
+    record.items.empty?
+  end
+
+  before :confirm do
+    record.confirmed_at = Time.current
+  end
+end
+
+class Order < ApplicationRecord
+  include Order::Lifecycle.mixin
+end
+
+order.lifecycle.submit!                # => "pending"
+order.lifecycle.submit                 # => Dex::Ok[state] / Dex::Err[error]
+order.lifecycle.can_submit?            # => true / false
+order.lifecycle.available_transitions  # => [:submit, :cancel]
+order.lifecycle.history                # => [#<HistoryEntry state="pending" via="submit" at=...>]
+
+Order.in_state(:pending)
+Order.history_contains(via: "submit")
+```
+
+Staging lets a transition apply in memory and flush `after` callbacks on the next successful commit, useful for combining a state change with other attribute edits in a single save:
+
+```ruby
+post.title = "Updated"
+post.lifecycle.stage.submit           # state changes in memory; after callbacks deferred
+post.save!                            # one UPDATE; after_submit fires after commit
 ```
 
 ## Testing

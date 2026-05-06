@@ -1,0 +1,70 @@
+# frozen_string_literal: true
+
+module Dex
+  class Lifecycle
+    class Backend
+      class Postgres < Backend
+        def install_state_field(model, column, initial_state)
+          return if model.columns_hash.key?(column.to_s) && model.attribute_types[column.to_s]
+
+          model.attribute column, :string, default: initial_state.to_s
+        end
+
+        def install_history_field(model, column)
+          col = model.columns_hash[column.to_s]
+          unless col
+            raise ArgumentError,
+              "Dex::Lifecycle requires a history column #{column.inspect} on #{model.name}. " \
+                "Add it with: add_column :#{model.table_name}, :#{column}, :jsonb, default: []"
+          end
+
+          sql_type = (col.sql_type || "").downcase
+          unless sql_type.include?("json")
+            raise ArgumentError,
+              "Dex::Lifecycle history column #{model.name}.#{column} must be jsonb or json, got #{sql_type.inspect}."
+          end
+        end
+
+        def install_flush_hooks(model)
+          model.after_commit :_dex_lifecycle_flush_staged
+          model.after_rollback :_dex_lifecycle_clear_staged
+        end
+
+        def install_seed_hook(_model, _column, _initial_state)
+          # handled by Mixin
+        end
+
+        def bulk_update_attrs(state_column, to_state, history_column, entry)
+          attrs = { state_column => to_state.to_s }
+          if history_column
+            json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate([entry]))
+            attrs[history_column] = ::Arel.sql(
+              "COALESCE(#{history_column}, '[]'::jsonb) || #{json_lit}::jsonb"
+            )
+          end
+          attrs
+        end
+
+        def history_contains_fragment(scope, column, conditions)
+          fragment = conditions.each_with_object({}) do |(key, value), h|
+            if key == :meta
+              h["meta"] = value.each_with_object({}) { |(mk, mv), mh| mh[mk.to_s] = mv }
+            else
+              h[key.to_s] = value.to_s
+            end
+          end
+
+          scope.where("#{scope.klass.table_name}.#{column} @> ?::jsonb", JSON.generate([fragment]))
+        end
+
+        def locking_enabled?
+          @model_class.respond_to?(:locking_enabled?) && @model_class.locking_enabled?
+        end
+
+        def concurrent_save_error?(error)
+          defined?(::ActiveRecord::StaleObjectError) && error.is_a?(::ActiveRecord::StaleObjectError)
+        end
+      end
+    end
+  end
+end

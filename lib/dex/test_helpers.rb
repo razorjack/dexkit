@@ -3,6 +3,7 @@
 require_relative "operation/test_helpers"
 require_relative "event/test_helpers"
 require_relative "func/test_helpers"
+require_relative "lifecycle/test_helpers"
 
 module Dex
   module TestHelpers
@@ -10,6 +11,7 @@ module Dex
       base.include(Dex::Operation::TestHelpers)
       base.include(Dex::Event::TestHelpers)
       base.include(Dex::Func::TestHelpers)
+      base.include(Dex::Lifecycle::TestHelpers)
     end
   end
 end

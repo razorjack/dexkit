@@ -1,0 +1,66 @@
+# frozen_string_literal: true
+
+require_relative "../test_helper"
+
+class LifecycleBulkTest < Minitest::Test
+  def setup
+    setup_lifecycle_database
+    define_lifecycle_model(:LcOrder, table_name: :lifecycle_items)
+    define_lifecycle(:OrderLifecycle) do
+      model ::LcOrder
+      history :transitions
+
+      state :draft, initial: true
+      state :pending
+      state :cancelled
+
+      transition :submit, from: :draft, to: :pending
+      transition :cancel, from: [:draft, :pending], to: :cancelled
+    end
+
+    ::LcOrder.include(::OrderLifecycle.mixin)
+  end
+
+  def test_update_attrs_for_returns_hash
+    attrs = ::OrderLifecycle.update_attrs_for(:submit)
+    assert_equal "pending", attrs[:state]
+    assert_kind_of Arel::Nodes::SqlLiteral, attrs[:transitions]
+  end
+
+  def test_update_attrs_for_usable_with_update_all
+    3.times { ::LcOrder.create! }
+
+    affected = ::LcOrder.where(state: "draft").update_all(
+      ::OrderLifecycle.update_attrs_for(:submit, meta: { reason: "auto" })
+    )
+    assert_equal 3, affected
+
+    ::LcOrder.all.each do |o|
+      assert_equal "pending", o.state
+      assert_equal 1, o.lifecycle.history.size
+      entry = o.lifecycle.history.last
+      assert_equal "pending", entry.state
+      assert_equal "submit", entry.via
+      assert_equal "auto", entry.meta["reason"]
+    end
+  end
+
+  def test_update_attrs_for_unknown_transition_raises
+    err = assert_raises(ArgumentError) do
+      ::OrderLifecycle.update_attrs_for(:nonexistent)
+    end
+    assert_match(/no transition/, err.message)
+  end
+
+  def test_update_attrs_for_with_to_for_ad_hoc_moves
+    attrs = ::OrderLifecycle.update_attrs_for(:bulk_restore, to: :draft)
+    assert_equal "draft", attrs[:state]
+  end
+
+  def test_update_attrs_for_to_must_be_declared_state
+    err = assert_raises(ArgumentError) do
+      ::OrderLifecycle.update_attrs_for(:bulk_restore, to: :unknown)
+    end
+    assert_match(/not a declared state/, err.message)
+  end
+end

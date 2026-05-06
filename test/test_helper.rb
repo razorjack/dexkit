@@ -37,6 +37,7 @@ require_relative "support/form_helpers"
 require_relative "support/query_helpers"
 require_relative "support/func_helpers"
 require_relative "support/mongoid_helpers"
+require_relative "support/lifecycle_helpers"
 
 # Include helpers in all test cases
 class Minitest::Test
@@ -47,6 +48,7 @@ class Minitest::Test
   include QueryHelpers
   include FuncHelpers
   include MongoidHelpers
+  include LifecycleHelpers
 
   def before_setup
     Dex::Trace.clear!
