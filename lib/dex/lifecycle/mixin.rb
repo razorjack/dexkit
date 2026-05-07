@@ -21,11 +21,6 @@ module Dex
         backend = Backend.detect(model)
         lifecycle_class.instance_variable_set(:@_dex_lifecycle_backend, backend)
 
-        def lifecycle_class.define_singleton_method_alias
-          # placeholder
-        end
-
-        # Expose _backend on the lifecycle class
         lifecycle_class.define_singleton_method(:_backend) do
           @_dex_lifecycle_backend
         end
@@ -113,14 +108,15 @@ module Dex
         end
         model.send(:private, :_dex_lifecycle_flush_staged)
 
-        model.define_method(:_dex_lifecycle_clear_staged) do
-          if instance_variable_defined?(:@_dex_lifecycle_accessor) && @_dex_lifecycle_accessor
-            @_dex_lifecycle_accessor._clear!
+        if defined?(::ActiveRecord::Base) && model < ::ActiveRecord::Base
+          model.define_method(:_dex_lifecycle_clear_staged) do
+            if instance_variable_defined?(:@_dex_lifecycle_accessor) && @_dex_lifecycle_accessor
+              @_dex_lifecycle_accessor._clear!
+            end
           end
+          model.send(:private, :_dex_lifecycle_clear_staged)
         end
-        model.send(:private, :_dex_lifecycle_clear_staged)
 
-        # Mongoid-specific around save
         if defined?(::Mongoid::Document) && model.include?(::Mongoid::Document)
           model.define_method(:_dex_lifecycle_clear_staged_around) do |&blk|
             blk.call

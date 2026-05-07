@@ -5,11 +5,12 @@ module Dex
     class Backend
       class SQLite < Backend
         def install_state_field(model, column, initial_state)
-          return if model.columns_hash.key?(column.to_s) && model.attribute_types[column.to_s]
+          return if model.columns_hash.key?(column.to_s)
 
-          # Column is expected from migration; we only install a model-level default
-          # for the case where the DB default is missing.
-          model.attribute column, :string, default: initial_state.to_s
+          raise ArgumentError,
+            "Dex::Lifecycle requires a state column #{column.inspect} on #{model.name}. " \
+              "Add it with: add_column :#{model.table_name}, :#{column}, :string, " \
+              "default: #{initial_state.to_s.inspect}, null: false"
         end
 
         def install_history_field(model, column)
@@ -40,10 +41,6 @@ module Dex
           model.after_rollback :_dex_lifecycle_clear_staged
         end
 
-        def install_seed_hook(_model, _column, _initial_state)
-          # Handled by Mixin with after_create
-        end
-
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
@@ -56,6 +53,8 @@ module Dex
         end
 
         def history_contains_fragment(scope, column, conditions)
+          validate_history_contains_conditions!(conditions)
+
           where_sqls = []
           bindings = []
 

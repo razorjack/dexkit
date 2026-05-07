@@ -21,9 +21,6 @@ module Dex
           model.around_save :_dex_lifecycle_clear_staged_around
         end
 
-        def install_seed_hook(_model, _column, _initial_state)
-        end
-
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { "$set" => { state_column.to_s => to_state.to_s } }
           if history_column
@@ -33,6 +30,8 @@ module Dex
         end
 
         def history_contains_fragment(scope, column, conditions)
+          validate_history_contains_conditions!(conditions)
+
           match = conditions.each_with_object({}) do |(key, value), h|
             if key == :meta
               value.each { |mk, mv| h["meta.#{mk}"] = mv }

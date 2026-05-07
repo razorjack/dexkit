@@ -15,7 +15,7 @@ module Dex
 
     RESERVED_TRANSITION_NAMES = %i[
       available_transitions history in_state? staged? staged_transitions
-      unstage! stage record class hash last_entry_for
+      unstage! stage record lifecycle_class can class hash last_entry_for
     ].to_set.freeze
 
     class ConcurrentTransition < Dex::Error
@@ -180,6 +180,12 @@ module Dex
 
       def transition(name, from:, to:)
         raise ArgumentError, "transition name must be a Symbol, got #{name.inspect}" unless name.is_a?(Symbol)
+
+        if name.to_s.end_with?("?", "!")
+          raise ArgumentError,
+            "transition name :#{name} must not end with `?` or `!` -- those suffixes are reserved " \
+              "for the safe/can/bang dispatch on `record.lifecycle.<name>` / `<name>!` / `can_<name>?`."
+        end
 
         if RESERVED_TRANSITION_NAMES.include?(name)
           raise ArgumentError,

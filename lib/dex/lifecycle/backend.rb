@@ -42,16 +42,36 @@ module Dex
         raise NotImplementedError
       end
 
-      def install_seed_hook(_model, _column, _initial_state)
-        raise NotImplementedError
-      end
-
       def update_all_attrs(_state_column, _to_state, _history_column, _entry)
         raise NotImplementedError
       end
 
       def history_contains_fragment(_scope, _column, _conditions)
         raise NotImplementedError
+      end
+
+      META_KEY_RE = /\A[a-zA-Z_][a-zA-Z0-9_]*\z/
+
+      def validate_history_contains_conditions!(conditions)
+        conditions.each do |key, value|
+          case key
+          when :state, :via
+            next
+          when :meta
+            unless value.is_a?(Hash)
+              raise ArgumentError, "history_contains: meta must be a Hash, got #{value.class}"
+            end
+            value.each_key do |mk|
+              unless META_KEY_RE.match?(mk.to_s)
+                raise ArgumentError,
+                  "history_contains: meta key #{mk.inspect} must match /\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/"
+              end
+            end
+          else
+            raise ArgumentError,
+              "history_contains: unknown key #{key.inspect}. Allowed: :state, :via, :meta"
+          end
+        end
       end
 
       # True if the model supports optimistic locking

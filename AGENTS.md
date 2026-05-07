@@ -143,6 +143,21 @@ lib/
       operation_builder.rb  # Operation tool builder
       query_builder.rb      # Query tool builder + validation
       explain_builder.rb    # Explain tool builder
+    lifecycle.rb         # Lifecycle class orchestrator (state machine on AR/Mongoid models)
+    lifecycle/
+      runner.rb          # Dex::Lifecycle::Runner (transition pipeline: guards, before, persist, history)
+      accessor.rb        # Dex::Lifecycle::Accessor (record.lifecycle entry point + magic dispatch)
+      stage_proxy.rb     # Dex::Lifecycle::StageProxy (record.lifecycle.stage.<transition> dispatch)
+      mixin.rb           # Dex::Lifecycle::Mixin (model.include MyLifecycle.mixin)
+      backend.rb         # Dex::Lifecycle::Backend base + adapter detection
+      backend/
+        sqlite.rb        # SQLite adapter (json_each, json_insert)
+        postgres.rb      # PostgreSQL adapter (jsonb @>, ||)
+        mysql.rb         # MySQL adapter (JSON_CONTAINS, JSON_ARRAY_APPEND)
+        mongoid.rb       # Mongoid adapter ($elemMatch, $set/$push)
+      update_all.rb      # Dex::Lifecycle::UpdateAll (set-based primitive: builds attrs hash for update_all)
+      export.rb          # Dex::Lifecycle::Export (to_h, to_json_schema)
+      test_helpers.rb    # Dex::Lifecycle::TestHelpers (assert_transition, assert_history_includes, etc.)
 
     # === Standalone Features ===
     id.rb                # Dex::Id (Stripe-style prefixed ID generator)
@@ -191,6 +206,7 @@ test/
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
     func_helpers.rb      # define_func(), build_func()
+    lifecycle_helpers.rb # define_lifecycle(), define_lifecycle_model(), setup_lifecycle_database()
   operation/
     test_*.rb            # Per-feature test files
   event/
@@ -203,12 +219,16 @@ test/
     test_*.rb            # Per-feature func test files
   tool/
     test_*.rb            # Per-feature tool test files
+  lifecycle/
+    test_*.rb            # Per-feature lifecycle test files
   test_helpers/
     test_*.rb            # Per-feature operation test helper tests
   event_test_helpers/
     test_*.rb            # Per-feature event test helper tests
   func_test_helpers/
     test_*.rb            # Per-feature func test helper tests
+  lifecycle_test_helpers/
+    test_*.rb            # Per-feature lifecycle test helper tests
   types/
     test_*.rb            # Per-type test files
 ```
