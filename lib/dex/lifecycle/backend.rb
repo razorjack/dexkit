@@ -46,7 +46,7 @@ module Dex
         raise NotImplementedError
       end
 
-      def bulk_update_attrs(_state_column, _to_state, _history_column, _entry)
+      def update_all_attrs(_state_column, _to_state, _history_column, _entry)
         raise NotImplementedError
       end
 

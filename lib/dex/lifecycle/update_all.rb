@@ -2,7 +2,7 @@
 
 module Dex
   class Lifecycle
-    module Bulk
+    module UpdateAll
       def self.build(lifecycle_class, transition_name, meta: nil, to: nil)
         backend = lifecycle_class.instance_variable_get(:@_dex_lifecycle_backend)
         unless backend
@@ -29,7 +29,7 @@ module Dex
                 "Pass to: explicitly for ad-hoc moves."
           end
 
-        via = transition ? transition.name.to_s : "bulk_update"
+        via = (transition ? transition.name : transition_name).to_s
 
         entry = {
           "state" => to_state,
@@ -46,7 +46,7 @@ module Dex
           entry["trace"] = trace unless trace.empty?
         end
 
-        backend.bulk_update_attrs(
+        backend.update_all_attrs(
           lifecycle_class.state_column,
           to_state,
           lifecycle_class.history_column,

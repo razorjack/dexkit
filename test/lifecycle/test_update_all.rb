@@ -2,7 +2,7 @@
 
 require_relative "../test_helper"
 
-class LifecycleBulkTest < Minitest::Test
+class LifecycleUpdateAllTest < Minitest::Test
   def setup
     setup_lifecycle_database
     define_lifecycle_model(:LcOrder, table_name: :lifecycle_items)
@@ -53,14 +53,24 @@ class LifecycleBulkTest < Minitest::Test
   end
 
   def test_update_attrs_for_with_to_for_ad_hoc_moves
-    attrs = ::OrderLifecycle.update_attrs_for(:bulk_restore, to: :draft)
+    attrs = ::OrderLifecycle.update_attrs_for(:reset, to: :draft)
     assert_equal "draft", attrs[:state]
   end
 
   def test_update_attrs_for_to_must_be_declared_state
     err = assert_raises(ArgumentError) do
-      ::OrderLifecycle.update_attrs_for(:bulk_restore, to: :unknown)
+      ::OrderLifecycle.update_attrs_for(:reset, to: :unknown)
     end
     assert_match(/not a declared state/, err.message)
+  end
+
+  def test_ad_hoc_records_passed_name_as_via
+    ::LcOrder.create!(state: "pending")
+    ::LcOrder.where(state: "pending").update_all(
+      ::OrderLifecycle.update_attrs_for(:reset, to: :draft)
+    )
+    entry = ::LcOrder.first.lifecycle.history.last
+    assert_equal "draft", entry.state
+    assert_equal "reset", entry.via
   end
 end

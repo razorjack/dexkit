@@ -380,7 +380,7 @@ module Dex
 
       def update_attrs_for(transition_name, meta: nil, to: nil)
         finalize!
-        Bulk.build(self, transition_name, meta: meta, to: to)
+        UpdateAll.build(self, transition_name, meta: meta, to: to)
       end
 
       def contract
@@ -427,6 +427,6 @@ require_relative "lifecycle/backend/postgres"
 require_relative "lifecycle/backend/mysql"
 require_relative "lifecycle/backend/mongoid"
 require_relative "lifecycle/mixin"
-require_relative "lifecycle/bulk"
+require_relative "lifecycle/update_all"
 require_relative "lifecycle/export"
 require_relative "lifecycle/test_helpers"

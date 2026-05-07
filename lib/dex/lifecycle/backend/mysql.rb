@@ -33,7 +33,7 @@ module Dex
         def install_seed_hook(_model, _column, _initial_state)
         end
 
-        def bulk_update_attrs(state_column, to_state, history_column, entry)
+        def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
             json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate(entry))

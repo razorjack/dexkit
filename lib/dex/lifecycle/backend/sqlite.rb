@@ -44,7 +44,7 @@ module Dex
           # Handled by Mixin with after_create
         end
 
-        def bulk_update_attrs(state_column, to_state, history_column, entry)
+        def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
             json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate(entry))

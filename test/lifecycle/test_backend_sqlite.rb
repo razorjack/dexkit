@@ -23,7 +23,7 @@ class LifecycleBackendSQLiteTest < Minitest::Test
     assert_instance_of Dex::Lifecycle::Backend::SQLite, backend
   end
 
-  def test_bulk_update_uses_json_insert
+  def test_update_all_uses_json_insert
     attrs = ::OrderLifecycle.update_attrs_for(:submit)
     assert_match(/json_insert/, attrs[:transitions].to_s)
   end

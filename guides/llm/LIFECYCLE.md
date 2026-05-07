@@ -311,9 +311,9 @@ Dex::Lifecycle.export(format: :json_schema)
 
 ---
 
-## Bulk Primitive
+## `update_all` primitive
 
-`update_attrs_for` returns an adapter-appropriate hash to feed to `update_all`:
+For set-based transitions – moving many rows in a single SQL statement – `update_attrs_for` returns an adapter-appropriate hash to feed to `update_all`:
 
 ```ruby
 Order.where(state: "draft", auto_approve: true).update_all(
@@ -322,7 +322,7 @@ Order.where(state: "draft", auto_approve: true).update_all(
 # => one UPDATE, one history append per row
 ```
 
-Bypasses guards, callbacks, and validations. Caller is responsible for scope choice and concurrency. Also accepts `to:` for ad-hoc moves without a declared transition (records `via: "bulk_update"`).
+Bypasses guards, callbacks, and validations. Caller owns scope choice and concurrency. Also accepts `to:` for ad-hoc moves without a declared transition – the passed name is recorded as `via`.
 
 ---
 
@@ -450,6 +450,6 @@ post.save!
 - `after_failure` / failure callbacks
 - Auto-event publication from transitions (publish inside an `after` callback)
 - Async transitions
-- Batch transition DSL (use `update_attrs_for` + `update_all`)
+- Set-based transition DSL (use `update_attrs_for` + `update_all`)
 - `remove_state` / `remove_transition` for template inheritance
 - State constants (`Order::Lifecycle::PENDING`)
