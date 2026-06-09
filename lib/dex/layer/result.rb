@@ -54,6 +54,12 @@ module Dex
         end
 
         def success!(value = nil, **attrs)
+          if !value.nil? && !attrs.empty?
+            raise ArgumentError,
+              "#{Result.source_label(self.class)} called success! with both a value (#{value.inspect}) " \
+              "and keyword attributes (#{attrs.inspect}). Pass one or the other."
+          end
+
           throw(:_dex_halt, Dex::Halt.new(type: :success, value: attrs.empty? ? value : attrs))
         end
       end

@@ -38,6 +38,18 @@ class TestOperationSuccess < Minitest::Test
     assert_nil op.new.call!
   end
 
+  def test_success_rejects_value_and_kwargs_together
+    op = build_operation do
+      def perform
+        success!("user", name: "John")
+      end
+    end
+
+    err = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/success! with both a value \("user"\)/, err.message)
+    assert_match(/keyword attributes \(\{name: "John"\}\)/, err.message)
+  end
+
   def test_success_short_circuits
     log = []
     op = build_operation do
