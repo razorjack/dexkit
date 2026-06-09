@@ -60,7 +60,7 @@ end
 
 ## around
 
-Wraps the entire before/perform/after sequence. Your callback must yield (or call the continuation) to proceed – otherwise `perform` is never invoked.
+Wraps the entire before/perform/after sequence. Your callback must yield (or call the continuation) to proceed – otherwise `perform` is never invoked and the operation returns `nil`. The operation's return value is always `perform`'s result – whatever the around callback itself returns is ignored.
 
 ```ruby
 class Product::Import < Dex::Operation

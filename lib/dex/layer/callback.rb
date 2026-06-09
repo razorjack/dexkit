@@ -57,19 +57,23 @@ module Dex
       def call(ctx, &next_step)
         return next_step.call unless Callback.any?(ctx.operation.class)
 
+        # The operation's result is the core's result — whatever the around
+        # callbacks return is ignored. An around that never yields skips the
+        # core entirely and the operation returns nil.
+        core_result = nil
         success_halt = nil
-        result = run_around(ctx, Callback.list(ctx.operation.class, :around)) do
+        run_around(ctx, Callback.list(ctx.operation.class, :around)) do
           run_each(ctx, :before)
           interceptor = Dex::HaltInterceptor.new { next_step.call }
           interceptor.rethrow! if interceptor.error?
           success_halt = interceptor if interceptor.halted?
           run_each(ctx, :after)
-          interceptor.result
+          core_result = interceptor.result
         end
         # A success! halt is re-thrown only after the around chain completes
         # normally, so around callbacks still see their post-yield code run.
         success_halt&.rethrow!
-        result
+        core_result
       end
 
       private

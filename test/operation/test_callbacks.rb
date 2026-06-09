@@ -185,8 +185,21 @@ class TestOperationCallbacks < Minitest::Test
       around { |_cont| log << :short_circuit }
       define_method(:perform) { log << :perform }
     end
-    op.new.call!
+    assert_nil op.new.call!
     assert_equal [:short_circuit], log
+  end
+
+  def test_around_return_value_does_not_replace_result
+    op = build_operation do
+      around :with_logging
+      def with_logging
+        yield
+        "logged" # discarded — the operation still returns perform's value
+      end
+
+      def perform = "real result"
+    end
+    assert_equal "real result", op.new.call!
   end
 
   # Inheritance

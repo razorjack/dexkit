@@ -442,6 +442,7 @@ end
 
 - **Order:** `around` wraps → `before` → `perform` → `after`
 - `around` with proc/lambda: receives continuation arg, call `cont.call`
+- `around` return value is ignored — the operation always returns `perform`'s result. Not yielding skips `perform` (operation returns nil)
 - `before` calling `error!` stops everything; `after` skipped on error
 - Callbacks run **inside** the transaction — errors trigger rollback
 - Inheritance: parent callbacks run first, then child
