@@ -11,6 +11,12 @@ module Dex
         inherited_list(klass, :@_declared_errors).uniq
       end
 
+      # Human-readable class label for error messages; anonymous classes
+      # fall back to their nearest named ancestor.
+      def self.source_label(klass)
+        klass.name || klass.superclass&.name || "Anonymous"
+      end
+
       module DSL
         def success(type)
           @_success_type = type
@@ -29,6 +35,12 @@ module Dex
 
       module InstanceMethods
         def error!(code, message = nil, details: nil)
+          unless code.is_a?(Symbol)
+            raise ArgumentError,
+              "#{Result.source_label(self.class)} called error! with #{code.inspect} (#{code.class}). " \
+              "Error codes must be Symbols, e.g. error!(:not_found)."
+          end
+
           declared = Result.declared_errors(self.class)
           if declared.any? && !declared.include?(code)
             raise ArgumentError, "Undeclared error code: #{code.inspect}. Declared: #{declared.inspect}"

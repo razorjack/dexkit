@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Changed
+
+- **`error!` validates the code is a Symbol** – calling `error!("not_found")` now raises `ArgumentError` at the call site (previously the String code flowed through into `Dex::Error` and `Err#code`)
+
 ### Added
 
 - **`Dex::Wire`** – canonical outcome codec. `Wire.execute { ... }` captures a block's outcome (Ok, Err, or uncaught exception) into a wire-safe hash; `Wire.encode` / `Wire.decode` handle the direct path; `Wire.not_found(key:)` is the routing-layer sentinel. `FailedOutcome`, `NotFound`, and `MalformedResponse` are the decode-side exception classes. Useful for audit trails, async job results, replay-from-storage, and cross-process outcome serialization over any transport

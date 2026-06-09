@@ -97,6 +97,14 @@ class TestOperationResult < Minitest::Test
     assert_equal :anything_goes, err.code
   end
 
+  def test_error_bang_rejects_non_symbol_code
+    op = operation { error!("not_found") }
+
+    err = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/error! with "not_found" \(String\)/, err.message)
+    assert_match(/must be Symbols/, err.message)
+  end
+
   # Operations without declarations work unchanged
 
   def test_operation_without_declarations_returns_value
