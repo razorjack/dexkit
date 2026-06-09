@@ -3,6 +3,13 @@
 module Dex
   class Operation
     module Explain
+      # Layers whose explain output is gathered explicitly under their own
+      # keys in build; everything else in the pipeline is a custom layer.
+      BUILTIN_LAYERS = [
+        Layer::Trace, Layer::Result, Layer::Guard,
+        Layer::Transaction, Layer::Rescue, Layer::Callback
+      ].freeze
+
       def explain(**kwargs)
         Explain.build(self, **kwargs)
       end
@@ -34,7 +41,7 @@ module Dex
           info[:rescue_from] = active.include?(:rescue) ? rescue_info(klass) : {}
           info[:callbacks] = active.include?(:callback) ? callbacks(klass) : { before: 0, after: 0, around: 0 }
 
-          custom_layers(klass, ctx, active, info)
+          custom_layers(klass, ctx, info)
 
           info[:pipeline] = klass.pipeline.layers.map(&:name)
           info[:callable] = instance ? callable?(info) : false
@@ -81,9 +88,7 @@ module Dex
         def guards(ctx)
           return { passed: false, results: [] } unless ctx
 
-          layer = Layer::Guard.new
-          explain_data = layer.explain(ctx)
-          explain_data || { passed: true, results: [] }
+          Layer::Guard.new.explain(ctx)
         end
 
         def prop_has_default?(klass, prop_name)
@@ -117,14 +122,13 @@ module Dex
           }
         end
 
-        def custom_layers(klass, ctx, active, info)
+        def custom_layers(klass, ctx, info)
           return unless ctx
 
           klass.pipeline.layers.each do |entry|
-            next if %i[trace result guard transaction rescue callback].include?(entry.name)
+            next if BUILTIN_LAYERS.include?(entry.layer)
 
-            layer = entry.layer.new
-            layer_info = layer.explain(ctx)
+            layer_info = entry.layer.new.explain(ctx)
             info[entry.name] = layer_info if layer_info
           end
         end
