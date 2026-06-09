@@ -78,13 +78,19 @@ class TestLayer < Minitest::Test
   def test_capture_outcome_observer_failure_does_not_mask_original
     layer = Dex::Layer.new
 
-    # Success path — observer raises, but result still returned
-    result = layer.capture_outcome(-> { "ok" }) { |_| raise "observer boom" }
+    # Success path — observer raises, but result still returned (and warned)
+    result = nil
+    assert_output(nil, /\[Dex\] capture_outcome observer failed: observer boom/) do
+      result = layer.capture_outcome(-> { "ok" }) { |_| raise "observer boom" }
+    end
     assert_equal "ok", result
 
     # Exception path — observer raises, but original exception propagates
-    error = assert_raises(RuntimeError) do
-      layer.capture_outcome(-> { raise "original" }) { |_| raise "observer boom" }
+    error = nil
+    assert_output(nil, /observer failed/) do
+      error = assert_raises(RuntimeError) do
+        layer.capture_outcome(-> { raise "original" }) { |_| raise "observer boom" }
+      end
     end
     assert_equal "original", error.message
   end

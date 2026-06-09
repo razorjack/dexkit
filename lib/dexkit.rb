@@ -105,9 +105,11 @@ module Dex
 
   class << self
     def warn(message)
-      return unless defined?(Rails) && Rails.respond_to?(:logger) && Rails.logger
-
-      Rails.logger.warn("[Dex] #{message}")
+      if defined?(Rails) && Rails.respond_to?(:logger) && Rails.logger
+        Rails.logger.warn("[Dex] #{message}")
+      else
+        Kernel.warn("[Dex] #{message}")
+      end
     end
 
     def configuration

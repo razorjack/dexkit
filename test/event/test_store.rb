@@ -19,7 +19,9 @@ class TestEventStore < Minitest::Test
   end
 
   def test_persists_when_configured
-    event_class = build_event do
+    # The event class must be named: event_type comes from the class name,
+    # and the mock expectation below requires a non-nil event_type.
+    event_class = define_event("StoredTestEvent") do
       prop :n, Integer
     end
 
@@ -67,7 +69,9 @@ class TestEventStore < Minitest::Test
 
     Dex.configure { |c| c.event_store = broken_store }
 
-    event_class.new(n: 1).publish
+    assert_output(nil, /\[Dex\] Event: Failed to persist event: db down/) do
+      event_class.new(n: 1).publish
+    end
     assert_equal 1, received.size
   ensure
     Dex.configure { |c| c.event_store = nil }
