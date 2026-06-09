@@ -47,23 +47,26 @@ module Dex
       end
 
       def call(ctx, &next_step)
-        deferred = Fiber[DEFERRED_CALLBACKS_KEY]
-        outermost = deferred.nil?
+        outermost = Fiber[DEFERRED_CALLBACKS_KEY].nil?
         Fiber[DEFERRED_CALLBACKS_KEY] = [] if outermost
         snapshot = Fiber[DEFERRED_CALLBACKS_KEY].length
 
-        result, interceptor = if transaction_enabled?(ctx)
-          run_adapter(ctx, snapshot) { next_step.call }
+        interceptor = if transaction_enabled?(ctx)
+          run_in_transaction(ctx) { next_step.call }
         else
-          run_deferred(snapshot) { next_step.call }
+          Dex::HaltInterceptor.new { next_step.call }
+        end
+
+        if interceptor.error?
+          discard_deferred_after(snapshot)
+          interceptor.rethrow!
         end
 
         flush_deferred(ctx) if outermost
-
-        interceptor&.rethrow!
-        result
+        interceptor.rethrow!
+        interceptor.result
       rescue # rubocop:disable Style/RescueStandardError -- explicit for clarity
-        Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
+        discard_deferred_after(snapshot)
         raise
       ensure
         Fiber[DEFERRED_CALLBACKS_KEY] = nil if outermost
@@ -71,31 +74,25 @@ module Dex
 
       private
 
-      def run_adapter(ctx, snapshot)
+      # Runs next_step inside a DB transaction, intercepting halts so an
+      # error! can roll the transaction back (via the adapter's rollback
+      # exception, which the adapter swallows) before the halt continues
+      # up the pipeline. Returns the interceptor; the halt's value and
+      # type drive what `call` does next.
+      def run_in_transaction(ctx)
+        adapter = transaction_adapter(ctx)
         interceptor = nil
-        result = transaction_execute(ctx) do
+        adapter.wrap do
           interceptor = Dex::HaltInterceptor.new { yield }
-          raise transaction_adapter(ctx).rollback_exception_class if interceptor.error?
+          raise adapter.rollback_exception_class if interceptor.error?
+
           interceptor.result
         end
-
-        if interceptor&.error?
-          Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
-          interceptor.rethrow!
-        end
-
-        [result, interceptor]
+        interceptor
       end
 
-      def run_deferred(snapshot)
-        interceptor = Dex::HaltInterceptor.new { yield }
-
-        if interceptor.error?
-          Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
-          interceptor.rethrow!
-        end
-
-        [interceptor.result, interceptor]
+      def discard_deferred_after(snapshot)
+        Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
       end
 
       def transaction_enabled?(ctx)
@@ -123,10 +120,6 @@ module Dex
         else
           flush.call
         end
-      end
-
-      def transaction_execute(ctx, &block)
-        transaction_adapter(ctx).wrap(&block)
       end
     end
   end
