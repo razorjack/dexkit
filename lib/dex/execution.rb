@@ -9,7 +9,7 @@ module Dex
       @operation = operation
       @id = id || Dex::Id.generate(id_prefix)
       @ticketed = ticketed
-      @meta = deep_copy(meta || {}).freeze
+      @meta = deep_copy(meta || {})
     end
 
     def ticketed?
