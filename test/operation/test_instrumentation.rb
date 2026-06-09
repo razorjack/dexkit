@@ -14,6 +14,18 @@ class TestOperationInstrumentation < Minitest::Test
     super
   end
 
+  def test_each_call_gets_a_fresh_execution_id
+    ids = []
+    Dex::Instrumentation.subscribe(:operation_finished) { |_, payload| ids << payload[:execution_id] }
+
+    op = operation { 42 }.new
+    op.call!
+    op.call!
+
+    assert_equal 2, ids.size
+    refute_equal ids[0], ids[1]
+  end
+
   def test_interested_reflects_subscriptions
     Dex::Instrumentation.clear!
     refute Dex::Instrumentation.interested?(:operation_started, :operation_finished)

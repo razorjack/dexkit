@@ -100,8 +100,10 @@ module Dex
           self.class.pipeline.execute(ctx) { perform }
         end
       ensure
-        @_dex_execution_id = ctx&.id
-        @_dex_trace_id = ctx&.trace_id
+        # Injection ivars (set by TicketJob / Event::Handler before call!)
+        # are consume-once: clear them so a repeat call on the same instance
+        # gets a fresh execution identity.
+        @_dex_execution_id = nil
         @_dex_ticketed = false
         @_dex_meta = nil
       end
