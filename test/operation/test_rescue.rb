@@ -105,7 +105,7 @@ class TestOperationRescue < Minitest::Test
 
   # Handler resolution
 
-  def test_later_more_specific_handler_wins
+  def test_more_specific_handler_wins_declared_last
     op = build_operation do
       rescue_from StandardError, as: :general
       rescue_from RuntimeError, as: :specific
@@ -113,6 +113,28 @@ class TestOperationRescue < Minitest::Test
     end
     err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :specific, err.code
+  end
+
+  def test_more_specific_handler_wins_declared_first
+    op = build_operation do
+      rescue_from RuntimeError, as: :specific
+      rescue_from StandardError, as: :general
+      def perform = raise(RuntimeError)
+    end
+    err = assert_raises(Dex::Error) { op.new.call! }
+    assert_equal :specific, err.code
+  end
+
+  def test_redeclaring_same_exception_class_overrides
+    parent = build_operation do
+      rescue_from ArgumentError, as: :parent_code
+    end
+    child = build_operation(parent: parent) do
+      rescue_from ArgumentError, as: :child_code
+      def perform = raise(ArgumentError)
+    end
+    err = assert_raises(Dex::Error) { child.new.call! }
+    assert_equal :child_code, err.code
   end
 
   def test_subclass_caught_by_general_handler

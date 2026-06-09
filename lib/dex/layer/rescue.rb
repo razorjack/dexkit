@@ -49,11 +49,17 @@ module Dex
 
       private
 
+      # The most specific matching handler wins, regardless of declaration
+      # order. Among handlers for the same exception class, the latest
+      # declaration wins (so subclasses can override inherited handlers).
       def find_handler(ctx, exception)
-        Rescue.handlers(ctx.operation.class).reverse_each do |handler|
-          return handler if exception.is_a?(handler[:exception_class])
+        best = nil
+        Rescue.handlers(ctx.operation.class).each do |handler|
+          next unless exception.is_a?(handler[:exception_class])
+
+          best = handler if best.nil? || handler[:exception_class] <= best[:exception_class]
         end
-        nil
+        best
       end
 
       def convert!(exception, handler)

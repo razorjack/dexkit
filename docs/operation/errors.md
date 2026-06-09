@@ -132,7 +132,7 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
 - Unregistered exceptions propagate normally
 - Works naturally with `call` and transactions
-- Handlers inherit from parent classes; later declarations take priority
+- Handlers inherit from parent classes; the most specific matching handler wins, regardless of declaration order. Re-declaring the same exception class overrides the earlier handler, so subclasses can replace inherited mappings
 
 ```ruby
 include Dex::Match

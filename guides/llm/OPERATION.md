@@ -413,7 +413,7 @@ end
 
 - `as:` (required): error code Symbol. `message:` (optional): overrides exception message
 - Original exception preserved in `err.details[:original]`
-- Subclass exceptions match parent handlers; child handlers take precedence
+- Subclass exceptions match parent handlers; the most specific matching handler wins regardless of declaration order. Re-declaring the same exception class overrides the earlier handler
 - Converted errors trigger transaction rollback and become `Err` in `call` (consistent with `error!`)
 
 ---
