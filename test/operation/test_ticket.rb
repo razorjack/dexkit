@@ -71,7 +71,7 @@ class TestOperationTicket < Minitest::Test
   def test_delegated_accessors_raise_without_record
     ticket = Dex::Operation::Ticket.new(record: nil, job: nil)
 
-    %i[id operation_name status error_code error_message error_details].each do |method|
+    %i[id operation_name status error_code error_message error_details to_param].each do |method|
       error = assert_raises(ArgumentError) { ticket.send(method) }
       assert_match(/requires a ticket_class/, error.message)
     end

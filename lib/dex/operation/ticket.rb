@@ -162,6 +162,7 @@ module Dex
       # --- to_param ---
 
       def to_param
+        require_record!("to_param")
         record.to_param
       end
 
