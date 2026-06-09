@@ -135,21 +135,22 @@ module Dex
 
       def validate_serializable!(hash, path: "")
         hash.each do |key, value|
-          current = path.empty? ? key.to_s : "#{path}.#{key}"
-          case value
-          when String, Symbol, Integer, Float, NilClass, TrueClass, FalseClass
-            next
-          when Hash
-            validate_serializable!(value, path: current)
-          when Array
-            value.each_with_index do |v, i|
-              validate_serializable!({ i => v }, path: current)
-            end
-          else
-            raise ArgumentError,
-              "Param '#{current}' (#{value.class}) is not JSON-serializable. " \
-              "Async operations require all params to be serializable."
-          end
+          validate_serializable_value!(value, path.empty? ? key.to_s : "#{path}.#{key}")
+        end
+      end
+
+      def validate_serializable_value!(value, path)
+        case value
+        when String, Symbol, Integer, Float, NilClass, TrueClass, FalseClass
+          # JSON-safe as-is
+        when Hash
+          value.each { |key, nested| validate_serializable_value!(nested, "#{path}.#{key}") }
+        when Array
+          value.each_with_index { |item, index| validate_serializable_value!(item, "#{path}.#{index}") }
+        else
+          raise ArgumentError,
+            "Param '#{path}' (#{value.class}) is not JSON-serializable. " \
+            "Async operations require all params to be serializable."
         end
       end
     end
