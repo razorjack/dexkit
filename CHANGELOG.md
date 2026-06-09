@@ -5,6 +5,7 @@
 - **Nested `error!` now rolls back its writes** – operation transactions use savepoints (`requires_new: true`), so an operation running inside another transaction (an outer operation's, or one you opened yourself) rolls back its own writes on `error!` even when the caller handles the `Err` and commits. Previously the joined transaction silently swallowed the rollback and the inner writes persisted
 - **Repeat calls on the same instance get fresh execution IDs** – calling `call`/`call!` twice on one operation instance previously reused the first call's `op_...` execution ID in traces, instrumentation, and the TestLog
 - **`prop?` with `desc:` no longer loses the description when overriding an inherited prop** – previously redeclaring a parent's prop via `prop? :name, String, desc: "..."` dropped both the new and the inherited description from `prop_descriptions`
+- **`assert_enqueues_operation` actually checks the operation class** – previously it passed when any operation job was enqueued, even if the named class never was. The failure message now lists which operations were enqueued
 
 ### Changed
 

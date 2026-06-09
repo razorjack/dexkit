@@ -43,9 +43,8 @@ module Dex
         before_count = enqueued_jobs.size
         yield
         new_jobs = enqueued_jobs[before_count..]
-        dex_job = new_jobs.find { |j| _dex_operation_job?(j) }
-        assert dex_job,
-          msg || "Expected #{klass ? (klass.name || klass) : "an operation"} to be enqueued, but no operation jobs were enqueued"
+        dex_job = new_jobs.find { |j| _dex_operation_job?(j) && _dex_job_matches_class?(j, klass) }
+        assert dex_job, msg || _dex_enqueue_failure_message(klass, new_jobs)
       end
 
       def refute_enqueues_operation(&block)
@@ -109,6 +108,29 @@ module Dex
       def _dex_operation_job?(job)
         job[:job] == Dex::Operation::DirectJob ||
           (defined?(Dex::Operation::TicketJob) && job[:job] == Dex::Operation::TicketJob)
+      end
+
+      def _dex_job_class_name(job)
+        args = job[:args]&.first
+        return nil unless args.is_a?(Hash)
+
+        args["class_name"] || args[:class_name]
+      end
+
+      def _dex_job_matches_class?(job, klass)
+        return true if klass.nil?
+
+        _dex_job_class_name(job) == klass.name
+      end
+
+      def _dex_enqueue_failure_message(klass, new_jobs)
+        enqueued = new_jobs.select { |j| _dex_operation_job?(j) }.filter_map { |j| _dex_job_class_name(j) }
+        expected = klass ? (klass.name || klass) : "an operation"
+        if enqueued.empty?
+          "Expected #{expected} to be enqueued, but no operation jobs were enqueued"
+        else
+          "Expected #{expected} to be enqueued, but enqueued operations were: #{enqueued.inspect}"
+        end
       end
 
       def _dex_ensure_active_job_test_helper!

@@ -24,6 +24,41 @@ class TestAsyncAssertions < Minitest::Test
     end
   end
 
+  def test_assert_enqueues_operation_fails_for_different_operation
+    op = define_operation(:AsyncWantedOp) do
+      prop :name, String
+      def perform = name
+    end
+    other = define_operation(:AsyncOtherOp) do
+      prop :name, String
+      def perform = name
+    end
+
+    err = assert_raises(Minitest::Assertion) do
+      assert_enqueues_operation(op) do
+        other.new(name: "Alice").async.call
+      end
+    end
+    assert_match(/Expected AsyncWantedOp to be enqueued/, err.message)
+    assert_match(/enqueued operations were: \["AsyncOtherOp"\]/, err.message)
+  end
+
+  def test_assert_enqueues_operation_matches_among_several
+    op = define_operation(:AsyncWantedOp2) do
+      prop :name, String
+      def perform = name
+    end
+    other = define_operation(:AsyncOtherOp2) do
+      prop :name, String
+      def perform = name
+    end
+
+    assert_enqueues_operation(op) do
+      other.new(name: "Alice").async.call
+      op.new(name: "Bob").async.call
+    end
+  end
+
   def test_assert_enqueues_operation_wraps_arbitrary_code
     op = define_operation(:AsyncTestOp3) do
       prop :name, String
