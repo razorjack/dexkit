@@ -222,6 +222,20 @@ class TestOperationGuards < Minitest::Test
     assert_equal :second, result3.details[1][:guard]
   end
 
+  def test_callable_results_carry_source_class
+    op = define_operation(:CallableSourceOp) do
+      prop? :blocked, Object
+      guard(:blocked_guard, "Blocked") { blocked }
+      def perform = "ok"
+    end
+
+    assert_match(/Dex::Ok\(CallableSourceOp\)/, op.callable.inspect)
+
+    err = op.callable(blocked: true)
+    assert_match(/Dex::Err\(CallableSourceOp\)/, err.inspect)
+    assert_match(/declared: \[:blocked_guard\]/, err.inspect)
+  end
+
   def test_callable_predicate
     # Returns true when callable
     op1 = build_operation do

@@ -7,6 +7,7 @@
 - **`success!` rejects a value and keyword attributes together** – `success!(user, name: "x")` now raises `ArgumentError` (previously the value was silently dropped and the attrs hash won)
 - **`async` rejects `in:` and `at:` together** – raises `ArgumentError` at declaration/invocation when both appear in one call, and at enqueue when a class-level default and a runtime option collide (previously both were passed to ActiveJob with an undefined winner)
 - **Anonymous operation classes fail fast at async enqueue** – `async.call` on a class without a name raises `ArgumentError` immediately (previously the job enqueued with a nil class name and crashed with `NoMethodError` in the worker)
+- **`callable` results carry the operation class** – the `Ok`/`Err` returned by `callable` now inspect with the source class label and declared error codes, matching `call` results
 
 ### Added
 
