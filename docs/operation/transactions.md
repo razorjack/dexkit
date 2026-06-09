@@ -55,6 +55,8 @@ class Order::Refund < Dex::Operation
 end
 ```
 
+This holds for nested operations too. When an operation runs inside another transaction – an outer operation's, or one you opened yourself – its transaction is a savepoint, so an inner `error!` rolls back only the inner operation's writes. The outer transaction continues and can commit its own work after handling the `Err`.
+
 ## after_commit
 
 Register blocks inside `perform` that run only after the transaction commits. Use this for side effects that shouldn't fire on rollback – emails, webhooks, cache invalidation:

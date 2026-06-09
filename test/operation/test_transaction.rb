@@ -183,6 +183,45 @@ class TestOperationTransaction < Minitest::Test
     assert_equal 0, TestModel.count # Both should be rolled back
   end
 
+  def test_nested_error_rolls_back_only_inner_writes
+    inner_op = build_operation do
+      error :nope
+      def perform
+        TestModel.create!(name: "Inner")
+        error!(:nope)
+      end
+    end
+
+    outer_op = build_operation do
+      define_method(:perform) do
+        result = inner_op.new.call # Err handled gracefully, outer continues
+        TestModel.create!(name: "Outer")
+        result.code
+      end
+    end
+
+    assert_equal :nope, outer_op.new.call!
+    assert_equal ["Outer"], TestModel.pluck(:name)
+  end
+
+  def test_error_rolls_back_inside_user_transaction
+    op = build_operation do
+      error :nope
+      def perform
+        TestModel.create!(name: "Inside")
+        error!(:nope)
+      end
+    end
+
+    ActiveRecord::Base.transaction do
+      result = op.new.call
+      assert result.error?
+      TestModel.create!(name: "UserWrite")
+    end
+
+    assert_equal ["UserWrite"], TestModel.pluck(:name)
+  end
+
   def test_global_transaction_adapter_config
     Dex.configure { |c| c.transaction_adapter = :active_record }
 

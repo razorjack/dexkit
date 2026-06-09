@@ -44,11 +44,15 @@ module Dex
       end
 
       module ActiveRecordAdapter
+        # requires_new: true makes a nested operation's transaction a real
+        # savepoint. Without it, a joined transaction silently swallows
+        # ActiveRecord::Rollback and an inner error! would leave its writes
+        # in place whenever the outer caller handles the Err and commits.
         def self.wrap(&block)
           unless defined?(ActiveRecord::Base)
             raise LoadError, "ActiveRecord is required for transactions"
           end
-          ActiveRecord::Base.transaction(&block)
+          ActiveRecord::Base.transaction(requires_new: true, &block)
         end
 
         def self.after_commit(&block)
