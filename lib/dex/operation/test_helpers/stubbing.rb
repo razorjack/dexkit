@@ -5,6 +5,9 @@ module Dex
     module TestHelpers
       def stub_operation(klass, returns: nil, error: nil, &block)
         raise ArgumentError, "stub_operation requires a block" unless block
+        if !returns.nil? && !error.nil?
+          raise ArgumentError, "stub_operation accepts returns: or error:, not both."
+        end
 
         opts = if error
           { error: error }

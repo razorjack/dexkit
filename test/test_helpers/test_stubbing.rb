@@ -39,6 +39,15 @@ class TestStubbing < Minitest::Test
     end
   end
 
+  def test_stub_operation_rejects_returns_and_error_together
+    op = build_operation { def perform = "real" }
+
+    err = assert_raises(ArgumentError) do
+      stub_operation(op, returns: "fake", error: :boom) { nil }
+    end
+    assert_match(/returns: or error:, not both/, err.message)
+  end
+
   def test_stub_operation_with_error_hash
     op = build_operation { def perform = "real" }
 
