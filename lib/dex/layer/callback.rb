@@ -61,17 +61,13 @@ module Dex
         result = run_around(ctx, Callback.list(ctx.operation.class, :around)) do
           run_each(ctx, :before)
           interceptor = Dex::HaltInterceptor.new { next_step.call }
-          if interceptor.error?
-            interceptor.rethrow!
-          elsif interceptor.halted?
-            success_halt = interceptor
-            run_each(ctx, :after)
-            interceptor.result
-          else
-            run_each(ctx, :after)
-            interceptor.result
-          end
+          interceptor.rethrow! if interceptor.error?
+          success_halt = interceptor if interceptor.halted?
+          run_each(ctx, :after)
+          interceptor.result
         end
+        # A success! halt is re-thrown only after the around chain completes
+        # normally, so around callbacks still see their post-yield code run.
         success_halt&.rethrow!
         result
       end
