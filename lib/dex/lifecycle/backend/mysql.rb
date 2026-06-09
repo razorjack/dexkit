@@ -3,16 +3,7 @@
 module Dex
   class Lifecycle
     class Backend
-      class MySQL < Backend
-        def install_state_field(model, column, initial_state)
-          return if model.columns_hash.key?(column.to_s)
-
-          raise ArgumentError,
-            "Dex::Lifecycle requires a state column #{column.inspect} on #{model.name}. " \
-              "Add it with: add_column :#{model.table_name}, :#{column}, :string, " \
-              "default: #{initial_state.to_s.inspect}, null: false"
-        end
-
+      class MySQL < SQL
         def install_history_field(model, column)
           col = model.columns_hash[column.to_s]
           unless col
@@ -26,17 +17,14 @@ module Dex
             raise ArgumentError,
               "Dex::Lifecycle history column #{model.name}.#{column} must be json, got #{sql_type.inspect}."
           end
-        end
 
-        def install_flush_hooks(model)
-          model.after_commit :_dex_lifecycle_flush_staged
-          model.after_rollback :_dex_lifecycle_clear_staged
+          reject_serialized_history!(model, column)
         end
 
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
-            json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate(entry))
+            json_lit = quote(JSON.generate(entry))
             attrs[history_column] = ::Arel.sql(
               "JSON_ARRAY_APPEND(COALESCE(#{history_column}, JSON_ARRAY()), '$', CAST(#{json_lit} AS JSON))"
             )
@@ -55,16 +43,8 @@ module Dex
             end
           end
 
-          json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate(fragment))
+          json_lit = quote(JSON.generate(fragment))
           scope.where("JSON_CONTAINS(#{scope.klass.table_name}.#{column}, #{json_lit}, '$')")
-        end
-
-        def locking_enabled?
-          @model_class.respond_to?(:locking_enabled?) && @model_class.locking_enabled?
-        end
-
-        def concurrent_save_error?(error)
-          defined?(::ActiveRecord::StaleObjectError) && error.is_a?(::ActiveRecord::StaleObjectError)
         end
       end
     end

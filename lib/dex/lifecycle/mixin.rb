@@ -12,22 +12,38 @@ module Dex
       end
 
       def self.install(model, lifecycle_class)
-        return if model.instance_variable_defined?(:@_dex_lifecycle_installed) &&
-          model.instance_variable_get(:@_dex_lifecycle_installed)
+        existing = installed_lifecycle(model)
+        if existing
+          return if existing.equal?(lifecycle_class)
+
+          raise ArgumentError,
+            "#{model.name} already has lifecycle #{existing.name || "Lifecycle"} installed. " \
+              "A model has exactly one lifecycle; remove one of the includes."
+        end
 
         lifecycle_class.finalize!
+
+        declared = lifecycle_class.model_class
+        unless model <= declared
+          raise ArgumentError,
+            "#{lifecycle_class.name || "Lifecycle"} declares `model #{declared.name}`, but its " \
+              "mixin was included into #{model.name}. Include the mixin into #{declared.name} " \
+              "(or a subclass of it), or fix the model declaration."
+        end
+
+        if model.method_defined?(:lifecycle) || model.private_method_defined?(:lifecycle)
+          raise ArgumentError,
+            "#{model.name} already defines #lifecycle, which Dex::Lifecycle needs for its " \
+              "accessor. Rename the existing method."
+        end
 
         # Detect and cache the backend on the lifecycle class (shared per lifecycle).
         backend = Backend.detect(model)
         lifecycle_class.instance_variable_set(:@_dex_lifecycle_backend, backend)
 
-        lifecycle_class.define_singleton_method(:_backend) do
-          @_dex_lifecycle_backend
-        end
-
         model.instance_variable_set(:@_dex_lifecycle_class, lifecycle_class)
         def model.dex_lifecycle_class
-          @_dex_lifecycle_class
+          Dex::Lifecycle::Mixin.installed_lifecycle(self)
         end
 
         state_column = lifecycle_class.state_column
@@ -42,8 +58,19 @@ module Dex
         _install_scopes(model, lifecycle_class, backend)
         _install_flush_hooks(model, backend)
         _install_seed_hook(model, lifecycle_class)
+      end
 
-        model.instance_variable_set(:@_dex_lifecycle_installed, true)
+      # The lifecycle installed on a model class, walking up the ancestry so
+      # STI subclasses resolve their parent's lifecycle.
+      def self.installed_lifecycle(model)
+        klass = model
+        while klass
+          if klass.instance_variable_defined?(:@_dex_lifecycle_class)
+            return klass.instance_variable_get(:@_dex_lifecycle_class)
+          end
+          klass = klass.superclass
+        end
+        nil
       end
 
       def self._install_validations(model, state_column, lifecycle_class)
@@ -64,7 +91,7 @@ module Dex
           return unless instance_variable_defined?(:@_dex_lifecycle_accessor)
 
           accessor = @_dex_lifecycle_accessor
-          accessor&._reset!
+          accessor&._clear!
         end
         model.send(:private, :_dex_lifecycle_reset_accessor!)
 
@@ -144,15 +171,7 @@ module Dex
           current = read_attribute(history_col) || []
           return unless current.empty?
 
-          entry = {
-            "state" => read_attribute(state_col).to_s,
-            "at" => Time.now.utc.iso8601(6)
-          }
-          if Dex::Trace.active?
-            trace = Dex::Trace.current.map(&:to_h)
-            entry["trace"] = trace unless trace.empty?
-          end
-          write_attribute(history_col, [entry])
+          write_attribute(history_col, [History.entry(state: read_attribute(state_col))])
         end
         model.send(:private, :_dex_lifecycle_seed_initial_entry)
 

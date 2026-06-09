@@ -64,6 +64,28 @@ class LifecycleUpdateAllTest < Minitest::Test
     assert_match(/not a declared state/, err.message)
   end
 
+  def test_update_attrs_for_to_must_be_symbol
+    err = assert_raises(ArgumentError) do
+      ::OrderLifecycle.update_attrs_for(:reset, to: "draft")
+    end
+    assert_match(/to: must be a Symbol/, err.message)
+  end
+
+  def test_update_attrs_for_declared_transition_with_to_raises
+    err = assert_raises(ArgumentError) do
+      ::OrderLifecycle.update_attrs_for(:submit, to: :cancelled)
+    end
+    assert_match(/:submit is a declared transition/, err.message)
+    assert_match(/its target is :pending/, err.message)
+  end
+
+  def test_update_attrs_for_meta_must_be_hash
+    err = assert_raises(ArgumentError) do
+      ::OrderLifecycle.update_attrs_for(:submit, meta: "auto")
+    end
+    assert_match(/meta: must be a Hash/, err.message)
+  end
+
   def test_ad_hoc_records_passed_name_as_via
     ::LcOrder.create!(state: "pending")
     ::LcOrder.where(state: "pending").update_all(

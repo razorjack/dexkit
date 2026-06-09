@@ -23,6 +23,10 @@ module MongoidHelpers
     _clear_mongoid_collections(MongoEventStoreRecord)
   end
 
+  def setup_mongoid_lifecycle_database
+    _setup_mongoid!
+  end
+
   private
 
   def _setup_mongoid!

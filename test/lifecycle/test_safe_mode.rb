@@ -4,7 +4,7 @@ require_relative "../test_helper"
 
 class LifecycleSafeModeTest < Minitest::Test
   def setup
-    setup_lifecycle_database
+    setup_lifecycle_database(extras: { blocked: :boolean })
     define_lifecycle_model(:LcOrder, table_name: :lifecycle_items)
     define_lifecycle(:OrderLifecycle) do
       model ::LcOrder
@@ -17,7 +17,7 @@ class LifecycleSafeModeTest < Minitest::Test
       transition :submit, from: :draft, to: :pending
       transition :confirm, from: :pending, to: :confirmed
 
-      guard(:submit, :denied, "Not allowed") { record.state == "pending" }
+      guard(:submit, :denied, "Not allowed") { record.blocked }
     end
 
     ::LcOrder.include(::OrderLifecycle.mixin)
@@ -31,10 +31,10 @@ class LifecycleSafeModeTest < Minitest::Test
   end
 
   def test_safe_mode_returns_err_on_guard_failure
-    order = ::LcOrder.create!(state: "pending")
+    order = ::LcOrder.create!(blocked: true)
     result = order.lifecycle.submit
     assert_instance_of Dex::Err, result
-    assert_equal :invalid_transition, result.error.code
+    assert_equal :denied, result.error.code
   end
 
   def test_safe_mode_returns_err_on_invalid_transition
@@ -62,15 +62,15 @@ class LifecycleSafeModeTest < Minitest::Test
   end
 
   def test_non_dex_exceptions_propagate
+    define_lifecycle_model(:LcExOrder, table_name: :lifecycle_items)
     define_lifecycle(:ExLifecycle) do
-      model ::LcOrder
+      model ::LcExOrder
       state :draft, initial: true
       state :pending
       transition :submit, from: :draft, to: :pending
       before(:submit) { raise ArgumentError, "boom" }
     end
 
-    define_lifecycle_model(:LcExOrder, table_name: :lifecycle_items)
     ::LcExOrder.include(::ExLifecycle.mixin)
 
     order = ::LcExOrder.create!

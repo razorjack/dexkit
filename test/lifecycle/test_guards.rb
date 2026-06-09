@@ -82,4 +82,10 @@ class LifecycleGuardsTest < Minitest::Test
     assert result.error?
     assert_equal :no_items, result.error.code
   end
+
+  def test_guard_failure_backtrace_points_at_guard_block
+    order = ::LcOrder.create!(item_count: 0)
+    err = assert_raises(Dex::Error) { order.lifecycle.submit! }
+    assert_match(/test_guards\.rb:\d+:in `guard :no_items'/, err.backtrace.first)
+  end
 end

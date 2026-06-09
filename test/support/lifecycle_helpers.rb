@@ -25,6 +25,18 @@ module LifecycleHelpers
     _track_constant(:lifecycle_model, name, klass)
   end
 
+  # Fresh Mongoid model per test -- a model has exactly one lifecycle, so
+  # tests cannot share a global model constant.
+  def define_mongoid_lifecycle_model(name, collection: "lifecycle_mongo_items", &block)
+    klass = Class.new do
+      include ::Mongoid::Document
+
+      store_in collection: collection
+    end
+    klass.class_eval(&block) if block
+    _track_constant(:lifecycle_model, name, klass)
+  end
+
   # Set up a default SQLite in-memory database with a lifecycle_items table
   # carrying state + transitions columns.
   def setup_lifecycle_database(table: :lifecycle_items, extras: {})

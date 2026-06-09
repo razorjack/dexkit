@@ -4,13 +4,28 @@ module Dex
   class Lifecycle
     # Shared transition pipeline for hard and stage paths.
     class Runner
-      # Context object passed to guard/before/after blocks.
+      # Context object passed to before/after callback blocks.
       class TransitionContext
-        attr_reader :record, :meta, :from, :to, :via
+        attr_reader :record, :meta, :from, :to, :via, :trace
 
-        def initialize(record:, meta:, from:, to:, via:)
+        def initialize(record:, meta:, from:, to:, via:, trace: nil)
           @record = record
           @meta = meta
+          @from = from
+          @to = to
+          @via = via
+          @trace = trace
+        end
+      end
+
+      # Context object passed to guard blocks. Guards have no meta -- they
+      # check whether a transition is structurally possible, not whether a
+      # specific invocation is valid.
+      class GuardContext
+        attr_reader :record, :from, :to, :via
+
+        def initialize(record:, from:, to:, via:)
+          @record = record
           @from = from
           @to = to
           @via = via
@@ -33,6 +48,11 @@ module Dex
         @transition_name = transition_name
         @meta = meta || {}
         @stage = stage
+
+        unless @meta.is_a?(Hash)
+          raise ArgumentError,
+            "transition :#{transition_name} meta: must be a Hash, got #{@meta.class} #{@meta.inspect}"
+        end
       end
 
       def call
@@ -40,48 +60,40 @@ module Dex
         verify_from_state!(transition)
         evaluate_guards!(transition)
 
+        from_state = current_state
+        to_state = transition.to.to_s
+        history_entry = History.entry(state: to_state, via: transition.name, meta: @meta)
+
         ctx = TransitionContext.new(
           record: @record,
           meta: @meta,
-          from: current_state,
-          to: transition.to.to_s,
-          via: transition.name
+          from: from_state,
+          to: to_state,
+          via: transition.name,
+          trace: history_entry["trace"]
         )
 
         run_before_callbacks(transition, ctx)
 
-        from_state = current_state
         apply_state_change(transition)
-        history_entry = build_history_entry(transition, from_state)
         append_history(history_entry)
 
-        accessor = @record.lifecycle
-        accessor._record_staged(
+        @record.lifecycle._record_staged(
           StagedTransition.new(
             name: transition.name,
             meta: @meta,
             from: from_state,
-            to: transition.to.to_s,
-            trace_snapshot: history_entry[:trace]
+            to: to_state,
+            trace_snapshot: history_entry["trace"]
           )
         )
 
-        unless @stage
-          begin
-            @record.save!
-          rescue => e
-            if backend.concurrent_save_error?(e)
-              raise ConcurrentTransition,
-                "#{@lifecycle_class.name || "Lifecycle"} could not transition " \
-                  "#{@record.class.name}##{@record.id} via :#{transition.name} -- " \
-                  "the record was modified concurrently. Reload and retry."
-            end
-            raise
-          end
-        end
+        save_record! unless @stage
 
-        transition.to.to_s
+        to_state
       end
+
+      private
 
       def resolve_transition!
         transition = @lifecycle_class.find_transition(@transition_name)
@@ -98,53 +110,49 @@ module Dex
 
       def verify_from_state!(transition)
         from_strings = transition.from.map(&:to_s)
-        unless from_strings.include?(current_state)
-          available = @lifecycle_class.transitions_defs
-            .select { |t| t.from.map(&:to_s).include?(current_state) }
-            .map { |t| t.name }
-          available_s = available.empty? ? "(none)" : available.map { |n| n.to_s }.join(", ")
-          raise Dex::Error.new(
-            :invalid_transition,
-            "#{@lifecycle_class.name || "Lifecycle"} cannot transition " \
-              "#{@record.class.name}##{@record.id} via :#{transition.name} -- current state is " \
-              "#{current_state.inspect}, but :#{transition.name} requires: " \
-              "#{from_strings.join(", ")}. Available transitions from #{current_state.inspect}: #{available_s}."
-          )
-        end
+        return if from_strings.include?(current_state)
+
+        available = @lifecycle_class.transitions_defs
+          .select { |t| t.from.map(&:to_s).include?(current_state) }
+          .map(&:name)
+        available_s = available.empty? ? "(none)" : available.map(&:to_s).join(", ")
+        raise Dex::Error.new(
+          :invalid_transition,
+          "#{@lifecycle_class.name || "Lifecycle"} cannot transition " \
+            "#{@record.class.name}##{@record.id} via :#{transition.name} -- current state is " \
+            "#{current_state.inspect}, but :#{transition.name} requires: " \
+            "#{from_strings.join(", ")}. Available transitions from #{current_state.inspect}: #{available_s}."
+        )
       end
 
       def evaluate_guards!(transition)
         guards = @lifecycle_class.guards_for(transition.name)
         return if guards.empty?
 
-        ctx = guard_context(transition)
+        ctx = GuardContext.new(
+          record: @record,
+          from: current_state,
+          to: transition.to.to_s,
+          via: transition.name
+        )
 
         guards.each do |guard|
           threat = ctx.instance_exec(&guard.block)
-          next unless threat
-
-          raise Dex::Error.new(
-            guard.code,
-            "#{@lifecycle_class.name || "Lifecycle"} cannot transition " \
-              "#{@record.class.name}##{@record.id} via :#{transition.name} -- guard :#{guard.code} " \
-              "failed#{": #{guard.message.inspect}" if guard.message}."
-          )
+          raise guard_error(guard, transition) if threat
         end
       end
 
-      def guard_context(transition)
-        GuardContext.new(record: @record, from: current_state, to: transition.to.to_s, via: transition.name)
-      end
+      # The error's backtrace leads with the guard block's source location, so
+      # a failure points straight at the line that declared the condition.
+      def guard_error(guard, transition)
+        message = "#{@lifecycle_class.name || "Lifecycle"} cannot transition " \
+          "#{@record.class.name}##{@record.id} via :#{transition.name} -- guard :#{guard.code} failed"
+        message += ": #{guard.message.inspect}" if guard.message
 
-      class GuardContext
-        attr_reader :record, :from, :to, :via
-
-        def initialize(record:, from:, to:, via:)
-          @record = record
-          @from = from
-          @to = to
-          @via = via
-        end
+        error = Dex::Error.new(guard.code, "#{message}.")
+        file, line = guard.block.source_location
+        error.set_backtrace(["#{file}:#{line}:in `guard :#{guard.code}'"] + caller) if file
+        error
       end
 
       def run_before_callbacks(transition, ctx)
@@ -166,32 +174,20 @@ module Dex
         @record.write_attribute(history_column, current + [entry])
       end
 
-      def build_history_entry(transition, from_state) # rubocop:disable Lint/UnusedMethodArgument
-        entry = {
-          "state" => transition.to.to_s,
-          "via" => transition.name.to_s,
-          "at" => Time.now.utc.iso8601(6)
-        }
-
-        unless @meta.nil? || @meta.empty?
-          entry["meta"] = stringify_meta(@meta)
+      def save_record!
+        @record.save!
+      rescue => e
+        if backend.concurrent_save_error?(e)
+          raise ConcurrentTransition,
+            "#{@lifecycle_class.name || "Lifecycle"} could not transition " \
+              "#{@record.class.name}##{@record.id} via :#{@transition_name} -- " \
+              "the record was modified concurrently. Reload and retry."
         end
-
-        if Dex::Trace.active?
-          trace = Dex::Trace.current.map(&:to_h)
-          entry["trace"] = trace unless trace.empty?
-        end
-
-        entry
-      end
-
-      def stringify_meta(meta)
-        meta.each_with_object({}) { |(k, v), h| h[k.to_s] = v }
+        raise
       end
 
       def current_state
-        value = @record.read_attribute(@lifecycle_class.state_column)
-        value&.to_s || @lifecycle_class.initial_state.to_s
+        @lifecycle_class.current_state_for(@record)
       end
 
       def backend

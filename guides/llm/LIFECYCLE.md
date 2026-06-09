@@ -71,7 +71,7 @@ model Order                    # state column defaults to :state
 model Order, column: :status   # custom state column
 ```
 
-Required. One per class. Class must be `ActiveRecord::Base` subclass or include `Mongoid::Document`.
+Required. One per class. Class must be `ActiveRecord::Base` subclass or include `Mongoid::Document`. The mixin must be included into the declared model (or a subclass of it) – a mismatch raises. A model has exactly one lifecycle; including a second raises. A model that already defines `#lifecycle` raises.
 
 ### `history`
 
@@ -102,7 +102,7 @@ transition :reopen, from: :cancelled, to: :draft     # back-transitions OK
 
 `from:` accepts a symbol or array. `to:` is a single symbol. Both must reference declared states.
 
-Transition names must be unique and must not collide with reserved accessor methods (`history`, `stage`, `unstage!`, `available_transitions`, etc.).
+Transition names must be unique, must not end in `!`/`?`, and must not collide with any method on the lifecycle accessor – **including Object/Kernel methods** (`tap`, `then`, `freeze`, `send`, ...), because the safe form `record.lifecycle.tap` would dispatch to `Kernel#tap`, never the transition. All checked at declaration time.
 
 ### `guard`
 
@@ -112,9 +112,9 @@ guard :submit, :no_items, "Order must have at least one item" do
 end
 ```
 
-Threat-detecting convention: **truthy block = threat detected = guard fires (transition blocked).** Guard name is the error code. Block `instance_exec`'d on a context exposing `record`, `from`, `to`, `via`.
+Threat-detecting convention: **truthy block = threat detected = guard fires (transition blocked).** Guard name is the error code. Block `instance_exec`'d on a context exposing `record`, `from`, `to`, `via`. Guards do not receive `meta`.
 
-Multiple guards per transition; evaluated in declaration order. Same code across different transitions is fine.
+Multiple guards per transition; evaluated in declaration order. Same code across different transitions is fine; duplicate code on one transition (incl. across inheritance) raises. Guard failure backtraces lead with the guard block's `source_location`.
 
 ### `before` / `after`
 
@@ -172,6 +172,10 @@ end
 
 `submit` catches `Dex::Error` only. Other exceptions (ActiveRecord, RuntimeError) propagate.
 
+**The save is a real save.** Transitions persist via `record.save!`: the full validation set runs (an unrelated invalid attribute raises `ActiveRecord::RecordInvalid` – from the safe form too), all dirty attributes persist together, and a failed save leaves the transition applied in memory (dirty columns + pending after callbacks; fix and re-save to complete, or `reload` to discard).
+
+`meta:` is the only accepted keyword and must be a Hash – `submit!(metta: ...)`, positional args, and `meta: "x"` raise `ArgumentError`.
+
 ---
 
 ## Staging
@@ -200,7 +204,7 @@ post.save!
 # => after_submit fires, then after_confirm, on commit
 ```
 
-Guards + `before` callbacks run **at stage time**. `after` callbacks run **on commit**. Trace frames are snapshotted at stage time.
+Guards + `before` callbacks run **at stage time**. `after` callbacks run **on commit**. Trace frames are snapshotted at stage time. `unstage!` restores only the state/history columns – attribute changes made by `before` callbacks survive. There is no `stage.can_x?` (raises a prescriptive `NoMethodError` – use `record.lifecycle.can_x?`).
 
 ---
 
@@ -261,8 +265,10 @@ Per-entry fields:
 - `state` – state after this entry
 - `via` – transition name (nil for seed entry)
 - `at` – `Time` in UTC, microsecond precision
-- `meta` – hash with **string keys** (JSON cannot preserve symbols)
-- `trace` – snapshot of `Dex::Trace.current` if active; nil otherwise
+- `meta` – hash with **string keys all the way down**; symbol values become strings on write
+- `trace` – snapshot of `Dex::Trace.current` if active (string-keyed hashes); nil otherwise
+
+Entries are string-keyed at write time, so reads before save match reads after a JSON round-trip.
 
 ---
 
@@ -285,8 +291,9 @@ Dex::Trace.start(actor: { type: "user", id: "42" }) do
 end
 
 order.lifecycle.history.last.trace
-# => [{ type: "actor", actor_type: "user", id: "42" },
-#     { type: "operation", class_name: "Orders::Submit", id: "op_..." }]
+# => [{ "type" => "actor", "actor_type" => "user", "id" => "42" },
+#     { "type" => "operation", "class" => "Orders::Submit",
+#       "id" => "op_..." }]
 ```
 
 ---
@@ -303,10 +310,15 @@ Order::Lifecycle.history_column    # :transitions
 
 Order::Lifecycle.contract          # Contract(states:, initial_state:, transitions:, guards:)
 Order::Lifecycle.to_h              # Hash for serialization / logging
-Order::Lifecycle.to_json_schema    # JSON Schema
+Order::Lifecycle.to_json_schema    # JSON Schema (draft 2020-12)
 
 Dex::Lifecycle.export(format: :hash)         # all registered lifecycles
 Dex::Lifecycle.export(format: :json_schema)
+```
+
+`to_json_schema` describes the record's lifecycle-managed fields: `properties` keyed by the actual column names (state column as a string enum; history column as an array of entry objects), `required: [state_column]`, plus the machine definition (transitions with guards) under the custom `lifecycle` keyword.
+
+```ruby
 ```
 
 ---
@@ -322,7 +334,7 @@ Order.where(state: "draft", auto_approve: true).update_all(
 # => one UPDATE, one history append per row
 ```
 
-Bypasses guards, callbacks, and validations. Caller owns scope choice and concurrency. Also accepts `to:` for ad-hoc moves without a declared transition – the passed name is recorded as `via`.
+Bypasses guards, callbacks, and validations. Caller owns scope choice and concurrency. Also accepts `to:` (Symbol, declared state) for ad-hoc moves with an undeclared name – the passed name is recorded as `via`. Passing `to:` with a declared transition name raises (the target is not overridable). Requires the mixin to be installed first (backend binding).
 
 ---
 
@@ -392,6 +404,8 @@ add_column :orders, :transitions, :jsonb, default: []   # PG; :json on MySQL/SQL
 add_index :orders, :state
 add_index :orders, :transitions, using: :gin, opclass: :jsonb_path_ops  # PG only
 ```
+
+On PostgreSQL the history column **must be `jsonb`** (plain `json` lacks the `||`/`@>` operators – rejected at mixin time). A `serialize` declaration on the history column is rejected on every adapter (double encoding). The mixin installs a model-level attribute default for the state column, so `Order.new` carries the initial state even without a DB default. Schema checks run when the mixin is included, so the model class needs a connected, migrated database at load time.
 
 **Mongoid:** no migration. The mixin installs `field :state` and `field :transitions` automatically.
 

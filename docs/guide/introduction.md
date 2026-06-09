@@ -1,18 +1,19 @@
 ---
-description: "An overview of dexkit's building blocks – operations, funcs, events, forms, queries, and tools – and how they work together in a Rails app."
+description: "An overview of dexkit's building blocks – operations, funcs, events, forms, queries, lifecycles, and tools – and how they work together in a Rails app."
 ---
 
 # Introduction
 
-dexkit gives your Rails app typed base classes for operations, funcs, events, forms, queries, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
+dexkit gives your Rails app typed base classes for operations, funcs, events, forms, queries, lifecycles, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
 
-Six building blocks, each independent – use one or all:
+Seven building blocks, each independent – use one or all:
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
 - **[Dex::Func](/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
+- **[Dex::Lifecycle](/lifecycle/)** – state machines for ActiveRecord and Mongoid models with named transitions, on-record history, and dexkit-native tracing
 - **[Dex::Tool](/tool/)** – turn operations and queries into LLM-callable tools via ruby-llm, typed params and security boundaries included
 
 Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, notification hooks, and [integration primitives](/tooling/integration) for custom adapters.
@@ -142,6 +143,35 @@ form = Order::Form.new(params.require(:order))
 
 `field` declares required fields with auto-presence validation. `field?` declares optional ones. Type casting, `_destroy` support, and `form_with` / `fields_for` compatibility – no `accepts_nested_attributes_for` needed.
 
+### Lifecycles
+
+The order's states become a declared machine – with history on the record:
+
+```ruby
+class Order::Lifecycle < Dex::Lifecycle
+  model Order
+  history :transitions
+
+  state :pending, initial: true
+  state :confirmed
+  state :cancelled
+
+  transition :confirm, from: :pending,               to: :confirmed
+  transition :cancel,  from: [:pending, :confirmed], to: :cancelled
+
+  guard :confirm, :unpaid, "Order must be paid first" do
+    !record.paid?
+  end
+end
+
+order.lifecycle.confirm!               # => "confirmed"
+order.lifecycle.can_cancel?            # => true
+order.lifecycle.history.last.via       # => "confirm"
+Order.in_state(:confirmed)
+```
+
+When `Order::Place` calls `order.lifecycle.confirm!`, the history entry records the operation and the actor automatically – the audit trail writes itself.
+
 ### Testing
 
 First-class test helpers keep tests short:
@@ -185,5 +215,6 @@ dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model referenc
 - [Event Overview](/event/) – domain events and handlers
 - [Query Overview](/query/) – declarative filtering and sorting
 - [Form Overview](/form/) – form objects with typed fields
+- [Lifecycle Overview](/lifecycle/) – state machines with on-record history
 - [Tool Overview](/tool/) – operations and queries as LLM-callable tools
 - [Registry & Export](/tooling/registry) – introspect and export your API surface

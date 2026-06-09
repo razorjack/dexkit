@@ -54,6 +54,20 @@ class LifecycleHistoryTest < Minitest::Test
     assert_equal 7, entry.meta["agent_id"]
   end
 
+  def test_history_meta_string_keys_all_the_way_down
+    # Nested hashes and symbol values are coerced on write, so an entry read
+    # back before save matches one read back after a JSON round-trip.
+    order = ::LcOrder.create!
+    order.lifecycle.submit!(meta: { customer: { id: 7 }, reason: :fraud })
+
+    in_memory = order.lifecycle.history.last.meta
+    assert_equal 7, in_memory["customer"]["id"]
+    assert_equal "fraud", in_memory["reason"]
+
+    reloaded = order.reload.lifecycle.history.last.meta
+    assert_equal in_memory, reloaded
+  end
+
   def test_last_entry_for_returns_most_recent
     order = ::LcOrder.create!
     order.lifecycle.submit!
@@ -84,8 +98,9 @@ class LifecycleHistoryTest < Minitest::Test
   end
 
   def test_seed_initial_appends_entry_on_create
+    define_lifecycle_model(:LcSeededOrder, table_name: :lifecycle_items)
     define_lifecycle(:SeededLifecycle) do
-      model ::LcOrder
+      model ::LcSeededOrder
       history :transitions, seed_initial: true
 
       state :draft, initial: true
@@ -93,7 +108,6 @@ class LifecycleHistoryTest < Minitest::Test
       transition :submit, from: :draft, to: :pending
     end
 
-    define_lifecycle_model(:LcSeededOrder, table_name: :lifecycle_items)
     ::LcSeededOrder.include(::SeededLifecycle.mixin)
 
     order = ::LcSeededOrder.create!

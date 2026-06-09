@@ -76,4 +76,20 @@ class LifecycleScopesTest < Minitest::Test
     o2.lifecycle.submit!(meta: { agent_id: 9 })
     assert_equal 1, ::LcOrder.history_contains(meta: { agent_id: 7 }).count
   end
+
+  def test_history_contains_unknown_key_raises
+    err = assert_raises(ArgumentError) { ::LcOrder.history_contains(stat: "pending") }
+    assert_match(/unknown key :stat/, err.message)
+    assert_match(/Allowed: :state, :via, :meta/, err.message)
+  end
+
+  def test_history_contains_meta_must_be_hash
+    err = assert_raises(ArgumentError) { ::LcOrder.history_contains(meta: "x") }
+    assert_match(/meta must be a Hash/, err.message)
+  end
+
+  def test_history_contains_rejects_unsafe_meta_keys
+    err = assert_raises(ArgumentError) { ::LcOrder.history_contains(meta: { "agent id" => 7 }) }
+    assert_match(/must match/, err.message)
+  end
 end

@@ -53,7 +53,8 @@ class LifecycleInheritanceTest < Minitest::Test
       child = Class.new(::BaseLifecycle3)
       child.transition(:activate, from: :draft, to: :active)
     end
-    assert_match(/duplicate transition :activate/, err.message)
+    assert_match(/re-declares transition :activate/, err.message)
+    assert_match(/BaseLifecycle3/, err.message)
   end
 
   def test_guards_inherited_and_appended
@@ -78,6 +79,23 @@ class LifecycleInheritanceTest < Minitest::Test
 
     guards = child.guards_for(:activate)
     assert_equal [:parent_guard, :child_guard], guards.map(&:code)
+  end
+
+  def test_child_cannot_reuse_parent_guard_code
+    define_lifecycle(:BaseLifecycle6) do
+      model ::LcOrder
+      state :draft, initial: true
+      state :active
+      transition :activate, from: :draft, to: :active
+      guard(:activate, :not_verified, "p") { false }
+    end
+
+    err = assert_raises(ArgumentError) do
+      child = Class.new(::BaseLifecycle6)
+      child.guard(:activate, :not_verified, "c") { false }
+    end
+    assert_match(/re-declares guard :not_verified/, err.message)
+    assert_match(/BaseLifecycle6/, err.message)
   end
 
   def test_callbacks_inherited_and_appended

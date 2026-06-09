@@ -68,6 +68,14 @@ class LifecycleTestHelpersAssertionsTest < Minitest::Test
     assert_history_includes(order, state: "pending", via: "submit")
   end
 
+  def test_assert_history_includes_unknown_key_raises
+    order = ::LcOrder.create!
+    order.lifecycle.submit!
+    err = assert_raises(ArgumentError) { assert_history_includes(order, sate: "pending") }
+    assert_match(/unknown key :sate/, err.message)
+    assert_match(/Allowed: :state, :via, :meta/, err.message)
+  end
+
   def test_assert_staged
     order = ::LcOrder.create!
     order.lifecycle.stage.submit!

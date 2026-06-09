@@ -3,16 +3,7 @@
 module Dex
   class Lifecycle
     class Backend
-      class Postgres < Backend
-        def install_state_field(model, column, initial_state)
-          return if model.columns_hash.key?(column.to_s)
-
-          raise ArgumentError,
-            "Dex::Lifecycle requires a state column #{column.inspect} on #{model.name}. " \
-              "Add it with: add_column :#{model.table_name}, :#{column}, :string, " \
-              "default: #{initial_state.to_s.inspect}, null: false"
-        end
-
+      class Postgres < SQL
         def install_history_field(model, column)
           col = model.columns_hash[column.to_s]
           unless col
@@ -22,21 +13,21 @@ module Dex
           end
 
           sql_type = (col.sql_type || "").downcase
-          unless sql_type.include?("json")
+          unless sql_type.include?("jsonb")
             raise ArgumentError,
-              "Dex::Lifecycle history column #{model.name}.#{column} must be jsonb or json, got #{sql_type.inspect}."
+              "Dex::Lifecycle history column #{model.name}.#{column} must be jsonb, got " \
+                "#{sql_type.inspect}. Plain json lacks the || append and @> containment operators " \
+                "the lifecycle uses. Migrate the column: change_column :#{model.table_name}, " \
+                ":#{column}, :jsonb"
           end
-        end
 
-        def install_flush_hooks(model)
-          model.after_commit :_dex_lifecycle_flush_staged
-          model.after_rollback :_dex_lifecycle_clear_staged
+          reject_serialized_history!(model, column)
         end
 
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
-            json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate([entry]))
+            json_lit = quote(JSON.generate([entry]))
             attrs[history_column] = ::Arel.sql(
               "COALESCE(#{history_column}, '[]'::jsonb) || #{json_lit}::jsonb"
             )
@@ -56,14 +47,6 @@ module Dex
           end
 
           scope.where("#{scope.klass.table_name}.#{column} @> ?::jsonb", JSON.generate([fragment]))
-        end
-
-        def locking_enabled?
-          @model_class.respond_to?(:locking_enabled?) && @model_class.locking_enabled?
-        end
-
-        def concurrent_save_error?(error)
-          defined?(::ActiveRecord::StaleObjectError) && error.is_a?(::ActiveRecord::StaleObjectError)
         end
       end
     end

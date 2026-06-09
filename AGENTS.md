@@ -145,12 +145,14 @@ lib/
       explain_builder.rb    # Explain tool builder
     lifecycle.rb         # Lifecycle class orchestrator (state machine on AR/Mongoid models)
     lifecycle/
+      history.rb         # Dex::Lifecycle::History (canonical history entry builder, string keys)
       runner.rb          # Dex::Lifecycle::Runner (transition pipeline: guards, before, persist, history)
       accessor.rb        # Dex::Lifecycle::Accessor (record.lifecycle entry point + magic dispatch)
       stage_proxy.rb     # Dex::Lifecycle::StageProxy (record.lifecycle.stage.<transition> dispatch)
       mixin.rb           # Dex::Lifecycle::Mixin (model.include MyLifecycle.mixin)
       backend.rb         # Dex::Lifecycle::Backend base + adapter detection
       backend/
+        sql.rb           # Shared ActiveRecord adapter base (state field, flush hooks, quoting)
         sqlite.rb        # SQLite adapter (json_each, json_insert)
         postgres.rb      # PostgreSQL adapter (jsonb @>, ||)
         mysql.rb         # MySQL adapter (JSON_CONTAINS, JSON_ARRAY_APPEND)
@@ -291,7 +293,7 @@ Run only Mongoid-focused tests:
 
 ```bash
 DEX_MONGOID_TESTS=1 \
-bundle exec ruby -Itest -e 'Dir["test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+bundle exec ruby -Itest -e 'Dir["test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/lifecycle/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
 ```
 
 If needed, run the full suite including Mongoid tests:

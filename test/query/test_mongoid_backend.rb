@@ -201,9 +201,14 @@ class TestQueryMongoidBackend < Minitest::Test
 
   private
 
+  # Explicit created_at values -- back-to-back creates land in the same
+  # millisecond (BSON time precision), making created_at sorts ambiguous.
   def seed_query_users
-    MongoQueryUser.create!(name: "Charlie", email: "charlie@example.com", role: "user", age: 35, status: "inactive")
-    MongoQueryUser.create!(name: "Alice", email: "alice@example.com", role: "admin", age: 30, status: "active")
-    MongoQueryUser.create!(name: "Bob", email: "bob@example.com", role: "user", age: 25, status: "active")
+    MongoQueryUser.create!(name: "Charlie", email: "charlie@example.com", role: "user", age: 35, status: "inactive",
+      created_at: Time.now - 180)
+    MongoQueryUser.create!(name: "Alice", email: "alice@example.com", role: "admin", age: 30, status: "active",
+      created_at: Time.now - 120)
+    MongoQueryUser.create!(name: "Bob", email: "bob@example.com", role: "user", age: 25, status: "active",
+      created_at: Time.now - 60)
   end
 end

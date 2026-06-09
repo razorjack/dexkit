@@ -3,16 +3,7 @@
 module Dex
   class Lifecycle
     class Backend
-      class SQLite < Backend
-        def install_state_field(model, column, initial_state)
-          return if model.columns_hash.key?(column.to_s)
-
-          raise ArgumentError,
-            "Dex::Lifecycle requires a state column #{column.inspect} on #{model.name}. " \
-              "Add it with: add_column :#{model.table_name}, :#{column}, :string, " \
-              "default: #{initial_state.to_s.inspect}, null: false"
-        end
-
+      class SQLite < SQL
         def install_history_field(model, column)
           col = model.columns_hash[column.to_s]
           unless col
@@ -28,6 +19,8 @@ module Dex
               "Dex::Lifecycle history column #{model.name}.#{column} must be json or text, got #{sql_type.inspect}."
           end
 
+          reject_serialized_history!(model, column)
+
           # AR maps :json to TEXT on SQLite and installs a JSON attribute type.
           # If the user mapped it as text, we must add the JSON attribute type
           # ourselves so reads/writes round-trip.
@@ -36,15 +29,10 @@ module Dex
           end
         end
 
-        def install_flush_hooks(model)
-          model.after_commit :_dex_lifecycle_flush_staged
-          model.after_rollback :_dex_lifecycle_clear_staged
-        end
-
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { state_column => to_state.to_s }
           if history_column
-            json_lit = ::ActiveRecord::Base.connection.quote(JSON.generate(entry))
+            json_lit = quote(JSON.generate(entry))
             attrs[history_column] = ::Arel.sql(
               "json_insert(COALESCE(#{history_column}, '[]'), '$[#]', json(#{json_lit}))"
             )
@@ -74,14 +62,6 @@ module Dex
             where_sqls.join(" AND ") + ")"
 
           scope.where(sql, *bindings)
-        end
-
-        def locking_enabled?
-          @model_class.respond_to?(:locking_enabled?) && @model_class.locking_enabled?
-        end
-
-        def concurrent_save_error?(error)
-          defined?(::ActiveRecord::StaleObjectError) && error.is_a?(::ActiveRecord::StaleObjectError)
         end
       end
     end

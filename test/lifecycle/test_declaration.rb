@@ -143,6 +143,20 @@ class LifecycleDeclarationTest < Minitest::Test
     assert_match(/reserved lifecycle method/, err.message)
   end
 
+  def test_transition_object_method_name_raises
+    # Object/Kernel methods (tap, then, freeze, ...) would shadow the safe
+    # dispatch on `record.lifecycle.<name>`.
+    err = assert_raises(ArgumentError) do
+      build_lifecycle do
+        model ::LcOrder
+        state :draft, initial: true
+        transition :tap, from: :draft, to: :draft
+      end
+    end
+    assert_match(/reserved lifecycle method/, err.message)
+    assert_match(/record\.lifecycle\.tap/, err.message)
+  end
+
   def test_transition_with_unknown_state_raises_on_finalize
     lc = build_lifecycle do
       model ::LcOrder
@@ -268,6 +282,48 @@ class LifecycleDeclarationTest < Minitest::Test
         model ::LcOrder
       end
     end
+  end
+
+  def test_model_column_without_class_raises
+    err = assert_raises(ArgumentError) do
+      build_lifecycle do
+        model column: :status
+      end
+    end
+    assert_match(/requires the model class/, err.message)
+  end
+
+  # history
+
+  def test_history_seed_initial_without_column_raises
+    err = assert_raises(ArgumentError) do
+      build_lifecycle do
+        model ::LcOrder
+        history seed_initial: true
+      end
+    end
+    assert_match(/requires the column name/, err.message)
+  end
+
+  def test_history_seed_initial_must_be_boolean
+    err = assert_raises(ArgumentError) do
+      build_lifecycle do
+        model ::LcOrder
+        history :transitions, seed_initial: "yes"
+      end
+    end
+    assert_match(/must be true or false/, err.message)
+  end
+
+  def test_double_history_declaration_raises
+    err = assert_raises(ArgumentError) do
+      build_lifecycle do
+        model ::LcOrder
+        history :transitions
+        history :log
+      end
+    end
+    assert_match(/already declares history :transitions/, err.message)
   end
 
   # finalize

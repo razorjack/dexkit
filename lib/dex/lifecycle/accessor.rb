@@ -3,6 +3,21 @@
 module Dex
   class Lifecycle
     class Accessor
+      # Transition methods accept only the meta: keyword. Shared by the
+      # accessor and the stage proxy.
+      def self.validate_transition_args!(method_name, args, kwargs)
+        unless args.empty?
+          raise ArgumentError,
+            "#{method_name} accepts no positional arguments -- pass meta: instead. Got: #{args.inspect}"
+        end
+
+        unknown = kwargs.keys - [:meta]
+        return if unknown.empty?
+
+        raise ArgumentError,
+          "#{method_name} accepts only the meta: keyword, got #{unknown.map(&:inspect).join(", ")}"
+      end
+
       attr_reader :record, :lifecycle_class
 
       def initialize(record:, lifecycle_class:)
@@ -16,12 +31,7 @@ module Dex
       end
 
       def available_transitions
-        current = _current_state
-        @lifecycle_class.transitions_defs.select { |t| t.from.map(&:to_s).include?(current) }.map do |t|
-          t.name
-        end.select do |name|
-          can?(name)
-        end
+        @lifecycle_class.transition_names.select { |name| can?(name) }
       end
 
       def in_state?(*states)
@@ -53,38 +63,11 @@ module Dex
       def unstage!
         return self if @staged.empty?
 
-        if @record.respond_to?(:restore_attributes)
-          columns_to_restore = [@lifecycle_class.state_column]
-          columns_to_restore << @lifecycle_class.history_column if @lifecycle_class.history_column
-          @record.restore_attributes(columns_to_restore.map(&:to_s))
-        elsif @record.respond_to?(:reset_attribute!)
-          @record.reset_attribute!(@lifecycle_class.state_column)
-          @record.reset_attribute!(@lifecycle_class.history_column) if @lifecycle_class.history_column
-        end
+        columns = [@lifecycle_class.state_column]
+        columns << @lifecycle_class.history_column if @lifecycle_class.history_column
+        @lifecycle_class._backend.restore_columns(@record, columns)
         @staged.clear
         self
-      end
-
-      def _record_staged(entry)
-        @staged << entry
-      end
-
-      def _flush!
-        return if @staged.empty?
-
-        flushed = @staged.dup
-        @staged.clear
-        flushed.each do |staged|
-          _run_after_callbacks_for(staged)
-        end
-      end
-
-      def _clear!
-        @staged.clear
-      end
-
-      def _reset!
-        @staged.clear
       end
 
       def can?(transition_name)
@@ -105,12 +88,31 @@ module Dex
         guards.none? { |g| ctx.instance_exec(&g.block) }
       end
 
+      def _record_staged(entry)
+        @staged << entry
+      end
+
+      def _flush!
+        return if @staged.empty?
+
+        flushed = @staged.dup
+        @staged.clear
+        flushed.each do |staged|
+          _run_after_callbacks_for(staged)
+        end
+      end
+
+      def _clear!
+        @staged.clear
+      end
+
       def method_missing(name, *args, **kwargs, &block)
         transition_name, kind = _parse_transition_method(name)
         return super unless transition_name
 
         case kind
         when :bang
+          Accessor.validate_transition_args!(name, args, kwargs)
           Runner.execute(
             lifecycle_class: @lifecycle_class,
             record: @record,
@@ -118,11 +120,15 @@ module Dex
             meta: kwargs[:meta] || {}
           )
         when :safe
+          Accessor.validate_transition_args!(name, args, kwargs)
           safe_call {
             Runner.execute(lifecycle_class: @lifecycle_class, record: @record,
               transition_name: transition_name, meta: kwargs[:meta] || {})
           }
         when :can
+          if args.any? || kwargs.any?
+            raise ArgumentError, "#{name} accepts no arguments"
+          end
           can?(transition_name)
         end
       end
@@ -159,8 +165,7 @@ module Dex
       end
 
       def _current_state
-        value = @record.read_attribute(@lifecycle_class.state_column)
-        value&.to_s || @lifecycle_class.initial_state.to_s
+        @lifecycle_class.current_state_for(@record)
       end
 
       def _build_history_entry(raw)
@@ -172,15 +177,12 @@ module Dex
             Time.parse(at_value).utc
           end
 
-        trace = raw["trace"] || raw[:trace]
-        meta = raw["meta"] || raw[:meta]
-
         HistoryEntry.new(
           state: (raw["state"] || raw[:state])&.to_s,
           via: (raw["via"] || raw[:via])&.to_s,
           at: at_parsed,
-          meta: meta,
-          trace: trace
+          meta: raw["meta"] || raw[:meta],
+          trace: raw["trace"] || raw[:trace]
         )
       end
 
@@ -193,7 +195,8 @@ module Dex
           meta: staged.meta,
           from: staged.from,
           to: staged.to,
-          via: staged.name
+          via: staged.name,
+          trace: staged.trace_snapshot
         )
 
         callbacks.each do |cb|

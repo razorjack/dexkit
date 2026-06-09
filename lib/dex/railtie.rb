@@ -50,7 +50,8 @@ module Dex
             ["EVENT.md", "EVENTS_PATH", "app/events"],
             ["EVENT.md", "EVENT_HANDLERS_PATH", "app/event_handlers"],
             ["FORM.md", "FORMS_PATH", "app/forms"],
-            ["QUERY.md", "QUERIES_PATH", "app/queries"]
+            ["QUERY.md", "QUERIES_PATH", "app/queries"],
+            ["LIFECYCLE.md", "LIFECYCLES_PATH", "app/lifecycles"]
           ]
 
           mapping.each do |source_file, env_var, default_path|

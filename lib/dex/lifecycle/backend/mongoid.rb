@@ -21,6 +21,12 @@ module Dex
           model.around_save :_dex_lifecycle_clear_staged_around
         end
 
+        def restore_columns(record, columns)
+          # Mongoid::Changeable#reset_attribute! restores a dirty field to its
+          # persisted value; send bypasses its visibility.
+          columns.each { |column| record.send(:reset_attribute!, column.to_s) }
+        end
+
         def update_all_attrs(state_column, to_state, history_column, entry)
           attrs = { "$set" => { state_column.to_s => to_state.to_s } }
           if history_column
@@ -41,14 +47,6 @@ module Dex
           end
 
           scope.where(column.to_s => { "$elemMatch" => match })
-        end
-
-        def locking_enabled?
-          false
-        end
-
-        def concurrent_save_error?(_error)
-          false
         end
       end
     end

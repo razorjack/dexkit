@@ -45,6 +45,12 @@ module Dex
       end
 
       def assert_history_includes(record, **conditions)
+        unknown = conditions.keys - %i[state via meta]
+        if unknown.any?
+          raise ArgumentError,
+            "assert_history_includes: unknown key #{unknown.first.inspect}. Allowed: :state, :via, :meta"
+        end
+
         history = record.lifecycle.history
         found = history.any? do |entry|
           conditions.all? do |key, value|
@@ -53,8 +59,7 @@ module Dex
             when :via then entry.via == value.to_s
             when :meta
               meta = entry.meta || {}
-              value.all? { |k, v| meta[k.to_s] == v || meta[k] == v }
-            else false
+              value.all? { |k, v| meta[k.to_s] == v }
             end
           end
         end

@@ -114,6 +114,29 @@ class LifecycleTransitionsTest < Minitest::Test
     assert_raises(NoMethodError) { order.lifecycle.nonexistent! }
   end
 
+  def test_unknown_keyword_raises
+    order = ::LcOrder.create!
+    err = assert_raises(ArgumentError) { order.lifecycle.submit!(metta: { source: "api" }) }
+    assert_match(/accepts only the meta: keyword, got :metta/, err.message)
+  end
+
+  def test_positional_argument_raises
+    order = ::LcOrder.create!
+    err = assert_raises(ArgumentError) { order.lifecycle.submit!("api") }
+    assert_match(/no positional arguments/, err.message)
+  end
+
+  def test_non_hash_meta_raises
+    order = ::LcOrder.create!
+    err = assert_raises(ArgumentError) { order.lifecycle.submit!(meta: "api") }
+    assert_match(/meta: must be a Hash/, err.message)
+  end
+
+  def test_can_predicate_rejects_arguments
+    order = ::LcOrder.create!
+    assert_raises(ArgumentError) { order.lifecycle.can_submit?(meta: {}) }
+  end
+
   def test_default_initial_state_on_new_record
     order = ::LcOrder.new
     assert_equal "draft", order.state

@@ -80,8 +80,9 @@ class LifecycleCallbacksTest < Minitest::Test
   end
 
   def test_raising_in_before_aborts_transition
+    define_lifecycle_model(:LcOrder2, table_name: :lifecycle_items)
     define_lifecycle(:RaisingLifecycle) do
-      model ::LcOrder
+      model ::LcOrder2
       state :draft, initial: true
       state :pending
       transition :submit, from: :draft, to: :pending
@@ -90,8 +91,6 @@ class LifecycleCallbacksTest < Minitest::Test
       end
     end
 
-    # Install a new model to test against
-    define_lifecycle_model(:LcOrder2, table_name: :lifecycle_items)
     ::LcOrder2.include(::RaisingLifecycle.mixin)
 
     order = ::LcOrder2.create!

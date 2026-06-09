@@ -98,6 +98,19 @@ class LifecycleStagingTest < Minitest::Test
     assert_equal :invalid_transition, result.error.code
   end
 
+  def test_stage_has_no_can_form
+    post = ::LcPost.create!
+    err = assert_raises(NoMethodError) { post.lifecycle.stage.can_submit? }
+    assert_match(/guard checks don't stage anything/, err.message)
+    assert_match(/record\.lifecycle\.can_submit\?/, err.message)
+  end
+
+  def test_stage_rejects_unknown_keywords
+    post = ::LcPost.create!
+    err = assert_raises(ArgumentError) { post.lifecycle.stage.submit!(metta: {}) }
+    assert_match(/accepts only the meta: keyword/, err.message)
+  end
+
   def test_mixed_hard_and_staged_flushes_all
     post = ::LcPost.create!
     post.lifecycle.stage.submit!

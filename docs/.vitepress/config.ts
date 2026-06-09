@@ -14,6 +14,7 @@ const SECTION_TITLES: Record<string, string> = {
   form: 'Dex::Form',
   event: 'Dex::Event',
   query: 'Dex::Query',
+  lifecycle: 'Dex::Lifecycle',
   tool: 'Dex::Tool',
   tooling: 'Extras',
   utilities: 'Extras'
@@ -26,6 +27,7 @@ const SECTION_ENTRY_PATHS: Record<string, string> = {
   form: '/form/',
   event: '/event/',
   query: '/query/',
+  lifecycle: '/lifecycle/',
   tool: '/tool/',
   tooling: '/tooling/registry.html',
   utilities: '/utilities/prefixed-ids.html'
@@ -249,7 +251,8 @@ export default defineConfig({
       { text: 'Operation', link: '/operation/' },
       { text: 'Event', link: '/event/' },
       { text: 'Query', link: '/query/' },
-      { text: 'Form', link: '/form/' }
+      { text: 'Form', link: '/form/' },
+      { text: 'Lifecycle', link: '/lifecycle/' }
     ],
     sidebar: [
       {
@@ -338,6 +341,40 @@ export default defineConfig({
           { text: 'Nested Forms', link: '/form/nesting' },
           { text: 'Rails Integration', link: '/form/rails' },
           { text: 'Conventions', link: '/form/conventions' }
+        ]
+      },
+      {
+        text: 'Lifecycle',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/lifecycle/' },
+          { text: 'Declaring a Lifecycle', link: '/lifecycle/declaration' },
+          { text: 'Calling Transitions', link: '/lifecycle/calling' },
+          { text: 'Guards', link: '/lifecycle/guards' },
+          { text: 'Callbacks', link: '/lifecycle/callbacks' },
+          { text: 'History', link: '/lifecycle/history' },
+          { text: 'Staging', link: '/lifecycle/staging' },
+          { text: 'Scopes', link: '/lifecycle/scopes' },
+          { text: 'Set-Based Transitions', link: '/lifecycle/primitives' },
+          { text: 'Concurrency', link: '/lifecycle/concurrency' },
+          { text: 'Introspection & Export', link: '/lifecycle/introspection' },
+          { text: 'Testing', link: '/lifecycle/testing' },
+          { text: 'vs Statesman & AASM', link: '/lifecycle/comparison' },
+          {
+            text: 'Recipes',
+            collapsed: true,
+            items: [
+              { text: 'Overview', link: '/lifecycle/recipes/' },
+              {
+                text: 'Operations That Transition',
+                link: '/lifecycle/recipes/operations-that-transition'
+              },
+              { text: 'Controller Pattern', link: '/lifecycle/recipes/controller-pattern' },
+              { text: 'Audit Trail', link: '/lifecycle/recipes/audit-trail' },
+              { text: 'Bulk Update', link: '/lifecycle/recipes/bulk-update' },
+              { text: 'Mongoid CAS', link: '/lifecycle/recipes/mongoid-cas' }
+            ]
+          }
         ]
       },
       {

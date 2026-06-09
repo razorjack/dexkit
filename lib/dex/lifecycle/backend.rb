@@ -50,6 +50,10 @@ module Dex
         raise NotImplementedError
       end
 
+      def restore_columns(_record, _columns)
+        raise NotImplementedError
+      end
+
       META_KEY_RE = /\A[a-zA-Z_][a-zA-Z0-9_]*\z/
 
       def validate_history_contains_conditions!(conditions)
@@ -72,11 +76,6 @@ module Dex
               "history_contains: unknown key #{key.inspect}. Allowed: :state, :via, :meta"
           end
         end
-      end
-
-      # True if the model supports optimistic locking
-      def locking_enabled?
-        false
       end
 
       # Re-raised wrapping of adapter-native concurrent-write exceptions.

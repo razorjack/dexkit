@@ -9,7 +9,12 @@ module Dex
 
       def method_missing(name, *args, **kwargs, &block)
         transition_name, kind = _parse(name)
-        return super unless transition_name
+        unless transition_name
+          _raise_on_can_form!(name)
+          return super
+        end
+
+        Accessor.validate_transition_args!(name, args, kwargs)
 
         case kind
         when :bang
@@ -55,6 +60,16 @@ module Dex
           return [base, :safe] if @accessor.lifecycle_class.find_transition(base)
         end
         [nil, nil]
+      end
+
+      def _raise_on_can_form!(name)
+        s = name.to_s
+        return unless s.start_with?("can_") && s.end_with?("?")
+        return unless @accessor.lifecycle_class.find_transition(s[4..-2].to_sym)
+
+        raise NoMethodError,
+          "stage has no #{name} -- guard checks don't stage anything. " \
+            "Use record.lifecycle.#{name} instead."
       end
     end
   end

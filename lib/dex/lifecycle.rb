@@ -13,11 +13,6 @@ module Dex
     StagedTransition = Data.define(:name, :meta, :from, :to, :trace_snapshot)
     Contract = Data.define(:states, :initial_state, :transitions, :guards)
 
-    RESERVED_TRANSITION_NAMES = %i[
-      available_transitions history in_state? staged? staged_transitions
-      unstage! stage record lifecycle_class can class hash last_entry_for
-    ].to_set.freeze
-
     class ConcurrentTransition < Dex::Error
       def initialize(message)
         super(:concurrent_transition, message)
@@ -30,7 +25,13 @@ module Dex
       # --- model ---
 
       def model(klass = nil, column: nil)
-        return _model_class if klass.nil?
+        if klass.nil?
+          if column
+            raise ArgumentError,
+              "model(column: #{column.inspect}) requires the model class: `model Order, column: #{column.inspect}`"
+          end
+          return _model_class
+        end
 
         raise ArgumentError, "model must be a Class, got #{klass.inspect}" unless klass.is_a?(Class)
 
@@ -80,13 +81,30 @@ module Dex
 
       # --- history ---
 
-      def history(column = nil, seed_initial: false)
-        return _history_column if column.nil?
+      def history(column = nil, seed_initial: nil)
+        if column.nil?
+          unless seed_initial.nil?
+            raise ArgumentError,
+              "history(seed_initial: #{seed_initial.inspect}) requires the column name: " \
+                "`history :transitions, seed_initial: #{seed_initial.inspect}`"
+          end
+          return _history_column
+        end
 
         raise ArgumentError, "history column must be a Symbol, got #{column.inspect}" unless column.is_a?(Symbol)
 
+        unless seed_initial.nil? || [true, false].include?(seed_initial)
+          raise ArgumentError, "history seed_initial: must be true or false, got #{seed_initial.inspect}"
+        end
+
+        if instance_variable_defined?(:@_history_column) && @_history_column
+          raise ArgumentError,
+            "#{name || "Lifecycle"} already declares history :#{@_history_column}. " \
+              "Only one history declaration per lifecycle class."
+        end
+
         @_history_column = column
-        @_history_seed_initial = seed_initial
+        @_history_seed_initial = seed_initial.nil? ? false : seed_initial
       end
 
       def _history_column
@@ -187,10 +205,12 @@ module Dex
               "for the safe/can/bang dispatch on `record.lifecycle.<name>` / `<name>!` / `can_<name>?`."
         end
 
-        if RESERVED_TRANSITION_NAMES.include?(name)
+        if Accessor.method_defined?(name) || Accessor.private_method_defined?(name)
           raise ArgumentError,
             "#{self.name || "Lifecycle"} declares transition :#{name}, but :#{name} is a reserved " \
-              "lifecycle method. Choose a different name."
+              "lifecycle method (defined on Dex::Lifecycle::Accessor or its ancestors, including " \
+              "Object). The safe form `record.lifecycle.#{name}` would never dispatch to the " \
+              "transition. Choose a different name."
         end
 
         unless to.is_a?(Symbol)
@@ -207,8 +227,15 @@ module Dex
           raise ArgumentError, "transition :#{name} from: must be a symbol or array of symbols"
         end
 
-        if transitions_defs.any? { |t| t.name == name }
+        if _own_transitions.any? { |t| t.name == name }
           raise ArgumentError, "duplicate transition :#{name} in #{self.name || "Lifecycle"}"
+        end
+
+        if _parent_transitions.any? { |t| t.name == name }
+          raise ArgumentError,
+            "#{self.name || "Lifecycle"} re-declares transition :#{name}, which is already declared " \
+              "on #{_parent_lifecycle_name}. Transition re-declaration is not supported. To extend " \
+              "the reachable from: states, widen the declaration on the parent class."
         end
 
         _own_transitions << TransitionDef.new(name: name, from: from_arr.freeze, to: to)
@@ -251,10 +278,16 @@ module Dex
           raise ArgumentError, "guard :#{code} message must be a String, got #{message.inspect}"
         end
 
-        existing = guards_defs.select { |g| g.transition == transition_name }
-        if existing.any? { |g| g.code == code }
+        if _own_guards.any? { |g| g.transition == transition_name && g.code == code }
           raise ArgumentError,
             "duplicate guard :#{code} on transition :#{transition_name} in #{name || "Lifecycle"}"
+        end
+
+        if _parent_guards.any? { |g| g.transition == transition_name && g.code == code }
+          raise ArgumentError,
+            "#{name || "Lifecycle"} re-declares guard :#{code} on transition :#{transition_name}, " \
+              "which is already declared on #{_parent_lifecycle_name}. Guard codes must be unique " \
+              "per transition across the inheritance chain. Choose a different code."
         end
 
         _own_guards << GuardDef.new(transition: transition_name, code: code, message: message, block: block)
@@ -384,6 +417,16 @@ module Dex
         Mixin.build(self)
       end
 
+      # Effective state of a record: the state column, falling back to the
+      # initial state for legacy rows persisted before the column existed.
+      def current_state_for(record)
+        record.read_attribute(state_column)&.to_s || initial_state.to_s
+      end
+
+      def _backend
+        @_dex_lifecycle_backend if instance_variable_defined?(:@_dex_lifecycle_backend)
+      end
+
       def update_attrs_for(transition_name, meta: nil, to: nil)
         finalize!
         UpdateAll.build(self, transition_name, meta: meta, to: to)
@@ -424,10 +467,12 @@ module Dex
   end
 end
 
+require_relative "lifecycle/history"
 require_relative "lifecycle/runner"
 require_relative "lifecycle/accessor"
 require_relative "lifecycle/stage_proxy"
 require_relative "lifecycle/backend"
+require_relative "lifecycle/backend/sql"
 require_relative "lifecycle/backend/sqlite"
 require_relative "lifecycle/backend/postgres"
 require_relative "lifecycle/backend/mysql"

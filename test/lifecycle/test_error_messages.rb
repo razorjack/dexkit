@@ -53,6 +53,15 @@ class LifecycleErrorMessagesTest < Minitest::Test
     assert Dex::Lifecycle::ConcurrentTransition < Dex::Error
   end
 
+  def test_error_to_s_equals_message
+    order = ::LcOrder.create!(state: "pending")
+    err = assert_raises(Dex::Error) { order.lifecycle.submit! }
+    assert_equal err.message, err.to_s
+
+    concurrent = Dex::Lifecycle::ConcurrentTransition.new("modified concurrently")
+    assert_equal concurrent.message, concurrent.to_s
+  end
+
   def test_dsl_error_message_on_invalid_state_in_transition
     lc = build_lifecycle do
       model ::LcOrder
