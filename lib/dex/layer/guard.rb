@@ -120,48 +120,44 @@ module Dex
         end
       end
 
-      def evaluate_all(ctx) # rubocop:disable Metrics/MethodLength
-        guards = Guard.definitions(ctx.operation.class)
-        return [] if guards.empty?
-
+      # Evaluates every guard and returns one result hash per guard, in
+      # declaration order. This is the canonical result shape, used as-is
+      # by explain:
+      #   { name:, passed: true }
+      #   { name:, passed: false, message: }
+      #   { name:, passed: false, skipped: true }   (requires: dependency failed)
+      def evaluate_all(ctx)
         blocked_names = Set.new
-        results = []
-
-        guards.each do |guard|
+        Guard.definitions(ctx.operation.class).map do |guard|
           if guard.requires.any? { |dep| blocked_names.include?(dep) }
             blocked_names << guard.name
-            results << { name: guard.name, passed: false, skipped: true }
-            next
-          end
-
-          threat = catch(:_dex_halt) { ctx.operation.instance_exec(&guard.block) }
-          if threat.is_a?(Dex::Halt)
-            raise ArgumentError,
-              "guard :#{guard.name} must return truthy/falsy, not call error!/success!"
-          end
-
-          if threat
+            { name: guard.name, passed: false, skipped: true }
+          elsif threat_detected?(ctx, guard)
             blocked_names << guard.name
-            results << { name: guard.name, passed: false, message: guard.message || guard.name.to_s }
+            { name: guard.name, passed: false, message: guard.message || guard.name.to_s }
           else
-            results << { name: guard.name, passed: true }
+            { name: guard.name, passed: true }
           end
         end
-
-        results
       end
 
       def explain(ctx)
         return { passed: false, results: [] } unless ctx
 
-        all_results = evaluate_all(ctx)
-        results = all_results.map do |r|
-          entry = { name: r[:name], passed: r[:passed] }
-          entry[:message] = r[:message] if r[:message]
-          entry[:skipped] = true if r[:skipped]
-          entry
-        end
+        results = evaluate_all(ctx)
         { passed: results.all? { |r| r[:passed] }, results: results }
+      end
+
+      private
+
+      def threat_detected?(ctx, guard)
+        threat = catch(:_dex_halt) { ctx.operation.instance_exec(&guard.block) }
+        if threat.is_a?(Dex::Halt)
+          raise ArgumentError,
+            "guard :#{guard.name} must return truthy/falsy, not call error!/success!"
+        end
+
+        threat
       end
     end
   end
