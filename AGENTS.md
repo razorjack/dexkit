@@ -92,11 +92,10 @@ lib/
     operation/
       contract.rb        # Dex::Operation::Contract (introspection Data class)
       async_wrapper.rb   # Dex::AsyncWrapper (proxy factory, not a pipeline layer)
-      safe_wrapper.rb    # Dex::SafeWrapper (proxy factory, not a pipeline layer)
       explain.rb         # Dex::Operation::Explain (preflight introspection)
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
-      safe_proxy.rb      # Operation::SafeProxy
       async_proxy.rb     # Operation::AsyncProxy
+      result_coder.rb    # Dex::Operation::ResultCoder (encode/decode results for storage)
       transaction_adapter.rb # Operation::TransactionAdapter (ActiveRecord adapter)
       jobs.rb            # const_missing + lazy DirectJob/TicketJob
       ticket.rb          # Dex::Operation::Ticket (async handle, outcome reconstruction, wait/wait!)
@@ -107,7 +106,6 @@ lib/
         stubbing.rb      # stub_operation, spy_on_operation, Spy class
     func.rb              # Func class orchestrator (computations without mutation machinery)
     func/
-      safe_proxy.rb      # Dex::Func::SafeProxy (safe.call → Ok/Err)
       export.rb          # Dex::Func::Export (to_h, to_json_schema)
       contract.rb        # Dex::Func::Contract (introspection Data class)
       test_helpers.rb    # Dex::Func::TestHelpers (call_func, call_func!)
@@ -118,6 +116,8 @@ lib/
       bus.rb             # Dex::Event::Bus (global pub/sub, sync/async dispatch, persistence)
       handler.rb         # Dex::Event::Handler (on, retries, callbacks, transaction, pipeline)
       processor.rb       # Dex::Event::Processor (ActiveJob, lazy-loaded via const_missing)
+      execution_state.rb # Dex::Event::ExecutionState (isolated execution-state storage helper)
+      mode_override.rb   # Dex::Event::ModeOverride (with_handler_mode block override)
       export.rb          # Dex::Event::Export (to_h, to_json_schema)
       test_helpers.rb    # Dex::Event::TestHelpers + EventTestWrapper
       test_helpers/
@@ -145,9 +145,15 @@ lib/
 
     # === Standalone Features ===
     id.rb                # Dex::Id (Stripe-style prefixed ID generator)
+    instrumentation.rb   # Dex::Instrumentation (lifecycle notification bus, subscribe/notify)
     trace.rb             # Dex::Trace orchestrator (unified fiber-local trace stack)
     trace/
-      frame.rb           # Dex::Trace::Frame (typed Data classes: Actor, Operation, Handler)
+      frame.rb           # Dex::Trace::Frame (typed Data classes: Actor, Operation, Handler, External)
+      event_context.rb   # Dex::Trace::EventContext (active event context Data class)
+    wire.rb              # Dex::Wire (wire-format codec for Ok/Err/failed outcomes)
+    wire/
+      sanitizer.rb       # Dex::Wire::Sanitizer (recursive JSON-safe normalizer)
+      failed_outcome.rb  # Dex::Wire::FailedOutcome, NotFound, MalformedResponse exceptions
     ok.rb                # Dex::Ok (standalone result class)
     err.rb               # Dex::Err (standalone result class)
     match.rb             # Dex::Match (pattern matching module, references Dex::Ok and Dex::Err)
@@ -168,6 +174,7 @@ lib/
     # === Internal Infrastructure (support/) ===
     support/
       concern.rb           # Dex::Concern (module inclusion helper)
+      hash_access.rb       # Dex::HashAccess (symbol-or-string key hash lookup)
       ref_type.rb          # Dex::RefType (Literal::Type for model references)
       type_coercion.rb     # Dex::TypeCoercion (shared serialization/coercion for Operation + Event)
       props_setup.rb       # Dex::PropsSetup (shared prop/prop?/_Ref DSL for Operation + Event)
@@ -183,6 +190,7 @@ lib/
 
 test/
   test_helper.rb         # Minitest setup
+  test_*.rb              # Top-level tests (Id, Wire, Instrumentation, Layer, actor, configuration)
   support/
     operation_helpers.rb # define_operation(), with_ticket_class()
     database_helpers.rb  # setup_test_database(), setup_ticket_database()
@@ -190,6 +198,8 @@ test/
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
     func_helpers.rb      # define_func(), build_func()
+    mongoid_helpers.rb   # setup_mongoid_*_database() (gated by DEX_MONGOID_TESTS)
+    temporary_constants.rb # tracked Object constants with automatic cleanup
   operation/
     test_*.rb            # Per-feature test files
   event/
@@ -202,6 +212,10 @@ test/
     test_*.rb            # Per-feature func test files
   tool/
     test_*.rb            # Per-feature tool test files
+  trace/
+    test_*.rb            # Trace frame tests
+  mongoid_only/
+    test_*.rb            # Probe tests without ActiveRecord (gated by DEX_PROBE_TESTS)
   test_helpers/
     test_*.rb            # Per-feature operation test helper tests
   event_test_helpers/

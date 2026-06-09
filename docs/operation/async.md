@@ -79,7 +79,7 @@ Async has two strategies, selected automatically based on configuration:
 | Configuration | Strategy | Payload | Tracking |
 |---|---|---|---|
 | No `ticket_class` | `DirectJob` (fire-and-forget) | `{ class_name, params }` | None |
-| `ticket_class` set | `TicketJob` (full lifecycle) | `{ class_name, ticket_id }` | Status, outcome, wait/wait! |
+| `ticket_class` set | `TicketJob` (full lifecycle) | `{ class_name, record_pk }` | Status, outcome, wait/wait! |
 
 Without `ticket_class`, async is fire-and-forget – the operation is enqueued and runs in the background. You get a ticket handle with the enqueued job, but no status tracking or outcome reconstruction.
 

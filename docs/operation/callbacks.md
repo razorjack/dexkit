@@ -74,9 +74,10 @@ class Product::Import < Dex::Operation
 
   def with_timing
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    yield
+    result = yield
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
     Rails.logger.info "Product::Import took #{elapsed.round(2)}s"
+    result
   end
 end
 ```

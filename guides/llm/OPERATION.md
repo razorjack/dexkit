@@ -433,8 +433,9 @@ class ProcessOrder < Dex::Operation
 
   def with_timing
     start = Time.now
-    yield
+    result = yield
     puts Time.now - start
+    result
   end
 end
 ```
@@ -962,7 +963,7 @@ See `TOOL.md` for the full Tool reference including query tools.
 
 ## Dex::Func — Computations
 
-`Dex::Func` is a computation primitive. Same `prop`, `error!`, `success!`, `call`, `safe.call` — but with a 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing. Use it when a class computes a value and doesn't need the mutation machinery.
+`Dex::Func` is a computation primitive. Same `prop`, `error!`, `success!`, `call`, `call!` — but with a 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing. Use it when a class computes a value and doesn't need the mutation machinery.
 
 ```ruby
 class Shipping::Estimate < Dex::Func
