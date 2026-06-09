@@ -127,6 +127,17 @@ class TestOperationAsync < Minitest::Test
     end
   end
 
+  def test_async_rejects_anonymous_operation_class
+    op = build_operation do
+      prop :name, String
+      def perform = name
+    end
+
+    err = assert_raises(ArgumentError) { op.new(name: "Test").async.call }
+    assert_match(/anonymous operation class/, err.message)
+    assert_match(/Assign the class to a constant/, err.message)
+  end
+
   def test_async_dsl_rejects_in_and_at_together
     err = assert_raises(ArgumentError) do
       build_async_operation do
@@ -349,8 +360,11 @@ class TestOperationAsync < Minitest::Test
 
   private
 
+  # Async operations need named classes (the job payload references the
+  # operation by class name), so each build gets a unique tracked constant.
   def build_async_operation(parent: Dex::Operation, &block)
-    build_operation(parent: parent) do
+    @_async_op_counter = (@_async_op_counter || 0) + 1
+    define_operation(:"AsyncTestOp#{@_async_op_counter}", parent: parent) do
       prop :name, String
 
       class_eval(&block) if block

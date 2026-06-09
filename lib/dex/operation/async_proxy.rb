@@ -10,6 +10,7 @@ module Dex
 
       def call
         ensure_active_job_loaded!
+        validate_named_class!
         validate_schedule_conflict!
         if Dex.ticket_class
           enqueue_with_ticket
@@ -79,6 +80,15 @@ module Dex
         return if defined?(ActiveJob::Base)
 
         raise LoadError, "ActiveJob is required for async operations. Add 'activejob' to your Gemfile."
+      end
+
+      def validate_named_class!
+        return if @operation.class.name
+
+        raise ArgumentError,
+          "Cannot enqueue an anonymous operation class with async: the job payload references " \
+          "the operation by class name, so the worker cannot reconstruct it. " \
+          "Assign the class to a constant first."
       end
 
       # Same-call conflicts are caught at declaration time by
