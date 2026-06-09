@@ -76,14 +76,16 @@ class TestOperationResult < Minitest::Test
   end
 
   def test_error_bang_rejects_undeclared_code
-    op = build_operation do
+    op = define_operation(:UndeclaredCodeOp) do
       def perform
         error!(:surprise)
       end
     end
     op.error(:not_found)
 
-    assert_raises(ArgumentError) { op.new.call! }
+    err = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/UndeclaredCodeOp called error! with undeclared code :surprise/, err.message)
+    assert_match(/Declared codes: \[:not_found\]/, err.message)
   end
 
   def test_error_bang_accepts_any_code_without_declaration

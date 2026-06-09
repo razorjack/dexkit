@@ -3,6 +3,7 @@
 ### Changed
 
 - **`error!` validates the code is a Symbol** – calling `error!("not_found")` now raises `ArgumentError` at the call site (previously the String code flowed through into `Dex::Error` and `Err#code`)
+- **Undeclared error code message names the operation** – `error!` with an undeclared code now raises `"Orders::Place called error! with undeclared code :surprise. Declared codes: [...]"` instead of the class-less `"Undeclared error code"`
 
 ### Added
 

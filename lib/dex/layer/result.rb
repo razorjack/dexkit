@@ -43,7 +43,10 @@ module Dex
 
           declared = Result.declared_errors(self.class)
           if declared.any? && !declared.include?(code)
-            raise ArgumentError, "Undeclared error code: #{code.inspect}. Declared: #{declared.inspect}"
+            raise ArgumentError,
+              "#{Result.source_label(self.class)} called error! with undeclared code #{code.inspect}. " \
+              "Declared codes: #{declared.inspect}. Declare it with `error #{code.inspect}` " \
+              "or use a declared code."
           end
 
           throw(:_dex_halt, Dex::Halt.new(type: :error, error_code: code, error_message: message,

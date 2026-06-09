@@ -36,8 +36,8 @@ class TestFuncErrors < Minitest::Test
       def perform = error!(:unknown, "oops")
     end
     err = assert_raises(ArgumentError) { func.call! }
-    assert_match(/Undeclared error code/, err.message)
-    assert_match(/:unknown/, err.message)
+    assert_match(/undeclared code :unknown/, err.message)
+    assert_match(/Declared codes: \[:known\]/, err.message)
   end
 
   def test_multiple_error_codes
