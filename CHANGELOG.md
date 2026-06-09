@@ -5,6 +5,7 @@
 - **`error!` validates the code is a Symbol** – calling `error!("not_found")` now raises `ArgumentError` at the call site (previously the String code flowed through into `Dex::Error` and `Err#code`)
 - **Undeclared error code message names the operation** – `error!` with an undeclared code now raises `"Orders::Place called error! with undeclared code :surprise. Declared codes: [...]"` instead of the class-less `"Undeclared error code"`
 - **`success!` rejects a value and keyword attributes together** – `success!(user, name: "x")` now raises `ArgumentError` (previously the value was silently dropped and the attrs hash won)
+- **`async` rejects `in:` and `at:` together** – raises `ArgumentError` at declaration/invocation when both appear in one call, and at enqueue when a class-level default and a runtime option collide (previously both were passed to ActiveJob with an undefined winner)
 
 ### Added
 

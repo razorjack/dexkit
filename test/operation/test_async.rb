@@ -127,6 +127,34 @@ class TestOperationAsync < Minitest::Test
     end
   end
 
+  def test_async_dsl_rejects_in_and_at_together
+    err = assert_raises(ArgumentError) do
+      build_async_operation do
+        async in: 300, at: Time.now + 3600
+      end
+    end
+    assert_match(/in: or at:, not both/, err.message)
+  end
+
+  def test_async_runtime_rejects_in_and_at_together
+    op = build_async_operation.new(name: "Test")
+
+    err = assert_raises(ArgumentError) { op.async(in: 300, at: Time.now + 3600) }
+    assert_match(/in: or at:, not both/, err.message)
+  end
+
+  def test_async_rejects_in_and_at_across_class_and_runtime
+    op_class = build_async_operation do
+      async in: 300
+    end
+
+    err = assert_raises(ArgumentError) do
+      op_class.new(name: "Test").async(at: Time.now + 3600).call
+    end
+    assert_match(/schedule conflict/, err.message)
+    assert_match(/both in: and at: are set/, err.message)
+  end
+
   def test_settings_inheritance_for_async
     parent = build_async_operation do
       set :async, queue: "default", priority: 5

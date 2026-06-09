@@ -10,6 +10,7 @@ module Dex
 
       def call
         ensure_active_job_loaded!
+        validate_schedule_conflict!
         if Dex.ticket_class
           enqueue_with_ticket
         else
@@ -78,6 +79,18 @@ module Dex
         return if defined?(ActiveJob::Base)
 
         raise LoadError, "ActiveJob is required for async operations. Add 'activejob' to your Gemfile."
+      end
+
+      # Same-call conflicts are caught at declaration time by
+      # AsyncWrapper.validate_schedule!; this catches the cross-level case
+      # where a class-level default and a runtime option collide.
+      def validate_schedule_conflict!
+        return unless scheduled_at && scheduled_in
+
+        raise ArgumentError,
+          "async schedule conflict for #{@operation.class.name || @operation.class}: " \
+          "both in: and at: are set (class-level async defaults merge with runtime options). " \
+          "Use only one."
       end
 
       def validate_ticket_class!
