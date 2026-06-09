@@ -37,18 +37,15 @@ module Dex
       end
 
       def prop?(name, type, kind = :keyword, desc: nil, **options, &block)
-        if !desc.nil?
-          raise ArgumentError, "desc: must be a String, got #{desc.class}" unless desc.is_a?(String)
-
-          _prop_desc_own[name] = desc
-        end
-        options[:reader] = :public unless options.key?(:reader)
         options[:default] = nil unless options.key?(:default)
         if type.is_a?(Dex::RefType) && !block
           ref = type
           block = ->(v) { v.nil? ? v : ref.coerce(v) }
         end
-        prop(name, _Nilable(type), kind, **options, &block)
+        # desc passes through so prop applies its validation and inheritance
+        # rules exactly once — handling it here too clobbered the stored desc
+        # when the prop overrode an inherited one.
+        prop(name, _Nilable(type), kind, desc: desc, **options, &block)
       end
 
       def prop_descriptions

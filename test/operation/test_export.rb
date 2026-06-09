@@ -110,6 +110,19 @@ class TestOperationExport < Minitest::Test
     end
   end
 
+  def test_prop_optional_desc_overrides_inherited_desc
+    parent = build_operation do
+      prop :note, String, desc: "Parent note"
+      def perform = "ok"
+    end
+    child = build_operation(parent: parent) do
+      prop? :note, String, desc: "Child note"
+    end
+
+    assert_equal({ note: "Child note" }, child.prop_descriptions)
+    assert_equal({ note: "Parent note" }, parent.prop_descriptions)
+  end
+
   def test_prop_desc_cleared_when_child_redefines_prop
     parent = build_operation do
       prop :name, String, desc: "Parent name"
