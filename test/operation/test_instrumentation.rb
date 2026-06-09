@@ -14,6 +14,30 @@ class TestOperationInstrumentation < Minitest::Test
     super
   end
 
+  def test_interested_reflects_subscriptions
+    Dex::Instrumentation.clear!
+    refute Dex::Instrumentation.interested?(:operation_started, :operation_finished)
+
+    Dex::Instrumentation.subscribe(:operation_finished) { |_, _| }
+    assert Dex::Instrumentation.interested?(:operation_started, :operation_finished)
+    refute Dex::Instrumentation.interested?(:operation_started)
+
+    Dex::Instrumentation.clear!
+    Dex::Instrumentation.subscribe_all { |_, _| }
+    assert Dex::Instrumentation.interested?(:anything)
+  end
+
+  def test_params_snapshot_skipped_without_subscribers
+    Dex::Instrumentation.clear!
+
+    # A value whose dup raises proves the deep-copy params snapshot is not
+    # built when nobody is listening.
+    trap_string = Class.new(String) { def dup = raise("params were copied") }.new("x")
+    op = operation(params: { val: String }) { val }
+
+    assert_equal "x", op.new(val: trap_string).call!
+  end
+
   def test_operation_started_and_finished_fire_on_call
     events = []
     Dex::Instrumentation.subscribe(:operation_started, :operation_finished) do |name, payload|

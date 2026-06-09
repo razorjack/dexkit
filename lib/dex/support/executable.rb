@@ -70,7 +70,8 @@ module Dex
       ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: meta, ticketed: ticketed)
 
       begin
-        if self.class._emits_operation_lifecycle?
+        if self.class._emits_operation_lifecycle? &&
+            Dex::Instrumentation.interested?(:operation_started, :operation_finished)
           params_snapshot = _params_for_instrumentation
           Dex::Instrumentation.lifecycle(
             start_event: :operation_started,

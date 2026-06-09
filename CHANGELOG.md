@@ -9,6 +9,7 @@
 - **Anonymous operation classes fail fast at async enqueue** – `async.call` on a class without a name raises `ArgumentError` immediately (previously the job enqueued with a nil class name and crashed with `NoMethodError` in the worker)
 - **`callable` results carry the operation class** – the `Ok`/`Err` returned by `callable` now inspect with the source class label and declared error codes, matching `call` results
 - **`Dex.warn` falls back to `Kernel.warn` outside Rails** – internal warnings (failed ticket cleanup, raising `capture_outcome` observers, long `wait` timeouts) now reach stderr in non-Rails apps instead of being silently dropped
+- **Operation calls skip instrumentation payloads when nobody listens** – the deep-copied params snapshot and lifecycle notifications are now built only when a subscriber is registered for `:operation_started` / `:operation_finished`. New `Dex::Instrumentation.interested?(*events)` exposes the same check for user code with expensive payloads
 
 ### Added
 

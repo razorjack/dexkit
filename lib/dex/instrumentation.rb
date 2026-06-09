@@ -45,6 +45,17 @@ module Dex
         nil
       end
 
+      # True when at least one subscriber would see one of the given events.
+      # Hot paths use this to skip payload construction entirely when nobody
+      # is listening.
+      def interested?(*events)
+        @mutex.synchronize do
+          return true unless @catch_all.empty?
+
+          events.any? { |e| @subscribers[e]&.any? }
+        end
+      end
+
       # Remove a previously registered subscriber. Pass the block returned
       # by `subscribe` / `subscribe_all`. Safe no-op if already removed.
       def unsubscribe(block)

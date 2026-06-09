@@ -59,6 +59,16 @@ Dex::Instrumentation.notify(:cache_hit, key: "user:42", source: "redis")
 
 Any event name works. Subscribers use the same API whether listening to dexkit's built-in notifications or your own.
 
+When building a notification payload is itself expensive, guard it with `interested?`:
+
+```ruby
+if Dex::Instrumentation.interested?(:cache_hit, :cache_miss)
+  Dex::Instrumentation.notify(:cache_hit, key: key, snapshot: build_snapshot)
+end
+```
+
+`interested?(*events)` returns true when any subscriber would see one of the given events (including `subscribe_all` subscribers). Dexkit uses it internally so operation calls skip payload construction entirely when nobody is listening.
+
 ## Cleanup
 
 ```ruby
