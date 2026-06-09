@@ -4,14 +4,11 @@ module Dex
   class Layer
     class Result < Layer
       def self.success_type(klass)
-        klass.instance_variable_get(:@_success_type) ||
-          (klass.superclass.respond_to?(:error) ? success_type(klass.superclass) : nil)
+        inherited_value(klass, :@_success_type)
       end
 
       def self.declared_errors(klass)
-        parent = klass.superclass.respond_to?(:error) ? declared_errors(klass.superclass) : []
-        own = klass.instance_variable_get(:@_declared_errors) || []
-        (parent + own).uniq
+        inherited_list(klass, :@_declared_errors).uniq
       end
 
       module DSL

@@ -2,6 +2,40 @@
 
 module Dex
   class Layer
+    # Layer DSL modules store declarations in ivars on the user's class
+    # (@_guards, @_declared_errors, ...). Subclasses must see parent
+    # declarations, so reads walk the superclass chain. These two walkers
+    # are the canonical implementations, shared by all layer state readers.
+
+    # Concatenates per-class ivar arrays along the ancestry, parent entries
+    # first. An optional block extracts the list from each class's stored
+    # state (e.g., picking one bucket out of a Hash).
+    def self.inherited_list(klass, ivar)
+      list = []
+      while klass
+        state = klass.instance_variable_get(ivar)
+        if state
+          values = block_given? ? yield(state) : state
+          list = values + list
+        end
+        klass = klass.superclass
+      end
+      list
+    end
+
+    # Returns the nearest ivar value walking from klass up its ancestry.
+    def self.inherited_value(klass, ivar)
+      while klass
+        value = klass.instance_variable_get(ivar)
+        return value unless value.nil?
+
+        klass = klass.superclass
+      end
+      nil
+    end
+
+    private_class_method :inherited_list, :inherited_value
+
     def call(ctx, &next_step)
       next_step.call
     end

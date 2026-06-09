@@ -4,12 +4,7 @@ module Dex
   class Layer
     class Rescue < Layer
       def self.handlers(klass)
-        parent = klass.superclass.respond_to?(:rescue_from) ? handlers(klass.superclass) : []
-        parent + own(klass)
-      end
-
-      def self.own(klass)
-        klass.instance_variable_get(:@_rescue_handlers) || []
+        inherited_list(klass, :@_rescue_handlers)
       end
 
       def self.register(klass, entry)
@@ -21,7 +16,7 @@ module Dex
         list << entry
       end
 
-      private_class_method :own, :register
+      private_class_method :register
 
       module DSL
         def rescue_from(*exception_classes, as:, message: nil)

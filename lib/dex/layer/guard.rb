@@ -6,12 +6,7 @@ module Dex
       GuardDefinition = Data.define(:name, :message, :requires, :block)
 
       def self.definitions(klass)
-        parent = klass.superclass.respond_to?(:guard) ? definitions(klass.superclass) : []
-        parent + own(klass)
-      end
-
-      def self.own(klass)
-        klass.instance_variable_get(:@_guards) || []
+        inherited_list(klass, :@_guards)
       end
 
       def self.register(klass, definition)
@@ -49,7 +44,7 @@ module Dex
         deps.freeze
       end
 
-      private_class_method :own, :register, :validate_unique!, :normalize_requires!
+      private_class_method :register, :validate_unique!, :normalize_requires!
 
       module DSL
         def guard(code, message = nil, requires: nil, &block)

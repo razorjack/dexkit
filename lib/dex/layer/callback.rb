@@ -4,17 +4,11 @@ module Dex
   class Layer
     class Callback < Layer
       def self.list(klass, type)
-        parent = klass.superclass.respond_to?(:before) ? list(klass.superclass, type) : []
-        parent + own(klass, type)
+        inherited_list(klass, :@_callbacks) { |callbacks| callbacks[type] }
       end
 
       def self.any?(klass)
         %i[before after around].any? { |type| list(klass, type).any? }
-      end
-
-      def self.own(klass, type)
-        callbacks = klass.instance_variable_get(:@_callbacks)
-        callbacks ? callbacks[type] : []
       end
 
       def self.register(klass, type, entry)
@@ -38,7 +32,7 @@ module Dex
         end
       end
 
-      private_class_method :own, :register, :validate!
+      private_class_method :register, :validate!
 
       module DSL
         def before(callable = nil, &block)
