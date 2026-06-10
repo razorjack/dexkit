@@ -20,6 +20,7 @@
 - **`Dex.warn` falls back to `Kernel.warn` outside Rails** – internal warnings (failed ticket cleanup, raising `capture_outcome` observers, long `wait` timeouts) now reach stderr in non-Rails apps instead of being silently dropped
 - **Operation calls skip instrumentation payloads when nobody listens** – the deep-copied params snapshot and lifecycle notifications are now built only when a subscriber is registered for `:operation_started` / `:operation_finished`. New `Dex::Instrumentation.interested?(*events)` exposes the same check for user code with expensive payloads
 - **`stub_operation` rejects `returns:` and `error:` together** – raises `ArgumentError` (previously `error:` silently won)
+- **Handler `retries` rejects unknown options** – `retries 3, watt: 10` (a `wait:` typo) now raises `ArgumentError` at declaration instead of silently falling back to exponential backoff
 
 ### Added
 

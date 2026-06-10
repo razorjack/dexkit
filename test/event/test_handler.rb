@@ -89,6 +89,9 @@ class TestEventHandler < Minitest::Test
     assert_raises(ArgumentError) { build_handler { retries(-1) } }
     assert_raises(ArgumentError) { build_handler { retries "three" } }
     assert_raises(ArgumentError) { build_handler { retries 3, wait: "invalid" } }
+
+    err = assert_raises(ArgumentError) { build_handler { retries 3, watt: 10 } }
+    assert_match(/unknown retries option\(s\): :watt. Known: :wait/, err.message)
   end
 
   def test_retries_configuration

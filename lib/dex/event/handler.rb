@@ -91,6 +91,7 @@ module Dex
       end
 
       def self.retries(count, **opts)
+        validate_options!(opts, %i[wait], :retries)
         raise ArgumentError, "retries count must be a positive Integer" unless count.is_a?(Integer) && count > 0
 
         if opts.key?(:wait)
