@@ -119,6 +119,25 @@ class TestQuerySorting < Minitest::Test
     assert_equal "Bob", result.first.name
   end
 
+  def test_standalone_default_references_declared_sort
+    query_class = build_query(scope_model: QueryUser) do
+      sort :name
+      sort default: "-name"
+    end
+
+    result = query_class.call
+    assert_equal %w[Charlie Bob Alice], result.map(&:name)
+  end
+
+  def test_sort_without_columns_or_default_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort
+      end
+    end
+    assert_match(/at least one column name or a default/, err.message)
+  end
+
   def test_sort_reader_returns_current_sort
     query_class = build_query(scope_model: QueryUser) do
       sort :name, default: "-name"

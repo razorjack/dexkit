@@ -37,6 +37,14 @@ Set a default that applies when no sort is provided:
 sort :name, :created_at, default: "-created_at"
 ```
 
+The standalone form references an already-declared sort – handy when a subclass only wants a different default:
+
+```ruby
+class Employee::RecentQuery < Employee::Query
+  sort default: "-created_at"
+end
+```
+
 One default per class – setting a second one in the same class raises `ArgumentError`, but subclasses can override the inherited default. The default can reference any declared sort, including custom ones (without `-`).
 
 ## Introspection

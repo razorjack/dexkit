@@ -40,6 +40,7 @@
 
 ### Added
 
+- **Query `sort default:` standalone form** – `sort default: "-created_at"` (no new columns) sets the default referencing an already-declared sort. Previously the default could only be set while declaring at least one new sort column, so a subclass that just wanted a different default had to declare a throwaway column
 - **Handler `to_h` exports the retry wait** – `retry_wait: 10` for a numeric wait, `retry_wait: "custom"` for a Proc; omitted when retries use the default exponential backoff. Previously introspection could not distinguish backoff strategies
 - **`:handler_retrying` notification** – fired when an async handler attempt fails and a retry is scheduled, with `class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, and the swallowed `error:`. Retried attempts look like successful runs to the queue backend (each retry is a fresh job), so this is the failure signal for error trackers; the final attempt still raises to the backend
 - **`Dex::Trace.with_frame` accepts `trace_id:`** – when the frame auto-starts a trace, the given id seeds it, so a boundary frame can continue a trace id carried by an incoming payload. Ignored when a trace is already active

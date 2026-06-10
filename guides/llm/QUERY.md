@@ -220,9 +220,10 @@ Custom sorts cannot use the `-` prefix (direction is baked into the block).
 
 ```ruby
 sort :name, :created_at, default: "-created_at"
+sort default: "-created_at"   # standalone form, references a declared sort
 ```
 
-Only one default per class. Applied when no sort is provided.
+Only one default per class; subclasses can override the inherited default. Applied when no sort is provided.
 
 ---
 

@@ -55,9 +55,9 @@ module Dex
             end
 
             _sort_own[name] = SortDef.new(name: name, custom: true, block: block)
+          elsif columns.empty?
+            raise ArgumentError, "sort requires at least one column name or a default:." if default.nil?
           else
-            raise ArgumentError, "sort requires at least one column name." if columns.empty?
-
             columns.each do |col|
               col = col.to_sym
 
