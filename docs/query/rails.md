@@ -66,6 +66,8 @@ class Employee::Query < Dex::Query
 end
 ```
 
+Subclasses inherit the parent's `param_key` and can override it with their own.
+
 ## to_params
 
 Returns a hash of non-nil prop values plus the current sort – useful for generating links that preserve search state:

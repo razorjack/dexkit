@@ -78,7 +78,9 @@ module Dex
           @_param_key = str
           @_model_name = nil
         end
-        defined?(@_param_key) ? @_param_key : nil
+        return @_param_key if defined?(@_param_key)
+
+        superclass.respond_to?(:param_key) ? superclass.param_key : nil
       end
 
       silence_redefinition_of_method :model_name

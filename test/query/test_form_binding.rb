@@ -21,6 +21,27 @@ class TestQueryFormBinding < Minitest::Test
     assert_equal "q", query_class.model_name.param_key
   end
 
+  def test_param_key_inherited_by_subclass
+    parent = define_query(:UserSearch, scope_model: QueryUser) do
+      param_key :q
+    end
+    child = define_query(:AdminUserSearch, parent: parent)
+
+    assert_equal "q", child.model_name.param_key
+  end
+
+  def test_param_key_overridable_in_subclass
+    parent = define_query(:UserSearch, scope_model: QueryUser) do
+      param_key :q
+    end
+    child = define_query(:AdminUserSearch, parent: parent) do
+      param_key :aq
+    end
+
+    assert_equal "aq", child.model_name.param_key
+    assert_equal "q", parent.model_name.param_key
+  end
+
   def test_param_key_rejects_blank
     err = assert_raises(ArgumentError) do
       build_query(scope_model: QueryUser) do
