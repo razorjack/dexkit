@@ -48,11 +48,11 @@ module Dex
           when :eq
             scope.where(column => value)
           when :not_eq
-            scope.where(column.to_sym.ne => value)
+            scope.where(column.ne => value)
           when :in
-            scope.where(column.to_sym.in => Array(value))
+            scope.where(column.in => Array(value))
           when :not_in
-            scope.where(column.to_sym.nin => Array(value))
+            scope.where(column.nin => Array(value))
           when :contains
             scope.where(column => /#{Regexp.escape(value.to_s)}/i)
           when :starts_with
@@ -60,13 +60,13 @@ module Dex
           when :ends_with
             scope.where(column => /#{Regexp.escape(value.to_s)}\z/i)
           when :gt
-            scope.where(column.to_sym.gt => value)
+            scope.where(column.gt => value)
           when :gte
-            scope.where(column.to_sym.gte => value)
+            scope.where(column.gte => value)
           when :lt
-            scope.where(column.to_sym.lt => value)
+            scope.where(column.lt => value)
           when :lte
-            scope.where(column.to_sym.lte => value)
+            scope.where(column.lte => value)
           else
             raise ArgumentError, "Unknown strategy: #{strategy.inspect}"
           end
@@ -77,17 +77,16 @@ module Dex
 
       def apply_strategy(scope, strategy, column, value)
         scope = normalize_scope(scope)
-        adapter_for(scope).apply(scope, strategy, column, value)
+        adapter = mongoid_scope?(scope) ? MongoidAdapter : ActiveRecordAdapter
+        adapter.apply(scope, strategy, column, value)
       end
 
       def adapter_for(scope)
-        scope = normalize_scope(scope)
+        mongoid_scope?(normalize_scope(scope)) ? MongoidAdapter : ActiveRecordAdapter
+      end
 
-        if defined?(Mongoid::Criteria) && scope.is_a?(Mongoid::Criteria)
-          MongoidAdapter
-        else
-          ActiveRecordAdapter
-        end
+      def mongoid_scope?(scope)
+        defined?(Mongoid::Criteria) ? scope.is_a?(Mongoid::Criteria) : false
       end
 
       def normalize_scope(scope)
@@ -97,7 +96,7 @@ module Dex
 
         criteria = scope.criteria if scope.respond_to?(:criteria)
         criteria.is_a?(Mongoid::Criteria) ? criteria : scope
-      rescue
+      rescue NoMethodError
         scope
       end
     end
