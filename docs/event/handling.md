@@ -40,6 +40,26 @@ class AuditLogger < Dex::Event::Handler
 end
 ```
 
+## Subscribing to a parent event class
+
+`on` matches by class hierarchy – a handler subscribed to a parent event class also receives every subclass:
+
+```ruby
+class Order::PriorityPlaced < Order::Placed
+  prop :sla_hours, Integer
+end
+
+class NotifyWarehouse < Dex::Event::Handler
+  on Order::Placed   # also fires for Order::PriorityPlaced
+
+  def perform
+    WarehouseApi.notify(event.order_id)
+  end
+end
+```
+
+Pair this with an [app base event class](./#app-base-classes) to build catch-all handlers (audit logs, event mirrors) without listing every event class.
+
 ## Execution mode
 
 Each handler declares how it runs with `mode :inline` (in the publisher's call stack) or `mode :async` (dispatched via ActiveJob). The default is `:inline`, so zero infrastructure is needed to get started.

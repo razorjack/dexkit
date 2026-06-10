@@ -119,6 +119,8 @@ end
 
 **Multi-event handlers**: A single handler can subscribe to multiple event types.
 
+**Hierarchy matching**: `on` matches subclasses too – subscribing to a parent event class receives every descendant. Subscribing to an app-level base event class makes a catch-all handler (audit logs, event mirrors).
+
 ### Execution Mode
 
 Each handler declares how it runs: inline in the publisher's call stack, or async via ActiveJob. Default is `:inline` (no infrastructure required). DSL is `mode :inline` or `mode :async`.
