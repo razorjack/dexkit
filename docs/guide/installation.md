@@ -108,14 +108,15 @@ In Rails with Zeitwerk, add an initializer:
 # config/initializers/events.rb
 Rails.application.config.to_prepare do
   Dex::Event::Bus.clear!
-  handlers = Rails.root.join("app/event_handlers/**/*.rb")
-  Dir.glob(handlers).each { |e| require(e) }
+  Rails.autoloaders.main.eager_load_dir(
+    Rails.root.join("app/event_handlers")
+  )
 end
 ```
 
-`to_prepare` runs on boot and on every code reload in development. `Bus.clear!` prevents duplicate subscriptions across reloads.
+`to_prepare` runs on boot and on every code reload in development. `Bus.clear!` prevents duplicate subscriptions across reloads, and `eager_load_dir` loads the handlers through Zeitwerk so reloading works – a plain `require` would no-op on the second `to_prepare` run (the files are already in `$LOADED_FEATURES`), leaving the bus empty after the first reload.
 
-Place your handler files in `app/event_handlers/` (or wherever you prefer – just update the glob).
+Place your handler files in `app/event_handlers/` (or wherever you prefer – just update the path).
 
 See [Handling Events](/event/handling) for the full handler API.
 

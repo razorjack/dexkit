@@ -176,9 +176,11 @@ Handlers must be loaded for `on` to register. Standard pattern:
 # config/initializers/events.rb
 Rails.application.config.to_prepare do
   Dex::Event::Bus.clear!
-  Dir.glob(Rails.root.join("app/event_handlers/**/*.rb")).each { |e| require(e) }
+  Rails.autoloaders.main.eager_load_dir(Rails.root.join("app/event_handlers"))
 end
 ```
+
+`eager_load_dir` (not `require`) so handler loading survives code reloads – `require` no-ops once a file is in `$LOADED_FEATURES`, leaving the bus empty after the first reload.
 
 ### Retries
 

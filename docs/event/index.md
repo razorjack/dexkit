@@ -173,10 +173,13 @@ Handlers must be loaded so `on` can register subscriptions. With Zeitwerk, add a
 # config/initializers/events.rb
 Rails.application.config.to_prepare do
   Dex::Event::Bus.clear!
-  handlers = Rails.root.join("app/event_handlers/**/*.rb")
-  Dir.glob(handlers).each { |e| require(e) }
+  Rails.autoloaders.main.eager_load_dir(
+    Rails.root.join("app/event_handlers")
+  )
 end
 ```
+
+See [Installation](/guide/installation#event-handler-loading) for why `eager_load_dir` and not `require`.
 
 ## Configuration
 

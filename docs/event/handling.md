@@ -241,10 +241,13 @@ Handlers must be loaded for `on` to register subscriptions. In Rails with Zeitwe
 # config/initializers/events.rb
 Rails.application.config.to_prepare do
   Dex::Event::Bus.clear!
-  handlers = Rails.root.join("app/event_handlers/**/*.rb")
-  Dir.glob(handlers).each { |e| require(e) }
+  Rails.autoloaders.main.eager_load_dir(
+    Rails.root.join("app/event_handlers")
+  )
 end
 ```
+
+`eager_load_dir` loads through Zeitwerk so subscriptions survive code reloading. Don't `require` the files instead – `require` no-ops on the second `to_prepare` run, leaving the bus empty after the first reload in development.
 
 ## Manual subscription
 
