@@ -53,3 +53,5 @@ Sorts are validated at class definition time:
 - Block sorts require exactly one column name
 - Default must reference an existing sort
 - Custom sorts can't be used as defaults with `-` prefix
+
+Sort values are validated when the query is built: `new` and `call` raise `ArgumentError` for unknown sorts, while [`from_params`](/query/rails#from-params) drops invalid user input and falls back to the default.

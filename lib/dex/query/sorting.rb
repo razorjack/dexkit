@@ -7,6 +7,31 @@ module Dex
 
       SortDef = Data.define(:name, :custom, :block)
 
+      # Splits a sort value into [bare_name, descending?].
+      def self.parse(value)
+        desc = value.start_with?("-")
+        [value.delete_prefix("-").to_sym, desc]
+      end
+
+      def self.valid?(klass, value)
+        bare, desc = parse(value)
+        sort_def = klass._sort_registry[bare]
+        !sort_def.nil? && !(desc && sort_def.custom)
+      end
+
+      def self.validate!(klass, value)
+        bare, desc = parse(value)
+        sort_def = klass._sort_registry[bare]
+
+        unless sort_def
+          raise ArgumentError, "Unknown sort: #{bare.inspect}. Valid sorts: #{klass._sort_registry.keys.join(", ")}"
+        end
+
+        if desc && sort_def.custom
+          raise ArgumentError, "Custom sorts cannot use the \"-\" prefix."
+        end
+      end
+
       module ClassMethods
         def _sort_registry
           @_sort_registry ||= {}
@@ -72,17 +97,9 @@ module Dex
         sort_value = _current_sort
         return scope unless sort_value
 
-        desc = sort_value.start_with?("-")
-        bare = sort_value.delete_prefix("-").to_sym
-
+        # Validated at construction (new) or declaration (default:).
+        bare, desc = Sorting.parse(sort_value)
         sort_def = self.class._sort_registry[bare]
-        unless sort_def
-          raise ArgumentError, "Unknown sort: #{bare.inspect}. Valid sorts: #{self.class._sort_registry.keys.join(", ")}"
-        end
-
-        if desc && sort_def.custom
-          raise ArgumentError, "Custom sorts cannot use the \"-\" prefix."
-        end
 
         if sort_def.custom
           instance_exec(scope, &sort_def.block)

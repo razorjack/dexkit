@@ -79,6 +79,19 @@ class TestQuerySorting < Minitest::Test
     assert_match(/Unknown sort/, err.message)
   end
 
+  def test_sort_validated_at_construction
+    query_class = build_query(scope_model: QueryUser) do
+      sort :name
+      sort(:newest) { |scope| scope.order(created_at: :desc) }
+    end
+
+    err = assert_raises(ArgumentError) { query_class.new(sort: "bogus") }
+    assert_match(/Unknown sort/, err.message)
+
+    err = assert_raises(ArgumentError) { query_class.new(sort: "-newest") }
+    assert_match(/Custom sorts cannot/, err.message)
+  end
+
   def test_no_sort_no_order
     query_class = build_query(scope_model: QueryUser) do
       sort :name

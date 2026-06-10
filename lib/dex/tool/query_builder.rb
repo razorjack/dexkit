@@ -161,16 +161,11 @@ module Dex
           req_offset = [params.delete(:offset).to_i, 0].max
 
           sort_value = params.delete(:sort)&.to_s
-          if sort_value && !sort_value.empty?
-            bare = sort_value.delete_prefix("-").to_sym
-            valid = allowed_sorts.include?(bare)
-            if valid && sort_value.start_with?("-")
-              sort_def = query_class._sort_registry[bare]
-              valid = false if sort_def&.custom
-            end
+          sort_value = nil if sort_value&.empty?
+          if sort_value
+            bare, = Dex::Query::Sorting.parse(sort_value)
+            valid = allowed_sorts.include?(bare) && Dex::Query::Sorting.valid?(query_class, sort_value)
             sort_value = nil unless valid
-          else
-            sort_value = nil
           end
 
           stripped_param_keys.each { |k| params.delete(k) }

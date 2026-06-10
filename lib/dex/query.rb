@@ -46,10 +46,12 @@ module Dex
             kwargs[prop_name] = ambient[context_key] if ambient.key?(context_key)
           end
         end
-        instance = super(**kwargs)
-        instance.instance_variable_set(:@_injected_scope, scope)
         sort_str = sort&.to_s
         sort_str = nil if sort_str&.empty?
+        Sorting.validate!(self, sort_str) if sort_str
+
+        instance = super(**kwargs)
+        instance.instance_variable_set(:@_injected_scope, scope)
         instance.instance_variable_set(:@_sort_value, sort_str)
         instance
       end
@@ -139,12 +141,8 @@ module Dex
           sort_value = nested.delete(:sort)&.to_s
           sort_value = nil if sort_value && sort_value.empty?
 
-          # Validate sort — drop invalid to fall back to default
-          if sort_value
-            bare = sort_value.delete_prefix("-").to_sym
-            sort_def = _sort_registry[bare]
-            sort_value = nil if sort_def.nil? || (sort_value.start_with?("-") && sort_def.custom)
-          end
+          # User input: drop invalid sorts to fall back to the default
+          sort_value = nil if sort_value && !Sorting.valid?(self, sort_value)
         end
 
         kwargs = {}
