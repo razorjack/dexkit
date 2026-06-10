@@ -202,7 +202,7 @@ class ProcessPayment < Dex::Event::Handler
 end
 ```
 
-When retries exhausted, exception propagates normally.
+When retries exhausted, exception propagates normally. Retried attempts look like successful runs to the queue backend (each retry is a fresh job) – subscribe to the `:handler_retrying` instrumentation notification (`class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:`) for error tracking of intermediate failures.
 
 ### Callbacks
 

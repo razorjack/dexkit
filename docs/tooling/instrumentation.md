@@ -36,6 +36,7 @@ Subscribers run synchronously in registration order. A raising subscriber crashe
 | `:event_received` | When an event arrives via `Dex::Event.dispatch_received` | `event:`, `origin:`, `trace_id:` |
 | `:handler_started` | Before an event handler runs | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | After an event handler returns | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
+| `:handler_retrying` | When an async handler attempt fails and a retry is scheduled | `class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:` |
 
 `outcome:` is a `Dex::Ok`, `Dex::Err`, or – when an uncaught exception propagated – the raw `Exception` object. Pattern-match to branch:
 

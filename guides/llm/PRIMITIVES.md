@@ -71,6 +71,7 @@ Built-in notification events:
 | `:event_received` | `event:`, `origin:`, `trace_id:` |
 | `:handler_started` | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
+| `:handler_retrying` | `class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:` |
 
 `outcome:` is a `Dex::Ok`, `Dex::Err`, or raw `Exception`. Pattern-match to branch. `duration_ms` uses `CLOCK_MONOTONIC`.
 

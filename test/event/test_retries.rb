@@ -104,6 +104,66 @@ class TestEventRetries < Minitest::Test
     end
   end
 
+  def test_handler_retrying_notification_fires
+    define_event(:TestRetryNotifyEvent) { prop :n, Integer }
+    define_handler(:TestRetryNotifyHandler) do
+      on TestRetryNotifyEvent
+      mode :async
+      retries 2, wait: 7
+      define_method(:perform) { raise "boom" }
+    end
+
+    received = []
+    Dex::Instrumentation.subscribe(:handler_retrying) { |_, payload| received << payload }
+
+    metadata = build_event_metadata
+    Dex::Event::Processor.new.perform(
+      handler_class: "TestRetryNotifyHandler",
+      event_class: "TestRetryNotifyEvent",
+      payload: { "n" => 1 },
+      metadata: metadata,
+      attempt_number: 1
+    )
+
+    assert_equal 1, received.size
+    payload = received.first
+    assert_equal TestRetryNotifyHandler, payload[:class]
+    assert_equal "TestRetryNotifyEvent", payload[:event_class]
+    assert_equal metadata["id"], payload[:event_id]
+    assert_equal 1, payload[:attempt_number]
+    assert_equal 7, payload[:delay]
+    assert_kind_of RuntimeError, payload[:error]
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
+  def test_no_notification_when_retries_exhausted
+    define_event(:TestRetryDoneEvent) { prop :n, Integer }
+    define_handler(:TestRetryDoneHandler) do
+      on TestRetryDoneEvent
+      mode :async
+      retries 2
+      define_method(:perform) { raise "boom" }
+    end
+
+    received = []
+    Dex::Instrumentation.subscribe(:handler_retrying) { |_, payload| received << payload }
+
+    # Exhausted: the raise reaches the job backend, which is the signal
+    assert_raises(RuntimeError) do
+      Dex::Event::Processor.new.perform(
+        handler_class: "TestRetryDoneHandler",
+        event_class: "TestRetryDoneEvent",
+        payload: { "n" => 1 },
+        metadata: build_event_metadata,
+        attempt_number: 3
+      )
+    end
+    assert_empty received
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
   def test_no_retries_raises_immediately
     define_event(:TestNoRetryEvent) do
       prop :n, Integer

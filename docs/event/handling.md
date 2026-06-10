@@ -177,6 +177,8 @@ end
 
 When retries are exhausted, the exception propagates to the job framework.
 
+Each retry is scheduled as a fresh job, so the queue backend records a retried attempt as a *successful* run – error trackers hooked into job failures never see it. The `:handler_retrying` [instrumentation notification](/tooling/instrumentation) is the failure signal for retried attempts; it carries the handler class, event id, attempt number, computed delay, and the exception. The final attempt raises normally, so exhausted retries do reach the backend's failure hooks.
+
 ## Callbacks
 
 Handlers support the same `before`, `after`, and `around` callbacks as operations:

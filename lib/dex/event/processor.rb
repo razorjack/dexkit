@@ -14,9 +14,21 @@ module Dex
           Dex::Trace.restore(trace) do
             handler._event_handle_from_payload(event_class, payload, metadata)
           end
-        rescue => _e
+        rescue => e
           if retry_config && attempt_number <= retry_config[:count]
             delay = compute_delay(retry_config, attempt_number)
+            # The retry is a fresh job, so the queue backend records this run
+            # as a success. This notification is the only failure signal for
+            # attempts that get retried; the final attempt raises normally.
+            Dex::Instrumentation.notify(
+              :handler_retrying,
+              class: handler,
+              event_class: event_class,
+              event_id: Dex::HashAccess.fetch(metadata, :id),
+              attempt_number: attempt_number,
+              delay: delay,
+              error: e
+            )
             self.class.set(wait: delay).perform_later(
               handler_class: handler_class,
               event_class: event_class,
