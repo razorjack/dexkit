@@ -5,7 +5,7 @@ require_relative "layer/result"
 
 module Dex
   class Func
-    RESERVED_PROP_NAMES = %i[call call! perform meta initialize].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call call! perform meta initialize props_to_h].to_set.freeze
 
     include Executable
     include PropsSetup

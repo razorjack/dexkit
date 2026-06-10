@@ -11,7 +11,7 @@ module Dex
   class Event
     RESERVED_PROP_NAMES = %i[
       id timestamp trace_id caused_by_id caused_by event_ancestry
-      context publish metadata
+      context publish metadata as_json props_to_h
     ].to_set.freeze
 
     include PropsSetup

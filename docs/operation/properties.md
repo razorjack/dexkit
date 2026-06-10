@@ -188,4 +188,4 @@ end
 
 ## Reserved names
 
-A few names are reserved and can't be used as property names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`. Using them raises `ArgumentError` at class definition time.
+A few names are reserved and can't be used as property names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`. Using them raises `ArgumentError` at class definition time.

@@ -61,7 +61,7 @@ Funcs rarely need a shared base — no layers, no callbacks, no transaction mach
 
 Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`cart`, `destination`). Invalid values raise `Literal::TypeError`.
 
-Reserved names: `call`, `call!`, `perform`, `meta`, `initialize`.
+Reserved names: `call`, `call!`, `perform`, `meta`, `initialize`, `props_to_h`.
 
 ### Literal Types Cheatsheet
 

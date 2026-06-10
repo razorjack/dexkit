@@ -17,7 +17,7 @@ require_relative "operation/async_wrapper"
 
 module Dex
   class Operation
-    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize props_to_h].to_set.freeze
 
     include Executable
     include PropsSetup

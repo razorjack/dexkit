@@ -57,6 +57,7 @@ class TestFuncBasics < Minitest::Test
     assert_raises(ArgumentError) { build_func { prop :perform, String } }
     assert_raises(ArgumentError) { build_func { prop :meta, String } }
     assert_raises(ArgumentError) { build_func { prop :initialize, String } }
+    assert_raises(ArgumentError) { build_func { prop :props_to_h, String } }
   end
 
   def test_literal_type_error_on_invalid_props

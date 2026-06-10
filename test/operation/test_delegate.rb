@@ -46,6 +46,11 @@ class TestOperationProps < Minitest::Test
 
     assert_includes error.message, ":call"
     assert_includes error.message, "is reserved"
+
+    # props_to_h backs ticket params and recording serialization
+    assert_raises(ArgumentError) do
+      build_operation { prop :props_to_h, String }
+    end
   end
 
   def test_reserved_perform_name_raises
