@@ -95,7 +95,7 @@ prop? :roles,   _Array(String)       # optional array
 prop? :age_min, Integer              # optional integer
 ```
 
-Reserved prop names: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`.
+Reserved prop names: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`, `to_model`, `to_key`, `to_param`, `to_partial_path`.
 
 ### Description
 

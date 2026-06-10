@@ -63,7 +63,7 @@ prop? :salary_min, Integer           # optional integer
 
 Properties become instance methods with public readers by default.
 
-Reserved names that can't be used as props: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`.
+Reserved names that can't be used as props: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`, plus the ActiveModel form-binding methods `to_model`, `to_key`, `to_param`, and `to_partial_path`.
 
 ## Description
 

@@ -22,7 +22,8 @@ class TestQueryDefinition < Minitest::Test
   end
 
   def test_reserved_prop_names_rejected
-    %i[scope sort resolve call from_params to_params param_key].each do |name|
+    %i[scope sort resolve call from_params to_params param_key
+      to_model to_key to_param to_partial_path].each do |name|
       assert_raises(ArgumentError, "Expected :#{name} to be rejected") do
         build_query(scope_model: QueryUser) do
           prop name, String

@@ -10,7 +10,13 @@ require_relative "query/param_coercion"
 
 module Dex
   class Query
-    RESERVED_PROP_NAMES = %i[scope sort resolve call from_params to_params param_key].to_set.freeze
+    # to_model, to_key, to_param, and to_partial_path back ActiveModel
+    # form binding — a prop with one of those names would silently break
+    # form_with and URL generation.
+    RESERVED_PROP_NAMES = %i[
+      scope sort resolve call from_params to_params param_key
+      to_model to_key to_param to_partial_path
+    ].to_set.freeze
 
     include PropsSetup
     include Filtering
