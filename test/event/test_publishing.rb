@@ -46,6 +46,16 @@ class TestEventPublishing < Minitest::Test
     assert_equal parent.trace_id, received.first.trace_id
   end
 
+  def test_publish_validates_caused_by
+    define_event(:CausedByTypeEvent) { prop :n, Integer }
+
+    err = assert_raises(ArgumentError) do
+      CausedByTypeEvent.publish(n: 1, caused_by: "ev_123")
+    end
+    assert_match(/CausedByTypeEvent.publish expects caused_by: to be a Dex::Event/, err.message)
+    assert_match(/got "ev_123" \(String\)/, err.message)
+  end
+
   def test_publish_with_no_handlers
     event_class = build_event do
       prop :name, String
