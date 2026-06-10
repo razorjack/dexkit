@@ -52,6 +52,13 @@ class TestEventAssertions < Minitest::Test
     end
   end
 
+  def test_refute_event_published_rejects_props_without_class
+    err = assert_raises(ArgumentError) do
+      refute_event_published(order_id: 1)
+    end
+    assert_match(/prop filters {order_id: 1} without an event class/, err.message)
+  end
+
   def test_refute_event_published_fails_when_published
     event_class = build_event do
       prop :n, Integer

@@ -10,6 +10,12 @@ module Dex
       end
 
       def refute_event_published(event_class = nil, msg: nil, **expected_props)
+        if event_class.nil? && !expected_props.empty?
+          raise ArgumentError,
+            "refute_event_published received prop filters #{expected_props.inspect} without an event class. " \
+            "Pass the event class as the first argument."
+        end
+
         if event_class.nil?
           assert _dex_published_events.empty?,
             msg || "Expected no events published, but #{_dex_published_events.size} were:\n#{_dex_event_list}"
