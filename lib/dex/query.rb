@@ -50,8 +50,7 @@ module Dex
         Sorting.validate!(self, sort_str) if sort_str
 
         instance = super(**kwargs)
-        instance.instance_variable_set(:@_injected_scope, scope)
-        instance.instance_variable_set(:@_sort_value, sort_str)
+        instance.send(:_init_query_state, scope, sort_str)
         instance
       end
 
@@ -205,6 +204,13 @@ module Dex
     end
 
     private
+
+    # Called by Query.new — scope: and sort: live outside the Literal-built
+    # initializer because they are call options, not props.
+    def _init_query_state(injected_scope, sort_value)
+      @_injected_scope = injected_scope
+      @_sort_value = sort_value
+    end
 
     def _current_sort
       @_sort_value || self.class._sort_default
