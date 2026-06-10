@@ -27,6 +27,8 @@ For complex ordering that can't be expressed as a single column:
 sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 ```
 
+Like filter blocks, sort blocks run in instance context, so props are accessible inside them.
+
 Custom sorts cannot use the `-` prefix – the direction is baked into the block. Passing `sort: "-relevance"` raises `ArgumentError`.
 
 ## Default sort

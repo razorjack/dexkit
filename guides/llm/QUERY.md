@@ -175,7 +175,7 @@ filter :age_min, :gte, column: :age
 
 ### Custom Filter Blocks
 
-For complex logic, use a block. Sanitize LIKE wildcards manually (built-in strategies handle this automatically):
+For complex logic, use a block (blocks run in instance context, so other props are accessible). A block can't be combined with a strategy or `column:`. Sanitize LIKE wildcards manually (built-in strategies handle this automatically):
 
 ```ruby
 prop? :search, String
@@ -333,7 +333,7 @@ end
 
 ### `model_name`
 
-Derives from class name by default. Anonymous classes fall back to "query".
+Derives from the class name by default; adapts when `param_key` is set. Anonymous classes fall back to `"Query"` (param key `"query"`).
 
 ### `to_params`
 

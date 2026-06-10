@@ -46,7 +46,7 @@ Multiple filters can target the same column – they compose as AND conditions.
 
 ## Custom blocks
 
-For anything the built-in strategies can't express, use a block. The block receives the current scope and the prop value:
+For anything the built-in strategies can't express, use a block. The block receives the current scope and the prop value, and runs in instance context – other props are accessible inside it:
 
 ```ruby
 prop? :search, String
