@@ -38,7 +38,7 @@ module Dex
 
             unless Backend::STRATEGIES.include?(strategy)
               raise ArgumentError, "Unknown filter strategy: #{strategy.inspect}. " \
-                                   "Valid strategies: #{Backend::STRATEGIES.to_a.join(", ")}"
+                                   "Valid strategies: #{Backend::STRATEGIES.to_a.inspect}"
             end
 
             _filter_own[name] = FilterDef.new(

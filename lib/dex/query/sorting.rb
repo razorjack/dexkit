@@ -24,7 +24,7 @@ module Dex
         sort_def = klass._sort_registry[bare]
 
         unless sort_def
-          raise ArgumentError, "Unknown sort: #{bare.inspect}. Valid sorts: #{klass._sort_registry.keys.join(", ")}"
+          raise ArgumentError, "Unknown sort: #{bare.inspect}. Valid sorts: #{klass._sort_registry.keys.inspect}"
         end
 
         if desc && sort_def.custom
