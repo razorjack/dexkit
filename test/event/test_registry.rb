@@ -145,6 +145,31 @@ class TestEventRegistry < Minitest::Test
     assert_equal %w[MultiEvA MultiEvB], MultiHandler.to_h[:events]
   end
 
+  def test_handler_to_h_includes_retry_wait
+    handler = build_handler do
+      mode :async
+      retries 3, wait: 10
+      def perform = nil
+    end
+    assert_equal 3, handler.to_h[:retries]
+    assert_equal 10, handler.to_h[:retry_wait]
+
+    handler_proc = build_handler do
+      mode :async
+      retries 3, wait: ->(attempt) { attempt * 5 }
+      def perform = nil
+    end
+    assert_equal "custom", handler_proc.to_h[:retry_wait]
+
+    # Default exponential backoff has no wait to report
+    handler_default = build_handler do
+      mode :async
+      retries 3
+      def perform = nil
+    end
+    refute handler_default.to_h.key?(:retry_wait)
+  end
+
   # --- Handler export ---
 
   def test_handler_export

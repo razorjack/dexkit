@@ -45,7 +45,11 @@ module Dex
         h[:events] = event_names unless event_names.empty?
         h[:mode] = _event_handler_mode
         retry_config = _event_handler_retry_config
-        h[:retries] = retry_config[:count] if retry_config
+        if retry_config
+          h[:retries] = retry_config[:count]
+          wait = retry_config[:wait]
+          h[:retry_wait] = (wait.is_a?(Proc) ? "custom" : wait) if wait
+        end
         tx_s = settings_for(:transaction)
         h[:transaction] = tx_s.fetch(:enabled, false)
         h[:pipeline] = pipeline.layers.map(&:name)
