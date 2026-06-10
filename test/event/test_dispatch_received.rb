@@ -172,14 +172,8 @@ class TestDispatchReceived < Minitest::Test
     enqueued = ActiveJob::Base.queue_adapter.enqueued_jobs.dup
     ActiveJob::Base.queue_adapter.enqueued_jobs.clear
     enqueued.each do |job|
-      args = job[:args].first
-      Dex::Event::Processor.new.perform(
-        handler_class: args["handler_class"],
-        event_class: args["event_class"],
-        payload: args["payload"],
-        metadata: args["metadata"],
-        trace: args["trace"]
-      )
+      args = ActiveJob::Arguments.deserialize(job[:args]).first
+      Dex::Event::Processor.new.perform(**args)
     end
 
     assert_equal "upstream", seen_origin,

@@ -88,6 +88,59 @@ class TestEventReconstruct < Minitest::Test
     assert_match(/timestamp/, err.message)
   end
 
+  def test_malformed_metadata_missing_id_or_trace_id_raises
+    event_class = define_event("SampleMissingIds") { prop :x, Integer }
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata.except("id"))
+    end
+    assert_match(/metadata must include :id/, err.message)
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata.except("trace_id"))
+    end
+    assert_match(/metadata must include :trace_id/, err.message)
+  end
+
+  def test_unknown_payload_key_raises
+    event_class = define_event("UnknownKeySample") { prop :x, Integer }
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "x" => 1, "tyop" => true }, build_event_metadata)
+    end
+    assert_match(/unknown keys: "tyop"/, err.message)
+    assert_match(/Declared props: :x/, err.message)
+  end
+
+  def test_mistyped_payload_value_raises
+    event_class = define_event("MistypedSample") { prop :count, Integer }
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "count" => "nope" }, build_event_metadata)
+    end
+    assert_match(/invalid value for :count/, err.message)
+    assert_match(/expected Integer, got "nope" \(String\)/, err.message)
+  end
+
+  def test_missing_required_prop_raises
+    event_class = define_event("MissingPropSample") { prop :count, Integer }
+
+    err = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, {}, build_event_metadata)
+    end
+    assert_match(/missing required prop :count/, err.message)
+  end
+
+  def test_omitted_optional_prop_reconstructs_as_nil
+    event_class = define_event("OptionalPropSample") do
+      prop :x, Integer
+      prop? :note, String
+    end
+
+    event = Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata)
+    assert_nil event.note
+  end
+
   def test_complex_types_round_trip
     event_class = define_event("ComplexSample") do
       prop :items, _Array(Hash)

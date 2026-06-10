@@ -72,11 +72,14 @@ module Dex
           "Dex::Event.reconstruct expects metadata to be a Hash, got #{metadata_hash.inspect} (#{metadata_hash.class})"
       end
 
+      _validate_payload_keys!(event_class, payload)
       coerced = event_class.send(:_coerce_serialized_hash, payload)
+      _validate_coerced_payload!(event_class, payload, coerced)
+
       metadata = Metadata.new(
-        id: Dex::HashAccess.fetch(metadata_hash, :id),
+        id: _required_metadata(metadata_hash, :id),
         timestamp: _parse_timestamp(Dex::HashAccess.fetch(metadata_hash, :timestamp)),
-        trace_id: Dex::HashAccess.fetch(metadata_hash, :trace_id),
+        trace_id: _required_metadata(metadata_hash, :trace_id),
         caused_by_id: Dex::HashAccess.fetch(metadata_hash, :caused_by_id),
         event_ancestry: Dex::HashAccess.fetch(metadata_hash, :event_ancestry) || [],
         origin_service: Dex::HashAccess.fetch(metadata_hash, :origin_service)
@@ -102,6 +105,49 @@ module Dex
       return value if value.is_a?(Time)
 
       Time.parse(value.to_s)
+    end
+
+    def self._required_metadata(metadata_hash, key)
+      value = Dex::HashAccess.fetch(metadata_hash, key)
+      raise ArgumentError, "metadata must include :#{key}" if value.nil?
+
+      value
+    end
+
+    # Reconstruct is the entry point for wire data (queue consumers,
+    # replay tooling), so malformed payloads must fail loudly here rather
+    # than surface later as a frozen event with nil or mistyped props.
+    # _build_frozen_event bypasses the Literal initializer on purpose, so
+    # the type checks new() would perform have to happen here.
+    def self._validate_payload_keys!(event_class, payload)
+      declared = event_class.literal_properties.map(&:name)
+      declared_set = declared.to_set
+
+      unknown = payload.each_key.reject do |key|
+        (key.is_a?(Symbol) || key.is_a?(String)) && declared_set.include?(key.to_sym)
+      end
+      return if unknown.empty?
+
+      raise ArgumentError,
+        "Dex::Event.reconstruct payload for #{event_class.name || event_class} has unknown keys: " \
+        "#{unknown.map(&:inspect).join(", ")}. Declared props: #{declared.map(&:inspect).join(", ")}."
+    end
+
+    def self._validate_coerced_payload!(event_class, payload, coerced)
+      event_class.literal_properties.each do |prop|
+        value = coerced[prop.name]
+        next if prop.type === value
+
+        class_name = event_class.name || event_class
+        unless payload.key?(prop.name) || payload.key?(prop.name.to_s)
+          raise ArgumentError,
+            "Dex::Event.reconstruct payload for #{class_name} is missing required prop :#{prop.name}"
+        end
+
+        raise ArgumentError,
+          "Dex::Event.reconstruct payload for #{class_name} has an invalid value for :#{prop.name}: " \
+          "expected #{Dex::TypeSerializer.to_string(prop.type)}, got #{value.inspect} (#{value.class})"
+      end
     end
 
     # Run handlers for an event WITHOUT triggering publish-side effects

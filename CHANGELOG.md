@@ -22,6 +22,7 @@
 - **`stub_operation` rejects `returns:` and `error:` together** – raises `ArgumentError` (previously `error:` silently won)
 - **Handler `retries` rejects unknown options** – `retries 3, watt: 10` (a `wait:` typo) now raises `ArgumentError` at declaration instead of silently falling back to exponential backoff
 - **`Event.publish` validates `caused_by:`** – passing anything but a `Dex::Event` (an event id string, for instance) now raises a prescriptive `ArgumentError` at the publish call instead of a bare `NoMethodError` inside the trace machinery
+- **`Event.reconstruct` validates its input** – unknown payload keys, missing required props, mistyped values, and metadata without `id` / `timestamp` / `trace_id` now raise prescriptive `ArgumentError`s. Previously malformed payloads silently produced frozen events with `nil` or mistyped props
 
 ### Added
 
