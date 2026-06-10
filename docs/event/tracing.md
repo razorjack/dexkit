@@ -62,7 +62,7 @@ Every event includes:
 | `trace_id` | Shared correlation ID (`tr_` prefixed or external) |
 | `caused_by_id` | Parent event's `id` (nil for root events) |
 | `event_ancestry` | Array of ancestor event IDs (empty for root events) |
-| `context` | Ambient context hash (from config) |
+| `origin_service` | Originating service name, set by [`dispatch_received`](./custom-dispatch#origin-metadata) (nil for locally-published events) |
 
 Events share the unified trace stack with operations and handlers – see [Operation Tracing](/operation/tracing) for the full `Dex::Trace` API and actor tracking.
 
