@@ -25,7 +25,8 @@ module Dex
         inner = type.is_a?(Literal::Types::NilableType) ? type.type : type
 
         if inner.is_a?(Literal::Types::ArrayType)
-          values = Array(raw)
+          # Rails index-keyed array params arrive as {"0" => "a", "1" => "b"}
+          values = raw.is_a?(Hash) ? raw.values : Array(raw)
           values = values.reject { |v| v.is_a?(String) && v.empty? }
           return values.map { |v| _coerce_single(inner.type, v) }.compact
         end

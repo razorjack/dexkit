@@ -54,6 +54,19 @@ class TestQueryFromParams < Minitest::Test
     assert_equal [25, 30], query.ages
   end
 
+  def test_index_keyed_array_params
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :ages, _Array(Integer)
+      filter(:ages) { |scope, value| scope.where(age: value) }
+    end
+
+    params = ActionController::Parameters.new(
+      user_search: { ages: { "0" => "25", "1" => "30" } }
+    )
+    query = query_class.from_params(params)
+    assert_equal [25, 30], query.ages
+  end
+
   def test_coerces_integer
     query_class = define_query(:UserSearch, scope_model: QueryUser) do
       prop? :age, Integer
