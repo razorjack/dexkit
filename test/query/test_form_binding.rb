@@ -92,6 +92,18 @@ class TestQueryFormBinding < Minitest::Test
     refute params.key?(:sort)
   end
 
+  def test_to_params_skips_ref_props
+    seed_query_users
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :user, _Ref(QueryUser)
+      prop? :role, String
+      filter :role
+    end
+
+    query = query_class.new(user: QueryUser.first.id.to_s, role: "admin")
+    assert_equal({ role: "admin" }, query.to_params)
+  end
+
   def test_to_params_includes_default_sort
     query_class = build_query(scope_model: QueryUser) do
       sort :name, default: "-name"

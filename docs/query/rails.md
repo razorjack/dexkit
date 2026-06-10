@@ -70,7 +70,7 @@ Subclasses inherit the parent's `param_key` and can override it with their own.
 
 ## to_params
 
-Returns a hash of non-nil prop values plus the current sort – useful for generating links that preserve search state:
+Returns a hash of non-nil prop values plus the current sort – useful for generating links that preserve search state. `_Ref` props are skipped, mirroring `from_params` (they're controller territory, not URL state):
 
 ```ruby
 query = Employee::Query.new(name: "ali", sort: "-name")

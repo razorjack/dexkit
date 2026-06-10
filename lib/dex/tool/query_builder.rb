@@ -350,10 +350,7 @@ module Dex
     end
 
     def ref_type?(type)
-      return true if type.is_a?(Dex::RefType)
-      return ref_type?(type.type) if type.respond_to?(:type)
-
-      false
+      Dex::RefType.ref?(type)
     end
 
     private_class_method :validate_query_tool_options!, :validate_satisfiable_props!,

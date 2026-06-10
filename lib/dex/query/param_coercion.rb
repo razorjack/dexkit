@@ -28,13 +28,6 @@ module Dex
         nested.transform_keys(&:to_sym)
       end
 
-      def _ref_type?(type)
-        return true if type.is_a?(Dex::RefType)
-        return _ref_type?(type.type) if type.respond_to?(:type)
-
-        false
-      end
-
       def _coerce_param(type, raw)
         inner = type.is_a?(Literal::Types::NilableType) ? type.type : type
 

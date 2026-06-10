@@ -4,6 +4,14 @@ module Dex
   class RefType
     include Literal::Type
 
+    # True when the type is a RefType, possibly wrapped (e.g. _Nilable(_Ref(...))).
+    def self.ref?(type)
+      return true if type.is_a?(RefType)
+      return ref?(type.type) if type.respond_to?(:type)
+
+      false
+    end
+
     attr_reader :model_class, :lock
 
     def initialize(model_class, lock: false)

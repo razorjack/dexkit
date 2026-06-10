@@ -336,7 +336,7 @@ Derives from class name by default. Anonymous classes fall back to "query".
 
 ### `to_params`
 
-Returns a hash of non-nil prop values + current sort:
+Returns a hash of non-nil prop values + current sort. `_Ref` props are skipped (mirroring `from_params`):
 
 ```ruby
 query = UserSearch.new(name: "ali", sort: "-name")

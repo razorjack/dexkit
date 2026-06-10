@@ -136,7 +136,7 @@ module Dex
         literal_properties.each do |prop|
           pname = prop.name
           next if overrides.key?(pname)
-          next if _ref_type?(prop.type)
+          next if RefType.ref?(prop.type)
 
           raw = nested[pname]
           next if raw.nil?
@@ -180,6 +180,10 @@ module Dex
       result = {}
 
       self.class.literal_properties.each do |prop|
+        # _Ref props hold model instances and from_params ignores them —
+        # they don't belong in URL params.
+        next if RefType.ref?(prop.type)
+
         value = public_send(prop.name)
         result[prop.name] = value unless value.nil?
       end
