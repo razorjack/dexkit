@@ -112,6 +112,7 @@ lib/
     event.rb             # Event class orchestrator (requires all parts)
     event/
       metadata.rb        # Dex::Event::Metadata (id, timestamp, trace_id, caused_by_id, context)
+      reconstruct.rb     # Dex::Event::Reconstruct (Event.reconstruct + frozen-event allocation helpers)
       suppression.rb     # Dex::Event::Suppression (block-scoped suppression)
       bus.rb             # Dex::Event::Bus (global pub/sub, sync/async dispatch, persistence)
       handler.rb         # Dex::Event::Handler (on, retries, callbacks, transaction, pipeline)

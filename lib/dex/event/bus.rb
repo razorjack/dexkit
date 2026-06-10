@@ -114,7 +114,7 @@ module Dex
 
           store.create!(**attrs)
         rescue => e
-          Event._warn("Failed to persist event: #{e.message}")
+          Dex.warn("Event: Failed to persist event: #{e.message}")
         end
 
         # The job payload carries class names, so anonymous classes cannot
