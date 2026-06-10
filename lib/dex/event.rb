@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 # Modules loaded before class body (no reference to Dex::Event needed)
-require_relative "event/execution_state"
 require_relative "event/metadata"
 require_relative "event/suppression"
 require_relative "event/mode_override"

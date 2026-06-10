@@ -6,8 +6,6 @@ module Dex
       SUPPRESSED_KEY = :_dex_event_suppressed
 
       class << self
-        include ExecutionState
-
         def suppress(*classes, &block)
           previous = suppressed_set
           new_set = previous.dup
@@ -31,17 +29,17 @@ module Dex
         end
 
         def clear!
-          _execution_state[SUPPRESSED_KEY] = Set.new
+          Fiber[SUPPRESSED_KEY] = Set.new
         end
 
         private
 
         def suppressed_set
-          _execution_state[SUPPRESSED_KEY] ||= Set.new
+          Fiber[SUPPRESSED_KEY] ||= Set.new
         end
 
         def set_suppressed(set)
-          _execution_state[SUPPRESSED_KEY] = set
+          Fiber[SUPPRESSED_KEY] = set
         end
       end
     end

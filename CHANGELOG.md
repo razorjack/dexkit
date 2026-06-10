@@ -28,6 +28,7 @@
 - **Anonymous event and handler classes fail fast at async dispatch** – publishing an event that fans out to a `mode :async` handler now raises `ArgumentError` at publish when either class has no name (previously the job enqueued with a nil class name and crashed with `TypeError` in the worker)
 - **`:event_received` notifications carry `trace_id:`** – matching the `:event_published` payload shape
 - **`as_json` and `props_to_h` are reserved prop names** – `as_json` (Event) and `props_to_h` (Event, Operation, Func) back payload serialization; a prop with either name silently corrupted persisted events, async job payloads, and ticket params by shadowing the method. Declaring one now raises `ArgumentError`
+- **Event suppression, mode override, and test capture state are fiber-local** – moved from `ActiveSupport::IsolatedExecutionState` / `Thread.current` to `Fiber[]` storage, matching `Dex.with_context` and `Dex::Trace`. Child fibers and threads now inherit suppression, override, and capture scope the same way they inherit ambient context
 
 ### Added
 

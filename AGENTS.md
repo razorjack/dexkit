@@ -117,7 +117,6 @@ lib/
       bus.rb             # Dex::Event::Bus (global pub/sub, sync/async dispatch, persistence)
       handler.rb         # Dex::Event::Handler (on, retries, callbacks, transaction, pipeline)
       processor.rb       # Dex::Event::Processor (ActiveJob, lazy-loaded via const_missing)
-      execution_state.rb # Dex::Event::ExecutionState (isolated execution-state storage helper)
       mode_override.rb   # Dex::Event::ModeOverride (with_handler_mode block override)
       export.rb          # Dex::Event::Export (to_h, to_json_schema)
       test_helpers.rb    # Dex::Event::TestHelpers + EventTestWrapper

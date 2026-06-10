@@ -6,26 +6,24 @@ module Dex
       HANDLER_MODE_KEY = :_dex_event_handler_mode_override
 
       class << self
-        include ExecutionState
-
         def with(mode, &block)
           raise ArgumentError, "block required" unless block
 
           Dex::Event::Handler.validate_mode!(mode, subject: "event handler mode override")
 
-          previous = _execution_state[HANDLER_MODE_KEY]
-          _execution_state[HANDLER_MODE_KEY] = mode
+          previous = Fiber[HANDLER_MODE_KEY]
+          Fiber[HANDLER_MODE_KEY] = mode
           yield
         ensure
-          _execution_state[HANDLER_MODE_KEY] = previous
+          Fiber[HANDLER_MODE_KEY] = previous
         end
 
         def current
-          _execution_state[HANDLER_MODE_KEY]
+          Fiber[HANDLER_MODE_KEY]
         end
 
         def clear!
-          _execution_state[HANDLER_MODE_KEY] = nil
+          Fiber[HANDLER_MODE_KEY] = nil
         end
       end
     end

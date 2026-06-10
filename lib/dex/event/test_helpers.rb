@@ -9,8 +9,6 @@ module Dex
       @_installed = false
 
       class << self
-        include ExecutionState
-
         def install!
           return if @_installed
 
@@ -23,24 +21,24 @@ module Dex
         end
 
         def capturing?
-          (_execution_state[CAPTURING_KEY] || 0) > 0
+          (Fiber[CAPTURING_KEY] || 0) > 0
         end
 
         def begin_capture!
-          _execution_state[CAPTURING_KEY] = (_execution_state[CAPTURING_KEY] || 0) + 1
+          Fiber[CAPTURING_KEY] = (Fiber[CAPTURING_KEY] || 0) + 1
         end
 
         def end_capture!
-          depth = (_execution_state[CAPTURING_KEY] || 0) - 1
-          _execution_state[CAPTURING_KEY] = [depth, 0].max
+          depth = (Fiber[CAPTURING_KEY] || 0) - 1
+          Fiber[CAPTURING_KEY] = [depth, 0].max
         end
 
         def published_events
-          _execution_state[PUBLISHED_KEY] ||= []
+          Fiber[PUBLISHED_KEY] ||= []
         end
 
         def clear_published!
-          _execution_state[PUBLISHED_KEY] = []
+          Fiber[PUBLISHED_KEY] = []
         end
       end
 

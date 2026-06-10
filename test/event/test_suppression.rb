@@ -101,6 +101,22 @@ class TestEventSuppression < Minitest::Test
     assert_equal [:b], received
   end
 
+  def test_suppression_inherited_by_child_fibers
+    event_class = build_event { prop :n, Integer }
+
+    received = []
+    build_handler do
+      on event_class
+      define_method(:perform) { received << event }
+    end
+
+    Dex::Event.suppress(event_class) do
+      Fiber.new { event_class.new(n: 1).publish }.resume
+    end
+
+    assert_empty received
+  end
+
   def test_suppress_validates_argument
     assert_raises(ArgumentError) do
       Dex::Event.suppress(String) {}
