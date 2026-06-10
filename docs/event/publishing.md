@@ -69,8 +69,8 @@ See [Ambient Context](/operation/context#events) for the full story.
 
 ## What happens on publish
 
-1. Check [suppression](./tracing#suppression) – skip if suppressed
-2. Persist to `event_store` if configured (failure doesn't halt)
-3. Find subscribed handlers
-4. Serialize the current trace for async dispatch (or restore it inline)
-5. Dispatch each handler using its declared mode (`inline` or `async`)
+1. Check [suppression](./tracing#suppression) – skip everything if suppressed
+2. Serialize the current trace (used for persistence and dispatch)
+3. Persist to `event_store` if configured (failure doesn't halt)
+4. Fire the `:event_published` [instrumentation](/tooling/instrumentation) notification
+5. Find subscribed handlers; enqueue every `async` handler first, then run `inline` handlers in the publisher's call stack – so a crashing inline handler can't drop downstream async subscribers
