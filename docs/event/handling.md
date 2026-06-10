@@ -87,7 +87,7 @@ end
 
 `mode :inline` runs the handler synchronously in the publisher's call stack. It shares the publisher's transaction – if the publisher is inside `transaction true` and the handler raises, the publisher's transaction rolls back. Handler exceptions propagate to the publisher – broken handlers stay visible.
 
-`mode :async` dispatches via ActiveJob. The handler runs in its own execution context; the publisher's transaction commits (or rolls back) independently. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+`mode :async` dispatches via ActiveJob, and the handler runs in its own execution context. When the publish happens inside an open database transaction, the job is enqueued only after the outermost transaction commits – and dropped if it rolls back – so async handlers never race ahead of uncommitted data and never run for events whose transaction was undone (the event store row rolls back with it). With no open transaction the job enqueues immediately. Deferral requires Rails 7.2+ with ActiveRecord; otherwise enqueue is always immediate. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
 
 `retries` applies only to async handlers. Declaring `retries` on an `inline` handler raises `ArgumentError` at declaration time.
 

@@ -131,13 +131,30 @@ module Dex
               "The job payload carries the class name; assign the event class to a constant."
           end
 
-          Dex::Event::Processor.perform_later(
-            handler_class: handler_class.name,
-            event_class: event.class.name,
-            payload: event._props_as_json,
-            metadata: event.metadata.as_json,
-            trace: trace_data
-          )
+          enqueue_after_commit do
+            Dex::Event::Processor.perform_later(
+              handler_class: handler_class.name,
+              event_class: event.class.name,
+              payload: event._props_as_json,
+              metadata: event.metadata.as_json,
+              trace: trace_data
+            )
+          end
+        end
+
+        # Enqueueing inside an open DB transaction defers until the outermost
+        # transaction commits: the job must not race ahead of uncommitted
+        # data, and on rollback the event never happened (its store row
+        # rolled back too), so the job is dropped. Runs immediately when no
+        # transaction is open, when the adapter cannot defer (Rails < 7.2),
+        # or without ActiveRecord.
+        def enqueue_after_commit(&block)
+          adapter = Operation::TransactionAdapter.for(Dex.transaction_adapter)
+          if adapter&.after_commit_supported?
+            adapter.after_commit(&block)
+          else
+            yield
+          end
         end
 
         # Frames come from Dex::Trace.dump, which always produces

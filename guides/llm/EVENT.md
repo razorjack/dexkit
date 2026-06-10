@@ -148,7 +148,7 @@ end
 
 `mode :inline` semantics: shares the publisher's transaction, handler exceptions propagate to the publisher, `retries` is not applicable (declaring `retries` on an inline handler raises `ArgumentError`).
 
-`mode :async` semantics: dispatched via ActiveJob, runs in its own execution context, `retries` configures ActiveJob retry behavior. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+`mode :async` semantics: dispatched via ActiveJob, runs in its own execution context, `retries` configures retry behavior. Enqueue inside an open DB transaction defers until the outermost commit and is dropped on rollback (requires Rails 7.2+ with ActiveRecord; immediate otherwise) – async handlers never race ahead of uncommitted data and never run for rolled-back events. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
 
 Mode is inherited – a subclass can override parent mode. Project-wide default:
 

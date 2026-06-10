@@ -56,11 +56,13 @@ module Dex
         end
 
         def self.after_commit(&block)
-          unless defined?(ActiveRecord) && ActiveRecord.respond_to?(:after_all_transactions_commit)
-            raise LoadError, "after_commit requires Rails 7.2+"
-          end
+          raise LoadError, "after_commit requires Rails 7.2+" unless after_commit_supported?
 
           ActiveRecord.after_all_transactions_commit(&block)
+        end
+
+        def self.after_commit_supported?
+          defined?(ActiveRecord) && ActiveRecord.respond_to?(:after_all_transactions_commit)
         end
 
         def self.rollback_exception_class
