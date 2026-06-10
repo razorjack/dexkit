@@ -70,6 +70,26 @@ class TestQueryDefinition < Minitest::Test
     assert query_class._filter_registry.key?(:name)
   end
 
+  def test_filter_rejects_block_combined_with_strategy
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :name, String
+        filter(:name, :contains) { |scope, _value| scope }
+      end
+    end
+    assert_match(/cannot combine a block/, err.message)
+  end
+
+  def test_filter_rejects_block_combined_with_column
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :name, String
+        filter(:name, column: :other) { |scope, _value| scope }
+      end
+    end
+    assert_match(/cannot combine a block/, err.message)
+  end
+
   def test_sort_rejects_duplicate
     err = assert_raises(ArgumentError) do
       build_query(scope_model: QueryUser) do

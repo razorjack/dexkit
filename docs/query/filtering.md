@@ -87,4 +87,5 @@ Filters are validated at class definition time:
 
 - Every filter must reference a declared prop with the same name
 - Strategy must be one of the built-in strategies (or use a block instead)
+- A filter uses a strategy or a block, never both – combining them raises `ArgumentError`
 - Duplicate filter names raise `ArgumentError`

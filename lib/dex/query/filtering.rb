@@ -12,7 +12,7 @@ module Dex
           @_filter_registry ||= {}
         end
 
-        def filter(name, strategy = :eq, column: nil, &block)
+        def filter(name, strategy = nil, column: nil, &block)
           name = name.to_sym
 
           if _filter_registry.key?(name)
@@ -23,11 +23,18 @@ module Dex
             raise ArgumentError, "Filter :#{name} requires a prop with the same name."
           end
 
+          if block && (strategy || column)
+            raise ArgumentError, "Filter :#{name} cannot combine a block with a strategy or column:. " \
+                                 "The block owns the filtering logic."
+          end
+
           optional = _prop_optional?(name)
 
           if block
             _filter_registry[name] = FilterDef.new(name: name, strategy: nil, column: nil, block: block, optional: optional)
           else
+            strategy ||= :eq
+
             unless Backend::STRATEGIES.include?(strategy)
               raise ArgumentError, "Unknown filter strategy: #{strategy.inspect}. " \
                                    "Valid strategies: #{Backend::STRATEGIES.to_a.join(", ")}"
