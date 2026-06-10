@@ -3,13 +3,6 @@
 module Dex
   class Query
     module ParamCoercion
-      def _prop_optional?(name)
-        return false unless respond_to?(:literal_properties)
-
-        prop = literal_properties.find { |p| p.name == name }
-        prop&.type.is_a?(Literal::Types::NilableType) || false
-      end
-
       private
 
       def _extract_nested_params(params, pk)
