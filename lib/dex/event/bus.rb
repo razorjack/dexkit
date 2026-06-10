@@ -117,7 +117,20 @@ module Dex
           Event._warn("Failed to persist event: #{e.message}")
         end
 
+        # The job payload carries class names, so anonymous classes cannot
+        # survive the round-trip. Fail at publish, not in the worker.
         def enqueue(handler_class, event, trace_data)
+          if handler_class.name.nil?
+            raise ArgumentError,
+              "Cannot enqueue anonymous handler class #{handler_class.inspect} for async dispatch. " \
+              "The job payload carries the class name; assign the handler to a constant."
+          end
+          if event.class.name.nil?
+            raise ArgumentError,
+              "Cannot enqueue anonymous event class #{event.class.inspect} for async dispatch. " \
+              "The job payload carries the class name; assign the event class to a constant."
+          end
+
           Dex::Event::Processor.perform_later(
             handler_class: handler_class.name,
             event_class: event.class.name,

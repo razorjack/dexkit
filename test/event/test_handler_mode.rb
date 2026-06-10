@@ -226,6 +226,33 @@ class TestEventHandlerMode < Minitest::Test
     end
   end
 
+  def test_anonymous_async_handler_fails_fast_at_publish
+    define_event(:AnonAsyncEvent) { prop :n, Integer }
+
+    build_handler do
+      on AnonAsyncEvent
+      mode :async
+      def perform = nil
+    end
+
+    err = assert_raises(ArgumentError) { AnonAsyncEvent.new(n: 1).publish }
+    assert_match(/anonymous handler class/, err.message)
+    assert_match(/assign the handler to a constant/, err.message)
+  end
+
+  def test_anonymous_event_class_fails_fast_at_async_publish
+    event_class = build_event { prop :n, Integer }
+
+    define_handler(:AnonEventAsyncHandler) do
+      on event_class
+      mode :async
+      def perform = nil
+    end
+
+    err = assert_raises(ArgumentError) { event_class.new(n: 1).publish }
+    assert_match(/anonymous event class/, err.message)
+  end
+
   def test_configuration_setter_accepts_async_when_active_job_loaded
     Dex.configuration.event_handler_mode = :async
     assert_equal :async, Dex.configuration.event_handler_mode
