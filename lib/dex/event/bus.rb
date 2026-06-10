@@ -140,14 +140,19 @@ module Dex
           )
         end
 
+        # Frames come from Dex::Trace.dump, which always produces
+        # symbol-keyed hashes with symbol :type values.
         def trace_data_for(event)
           ambient = Dex::Trace.dump
-          frames = if ambient && trace_matches_event?(ambient, event)
-            trace_frames(ambient)
-          elsif ambient
-            actor_frames(trace_frames(ambient))
-          else
+          frames = if ambient.nil?
             []
+          elsif ambient[:trace_id] == event.trace_id.to_s
+            ambient[:frames]
+          else
+            # The event belongs to a different trace (a prebuilt event
+            # published later). Keep only the actor frames so "who did this"
+            # survives without implying the current trace caused it.
+            ambient[:frames].select { |frame| frame[:type] == :actor }
           end
 
           {
@@ -158,26 +163,7 @@ module Dex
         end
 
         def actor_from_trace(frames)
-          Array(frames).find do |frame|
-            frame_type = frame[:type] || frame["type"]
-            frame_type && frame_type.to_sym == :actor
-          end
-        end
-
-        def actor_frames(frames)
-          Array(frames).select do |frame|
-            frame_type = frame[:type] || frame["type"]
-            frame_type && frame_type.to_sym == :actor
-          end
-        end
-
-        def trace_frames(trace_data)
-          Array(trace_data[:frames] || trace_data["frames"])
-        end
-
-        def trace_matches_event?(trace_data, event)
-          trace_id = trace_data[:trace_id] || trace_data["trace_id"]
-          trace_id.to_s == event.trace_id.to_s
+          frames.find { |frame| frame[:type] == :actor }
         end
 
         def event_context_for(event)
