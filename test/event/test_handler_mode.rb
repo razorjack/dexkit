@@ -35,7 +35,7 @@ class TestEventHandlerMode < Minitest::Test
     err = assert_raises(ArgumentError) do
       build_handler { mode :bogus }
     end
-    assert_match(/unknown mode/, err.message)
+    assert_match(/mode must be one of \[:inline, :async\], got :bogus/, err.message)
   end
 
   def test_inherits_mode_from_parent

@@ -64,18 +64,26 @@ module Dex
 
       VALID_MODES = %i[inline async].freeze
 
-      def self.mode(name)
-        unless VALID_MODES.include?(name)
-          raise ArgumentError,
-            "#{self.name || "Handler"} declares unknown mode #{name.inspect}. " \
-            "Valid modes: #{VALID_MODES.inspect}."
+      # One validation path for everything that accepts a handler mode: the
+      # mode DSL, Dex::Event.with_handler_mode, and
+      # Dex.configuration.event_handler_mode=. subject names the thing being
+      # set so each message stays prescriptive.
+      def self.validate_mode!(mode, subject:, inline_alternative: "use :inline")
+        unless VALID_MODES.include?(mode)
+          raise ArgumentError, "#{subject} must be one of #{VALID_MODES.inspect}, got #{mode.inspect}"
         end
 
-        if name == :async && !defined?(ActiveJob::Base)
-          raise LoadError,
-            "#{self.name || "Handler"} declares `mode :async` but ActiveJob is not loaded. " \
-            "Add 'activejob' to your Gemfile, or declare `mode :inline` to run the handler in the publisher's call stack."
-        end
+        return unless mode == :async && !defined?(ActiveJob::Base)
+
+        raise LoadError,
+          "#{subject} cannot be :async because ActiveJob is not loaded. " \
+          "Add 'activejob' to your Gemfile, or #{inline_alternative}."
+      end
+
+      def self.mode(name)
+        validate_mode!(name,
+          subject: "#{self.name || "Handler"} mode",
+          inline_alternative: "declare `mode :inline` to run the handler in the publisher's call stack")
 
         if name == :inline && defined?(@_event_handler_retries) && @_event_handler_retries
           raise ArgumentError,

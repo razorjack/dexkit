@@ -41,8 +41,6 @@ require_relative "dex/query"
 
 module Dex
   class Configuration
-    VALID_EVENT_HANDLER_MODES = %i[inline async].freeze
-
     attr_accessor :event_store
     attr_reader :transaction_adapter, :ticket_class, :event_handler_mode, :service_name
 
@@ -66,17 +64,7 @@ module Dex
     end
 
     def event_handler_mode=(mode)
-      unless VALID_EVENT_HANDLER_MODES.include?(mode)
-        raise ArgumentError,
-          "event_handler_mode must be one of #{VALID_EVENT_HANDLER_MODES.inspect}, got #{mode.inspect}"
-      end
-
-      if mode == :async && !defined?(ActiveJob::Base)
-        raise LoadError,
-          "Cannot set event_handler_mode to :async because ActiveJob is not loaded. " \
-          "Add 'activejob' to your Gemfile, or use :inline."
-      end
-
+      Event::Handler.validate_mode!(mode, subject: "event_handler_mode")
       @event_handler_mode = mode
     end
 
