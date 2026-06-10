@@ -37,6 +37,25 @@ class TestEventHandler < Minitest::Test
     assert_includes Dex::Event::Bus.subscribers_for(event_b), handler
   end
 
+  def test_on_requires_at_least_one_event_class
+    err = assert_raises(ArgumentError) { build_handler { on } }
+    assert_match(/on requires at least one event class/, err.message)
+  end
+
+  def test_duplicate_on_is_idempotent
+    event_class = build_event { prop :n, Integer }
+
+    handler = build_handler do
+      on event_class
+      on event_class
+      def perform
+      end
+    end
+
+    assert_equal [event_class], handler.handled_events
+    assert_equal 1, Dex::Event::Bus.subscribers_for(event_class).count { |s| s == handler }
+  end
+
   def test_on_validates_arguments
     assert_raises(ArgumentError) do
       build_handler do

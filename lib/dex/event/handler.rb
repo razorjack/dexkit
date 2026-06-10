@@ -24,10 +24,13 @@ module Dex
       attr_reader :event
 
       def self.on(*event_classes)
+        raise ArgumentError, "on requires at least one event class" if event_classes.empty?
+
         event_classes.each do |ec|
           Event.validate_event_class!(ec)
           Bus.subscribe(ec, self)
-          (@_handled_events ||= []) << ec
+          @_handled_events ||= []
+          @_handled_events << ec unless @_handled_events.include?(ec)
         end
       end
 
