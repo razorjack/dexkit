@@ -513,7 +513,7 @@ Order::Placed.to_h
 Order::Placed.to_json_schema   # JSON Schema (Draft 2020-12)
 
 NotifyWarehouse.to_h
-# => { name: "NotifyWarehouse", events: ["Order::Placed"], mode: :inline, retries: 3, ... }
+# => { name: "NotifyWarehouse", events: ["Order::Placed"], mode: :async, retries: 3, ... }
 
 Dex::Event.export                         # all events as hashes
 Dex::Event.export(format: :json_schema)   # all as JSON Schema

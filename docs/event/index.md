@@ -121,7 +121,7 @@ Handlers also support `to_h` and bulk export:
 NotifyWarehouse.to_h
 # => { name: "NotifyWarehouse",
 #      events: ["Order::Placed"],
-#      mode: :inline, retries: 3, transaction: false,
+#      mode: :async, retries: 3, transaction: false,
 #      pipeline: [...] }
 
 Dex::Event::Handler.export(format: :hash)
