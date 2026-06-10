@@ -164,6 +164,8 @@ Dex::Trace.to_s
 
 Serializes and restores via `Trace.dump` / `Trace.restore`. Dispatches via `Frame.build(type: :external, ...)`. Fields: `id`, `kind`, `target`, `duration_ms`.
 
+`with_frame(frame, trace_id: "tr_...")` – when no trace is active, auto-starts one seeded with the given id (continue a trace id carried by an incoming payload). Ignored when a trace is already running.
+
 Use for: webhook entry points, scheduled job batches, third-party API call instrumentation.
 
 ---

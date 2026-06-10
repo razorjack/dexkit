@@ -4,11 +4,12 @@ module Dex
   class Layer
     class Trace < Layer
       def call(ctx, &next_step)
-        Dex::Trace.with_frame(
+        frame = {
           type: :operation,
           id: ctx.id,
           class: ctx.operation.class.name
-        ) do
+        }
+        Dex::Trace.with_frame(frame) do
           ctx.trace_id = Dex::Trace.trace_id
           next_step.call
         end

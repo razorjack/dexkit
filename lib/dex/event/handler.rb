@@ -140,16 +140,15 @@ module Dex
 
       def self._event_handle(event)
         execution_id = Dex::Id.generate("hd_")
-        auto_started = Dex::Trace.ensure_started!(trace_id: event.trace_id)
-        Dex::Trace.push(
+
+        frame = {
           type: :handler,
           id: execution_id,
           class: name,
           event_class: event.class.name,
           event_id: event.id,
           event_ancestry: event.metadata.event_ancestry
-        )
-        pushed = true
+        }
 
         handler_payload = {
           class: self,
@@ -158,7 +157,7 @@ module Dex
           event_id: event.id
         }
 
-        begin
+        Dex::Trace.with_frame(frame, trace_id: event.trace_id) do
           Dex::Instrumentation.lifecycle(
             start_event: :handler_started,
             finish_event: :handler_finished,
@@ -171,9 +170,6 @@ module Dex
             instance.instance_variable_set(:@_dex_execution_id, execution_id)
             instance.send(:call!)
           end
-        ensure
-          Dex::Trace.pop if pushed
-          Dex::Trace.stop! if auto_started
         end
       end
 

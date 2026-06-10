@@ -28,8 +28,11 @@ module Dex
         !trace_id.nil?
       end
 
-      def with_frame(frame)
-        auto_started = ensure_started!
+      # trace_id: seeds the trace when this frame auto-starts one (so a
+      # frame can continue an id carried by an event or wire payload).
+      # Ignored when a trace is already active.
+      def with_frame(frame, trace_id: nil)
+        auto_started = ensure_started!(trace_id: trace_id)
         pushed = false
         push(frame)
         pushed = true

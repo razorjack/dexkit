@@ -233,6 +233,14 @@ Populate `duration_ms` when you know it – the frame's `to_s` will include it.
 
 External frames serialize through `Dex::Trace.dump` and restore through `Dex::Trace.restore`, so they propagate across async boundaries just like operation and handler frames.
 
+`with_frame` also accepts `trace_id:` – when no trace is active, the frame auto-starts one seeded with that id, so a boundary frame can continue a trace id carried by an incoming payload. Ignored when a trace is already running.
+
+```ruby
+Dex::Trace.with_frame(frame, trace_id: payload["trace_id"]) do
+  handle(payload)
+end
+```
+
 ## PaperTrail integration
 
 ```ruby
