@@ -281,7 +281,7 @@ UserSearch.from_params(params, scope: current_team.users, project: current_proje
 
 1. Extracts the nested hash from `params[param_key]` (e.g., `params[:user_search]`); falls back to flat params if the nested key is absent
 2. Extracts `sort` from that hash
-3. Strips blank strings to nil for optional props
+3. Strips blank strings to nil for optional props (a blank field explicitly clears the value, overriding any prop default; absent params leave defaults intact)
 4. Compacts array blanks (`["admin", ""]` → `["admin"]`)
 5. Coerces strings to typed values (Integer, Date, etc.) — drops uncoercible to nil
 6. Skips `_Ref` typed props (must be passed as keyword overrides)

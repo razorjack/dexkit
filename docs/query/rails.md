@@ -35,7 +35,7 @@ Here's what it does, in order:
 
 1. **Extracts** the nested hash from `params[param_key]` (e.g., `params[:employee_query]`). Falls back to flat params if the key is missing.
 2. **Pulls out** the `sort` value and validates it against declared sorts. Invalid sorts are silently dropped (falls back to default).
-3. **Strips** blank strings to `nil` for optional props.
+3. **Strips** blank strings to `nil` for optional props – a blank field explicitly clears the value, overriding any prop default. Absent params are left alone, so prop defaults still apply.
 4. **Compacts** array blanks – `["admin", ""]` becomes `["admin"]`.
 5. **Coerces** string values to their declared types (Integer, Float, Date, Time, DateTime, BigDecimal). Values that can't be coerced are dropped to `nil`.
 6. **Skips** `_Ref` typed props entirely – they must be passed as keyword overrides. This prevents ID injection from user input.

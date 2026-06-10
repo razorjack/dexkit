@@ -221,4 +221,17 @@ class TestQueryFromParams < Minitest::Test
     result = query.resolve
     assert_equal 3, result.count
   end
+
+  def test_absent_param_preserves_prop_default
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String, default: "user"
+      filter :role
+    end
+
+    query = query_class.from_params(ActionController::Parameters.new)
+    assert_equal "user", query.role
+
+    result = query.resolve
+    assert_equal 2, result.count
+  end
 end

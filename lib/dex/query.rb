@@ -153,9 +153,12 @@ module Dex
           next if _ref_type?(prop.type)
 
           raw = nested[pname]
+          next if raw.nil?
 
-          if raw.nil? || (raw.is_a?(String) && raw.empty? && _prop_optional?(pname))
-            kwargs[pname] = nil if _prop_optional?(pname)
+          # A blank string is an explicit "cleared field" — it overrides the
+          # prop default to nil. An absent param leaves the default intact.
+          if raw.is_a?(String) && raw.empty? && _prop_optional?(pname)
+            kwargs[pname] = nil
             next
           end
 

@@ -10,6 +10,7 @@
 - **`prop?` with `desc:` no longer loses the description when overriding an inherited prop** – previously redeclaring a parent's prop via `prop? :name, String, desc: "..."` dropped both the new and the inherited description from `prop_descriptions`
 - **`assert_enqueues_operation` actually checks the operation class** – previously it passed when any operation job was enqueued, even if the named class never was. The failure message now lists which operations were enqueued
 - **`Ticket#to_param` raises without a ticket record** – it was the only record-dependent method missing the prescriptive `ArgumentError`; with ActiveSupport loaded it silently returned `nil` to Rails path helpers
+- **`Query.from_params` no longer wipes prop defaults for absent params** – every optional prop missing from the request was set to an explicit `nil`, suppressing its declared default, so `from_params({})` and `new` disagreed. Absent params now leave the default intact; a blank string still explicitly clears the value to `nil`
 - **Query base scope is validated on every resolve** – a scope block returning a non-queryable value now raises the prescriptive `ArgumentError` regardless of whether a scope is injected. Previously the check only ran on the injection path, so a bad scope flowed through unfiltered queries untouched or crashed with a bare `NoMethodError` inside a filter. A model class returned from the scope block (`scope { Employee }`) now normalizes to `Employee.all`, so it works with scope injection too
 
 ### Changed
