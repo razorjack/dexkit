@@ -91,6 +91,7 @@ module Dex
       end
 
       def normalize_scope(scope)
+        scope = scope.all if scope.is_a?(Class) && scope.respond_to?(:all)
         return scope unless defined?(Mongoid::Criteria)
         return scope if scope.is_a?(Mongoid::Criteria)
 

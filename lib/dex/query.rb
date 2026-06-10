@@ -178,6 +178,11 @@ module Dex
 
     def resolve
       base = Query::Backend.normalize_scope(_evaluate_scope)
+
+      unless base.respond_to?(:klass)
+        raise ArgumentError, "Scope block must return a queryable scope (ActiveRecord relation or Mongoid criteria), got #{base.class}."
+      end
+
       base = _merge_injected_scope(base)
       base = _apply_filters(base)
       base = Query::Backend.normalize_scope(base)
@@ -222,12 +227,7 @@ module Dex
     def _merge_injected_scope(base)
       return base unless @_injected_scope
 
-      base = Query::Backend.normalize_scope(base)
       injected_scope = Query::Backend.normalize_scope(@_injected_scope)
-
-      unless base.respond_to?(:klass)
-        raise ArgumentError, "Scope block must return a queryable scope (ActiveRecord relation or Mongoid criteria), got #{base.class}."
-      end
 
       unless injected_scope.respond_to?(:klass)
         raise ArgumentError, "Injected scope must be a queryable scope (ActiveRecord relation or Mongoid criteria), got #{@_injected_scope.class}."

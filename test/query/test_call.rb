@@ -101,6 +101,30 @@ class TestQueryCall < Minitest::Test
     assert_match(/No scope defined/, err.message)
   end
 
+  def test_non_queryable_scope_raises
+    query_class = build_query do
+      scope { "not a scope" }
+    end
+
+    err = assert_raises(ArgumentError) do
+      query_class.call
+    end
+    assert_match(/Scope block must return a queryable scope/, err.message)
+  end
+
+  def test_model_class_scope_normalizes_to_relation
+    query_class = build_query do
+      scope { QueryUser }
+    end
+
+    result = query_class.call
+    assert_kind_of ActiveRecord::Relation, result
+    assert_equal 3, result.count
+
+    injected = QueryUser.where(status: "active")
+    assert_equal 2, query_class.call(scope: injected).count
+  end
+
   def test_filters_and_sort_combined
     query_class = build_query(scope_model: QueryUser) do
       prop? :status, String
