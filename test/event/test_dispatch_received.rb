@@ -36,6 +36,7 @@ class TestDispatchReceived < Minitest::Test
 
     assert_kind_of event_class, received[:event]
     assert_equal "auth", received[:origin]
+    assert_equal event.trace_id, received[:trace_id]
   end
 
   def test_event_published_notification_does_not_fire

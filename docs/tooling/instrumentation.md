@@ -33,7 +33,7 @@ Subscribers run synchronously in registration order. A raising subscriber crashe
 | `:operation_started` | Before an operation or func runs | `class:`, `execution_id:`, `trace_id:`, `params:` |
 | `:operation_finished` | After an operation or func returns | `class:`, `execution_id:`, `trace_id:`, `outcome:`, `duration_ms:`, `params:` |
 | `:event_published` | After local persistence, before handlers run | `event:`, `trace_id:` |
-| `:event_received` | When an event arrives via `Dex::Event.dispatch_received` | `event:`, `origin:` |
+| `:event_received` | When an event arrives via `Dex::Event.dispatch_received` | `event:`, `origin:`, `trace_id:` |
 | `:handler_started` | Before an event handler runs | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | After an event handler returns | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
 

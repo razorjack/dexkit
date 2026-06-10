@@ -68,7 +68,7 @@ Built-in notification events:
 | `:operation_started` | `class:`, `execution_id:`, `trace_id:`, `params:` |
 | `:operation_finished` | `class:`, `execution_id:`, `trace_id:`, `outcome:`, `duration_ms:`, `params:` |
 | `:event_published` | `event:`, `trace_id:` |
-| `:event_received` | `event:`, `origin:` |
+| `:event_received` | `event:`, `origin:`, `trace_id:` |
 | `:handler_started` | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
 

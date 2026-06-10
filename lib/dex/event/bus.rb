@@ -63,7 +63,7 @@ module Dex
 
           stamped = origin ? Dex::Event._with_origin(event, origin) : event
 
-          Dex::Instrumentation.notify(:event_received, event: stamped, origin: origin)
+          Dex::Instrumentation.notify(:event_received, event: stamped, origin: origin, trace_id: stamped.trace_id)
 
           dispatch_to_handlers(stamped, trace_data_for(stamped))
           stamped
