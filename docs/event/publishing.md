@@ -47,7 +47,7 @@ The child event's `caused_by_id` is set to the parent's `id`, and they share the
 
 ## Context
 
-Events support the same `context` DSL as operations. Context-mapped props are resolved at **publish time** and stored as regular props on the event – handlers don't need ambient context because the event carries everything:
+Events support the same `context` DSL as operations. Context-mapped props are resolved when the event is **constructed** – publish time for `Order::Placed.publish(...)`, `new` time for a prebuilt event – and stored as regular props on the event. Handlers don't need ambient context because the event carries everything:
 
 ```ruby
 class Order::Placed < Dex::Event

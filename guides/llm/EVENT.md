@@ -348,13 +348,13 @@ Persistence failures are silently rescued — they never halt event publishing.
 
 ## Ambient Context
 
-Events use the same `context` DSL as operations. Context-mapped props are captured at **publish time** and stored as regular props on the event — handlers don't need ambient context, they read from the event.
+Events use the same `context` DSL as operations. Context-mapped props are captured when the event is **constructed** (publish time for `Class.publish`, `new` time for a prebuilt event) and stored as regular props on the event – handlers don't need ambient context, they read from the event.
 
 ```ruby
 class Order::Placed < Dex::Event
   prop :order_id, Integer
   prop :customer, _Ref(Customer)
-  context customer: :current_customer   # resolved at publish time
+  context customer: :current_customer   # resolved when the event is built
 end
 
 # In a controller with Dex.with_context(current_customer: customer):

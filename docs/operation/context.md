@@ -170,7 +170,7 @@ Order::Place.callable?(product: product, customer: admin)
 
 ## Events
 
-Events use the same `context` DSL. Context-mapped props are captured at **publish time** and stored as regular typed props on the event. Handlers don't need ambient context – they read from the event:
+Events use the same `context` DSL. Context-mapped props are captured when the event is **constructed** (publish time for `Class.publish`, `new` time for a prebuilt event) and stored as regular typed props on the event. Handlers don't need ambient context – they read from the event:
 
 ```ruby
 class Order::Placed < Dex::Event

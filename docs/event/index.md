@@ -44,7 +44,7 @@ Order::Placed.publish(order_id: 1, total: 99.99)
 - **Handler-owned execution** – each handler declares `inline` or `async`; publishers stay oblivious
 - **Causality tracing** – events share `trace_id` with the execution trace; explicit `caused_by:` links parent-child events
 - **Suppression** — block-scoped silencing for tests and migrations
-- **Ambient context** — auto-fill props from `Dex.with_context`, captured at publish time
+- **Ambient context** — auto-fill props from `Dex.with_context`, captured when the event is built
 - **Optional persistence** — store events to DB when configured
 - **Test helpers** — event capturing, assertions, trace verification
 
