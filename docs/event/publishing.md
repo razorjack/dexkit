@@ -23,6 +23,13 @@ event.publish
 
 Useful when you need the event object first (for example, to pass it as `caused_by:`).
 
+Both forms return the event, so you can grab its `id` or pass it as `caused_by:` to a follow-up event:
+
+```ruby
+placed = Order::Placed.publish(order_id: 1, total: 99.99)
+Shipment::Reserved.publish(order_id: 1, caused_by: placed)
+```
+
 ## Publishers don't pick the execution mode
 
 A publisher never decides how its subscribers run. Each handler class declares its own execution mode – `inline` or `async` – and one publish call can fan out to multiple handlers running in different contexts. See [Handling Events](./handling) for the mode DSL.

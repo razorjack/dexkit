@@ -109,6 +109,9 @@ module Dex
     # message-queue consumers and replay tooling to dispatch an event
     # that originated outside this process.
     #
+    # Returns the dispatched event (the clone carrying origin_service when
+    # origin: is given), or nil when the event class is suppressed.
+    #
     # The event argument is validated at the boundary: a deserialization
     # bug in a queue consumer that yields the wrong object must fail
     # loudly here, not silently no-op because no handlers match.
@@ -173,9 +176,11 @@ module Dex
     def caused_by_id = metadata.caused_by_id
     def event_ancestry = metadata.event_ancestry
 
-    # Publishing
+    # Publishing. Returns the event so callers can keep it for caused_by:
+    # chaining or id capture.
     def publish
       Bus.publish(self)
+      self
     end
 
     def self.publish(caused_by: nil, **kwargs)

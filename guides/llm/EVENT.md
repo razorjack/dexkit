@@ -90,6 +90,8 @@ event.publish
 OrderPlaced.publish(order_id: 1, total: 99.99, caused_by: parent_event)
 ```
 
+Both forms return the event instance – useful for grabbing its `id` or chaining `caused_by:`.
+
 Publishers don't pick the execution model – each subscribed handler runs in its own declared mode (`mode :inline` or `mode :async`, see below). Handler failures in inline mode propagate to the publisher and share its transaction; handler failures in async mode are isolated to the job.
 
 ---

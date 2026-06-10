@@ -134,6 +134,20 @@ class TestDispatchReceived < Minitest::Test
     assert_equal 1, subscriber_invocations, "Received event must not trigger :event_published"
   end
 
+  def test_dispatch_received_returns_the_dispatched_clone
+    event_class = define_event("ReturnedEvent") { prop :x, Integer }
+    event = Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata)
+
+    dispatched = Dex::Event.dispatch_received(event, origin: "auth")
+    assert_equal "auth", dispatched.metadata.origin_service
+    assert_equal 1, dispatched.x
+
+    suppressed = Dex::Event.suppress(event_class) do
+      Dex::Event.dispatch_received(event, origin: "auth")
+    end
+    assert_nil suppressed
+  end
+
   def test_dispatch_received_does_not_mutate_input_event
     event_class = define_event("ReceivedEvent9") { prop :x, Integer }
     original = Dex::Event.reconstruct(event_class, { "x" => 3 }, build_event_metadata)

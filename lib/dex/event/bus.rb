@@ -50,12 +50,14 @@ module Dex
           Dex::Instrumentation.notify(:event_published, event: event, trace_id: event.trace_id)
 
           dispatch_to_handlers(event, trace_data)
+          nil
         end
 
         # Dispatch an event received from outside this process. Runs
         # handlers with no persistence and no :event_published notification,
         # so subscribers that forward published events (e.g., a topic
-        # republisher) cannot echo received events back out.
+        # republisher) cannot echo received events back out. Returns the
+        # dispatched event, or nil when suppressed.
         def dispatch_external(event, origin: nil)
           return if Suppression.suppressed?(event.class)
 
@@ -64,6 +66,7 @@ module Dex
           Dex::Instrumentation.notify(:event_received, event: stamped, origin: origin)
 
           dispatch_to_handlers(stamped, trace_data_for(stamped))
+          stamped
         end
 
         def clear!

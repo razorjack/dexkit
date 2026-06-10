@@ -35,6 +35,8 @@ Runs every registered handler for the event class, but:
 
 `:event_received` fires instead, with the event and origin. Handler execution honors each handler's declared `mode :inline` / `mode :async`, just like `Event.publish` does.
 
+Returns the dispatched event – the clone carrying `origin_service` – or `nil` when the event class is suppressed.
+
 Suppression (`Dex::Event.suppress`) still applies – a suppressed class skips dispatch.
 
 ## Origin metadata

@@ -55,6 +55,28 @@ class TestEventPublishing < Minitest::Test
     event.publish
   end
 
+  def test_publish_returns_the_event
+    event_class = build_event { prop :n, Integer }
+
+    build_handler do
+      on event_class
+      def perform
+      end
+    end
+
+    event = event_class.new(n: 1)
+    assert_same event, event.publish
+
+    published = event_class.publish(n: 2)
+    assert_instance_of event_class, published
+    assert_equal 2, published.n
+
+    # Suppressed publishes still hand back the event
+    suppressed = Dex::Event.suppress { event_class.publish(n: 3) }
+    assert_instance_of event_class, suppressed
+    assert_equal 3, suppressed.n
+  end
+
   def test_publish_fans_out_to_multiple_handlers
     event_class = build_event do
       prop :n, Integer
