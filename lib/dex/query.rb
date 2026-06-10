@@ -94,13 +94,6 @@ module Dex
         end
       end
 
-      def inherited(subclass)
-        super
-        subclass.instance_variable_set(:@_filter_registry, _filter_registry.dup)
-        subclass.instance_variable_set(:@_sort_registry, _sort_registry.dup)
-        subclass.instance_variable_set(:@_sort_default, _sort_default) if _sort_default
-      end
-
       # Export
 
       def to_h

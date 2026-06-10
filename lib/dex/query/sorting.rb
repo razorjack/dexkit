@@ -34,13 +34,14 @@ module Dex
 
       module ClassMethods
         def _sort_registry
-          @_sort_registry ||= {}
+          parent = superclass.respond_to?(:_sort_registry) ? superclass._sort_registry : {}
+          parent.merge(_sort_own)
         end
 
         def _sort_default
           return @_sort_default if defined?(@_sort_default)
 
-          nil
+          superclass.respond_to?(:_sort_default) ? superclass._sort_default : nil
         end
 
         def sort(*columns, default: nil, &block)
@@ -49,22 +50,22 @@ module Dex
 
             name = columns.first.to_sym
 
-            if _sort_registry.key?(name)
+            if _sort_own.key?(name)
               raise ArgumentError, "Sort :#{name} is already declared."
             end
 
-            _sort_registry[name] = SortDef.new(name: name, custom: true, block: block)
+            _sort_own[name] = SortDef.new(name: name, custom: true, block: block)
           else
             raise ArgumentError, "sort requires at least one column name." if columns.empty?
 
             columns.each do |col|
               col = col.to_sym
 
-              if _sort_registry.key?(col)
+              if _sort_own.key?(col)
                 raise ArgumentError, "Sort :#{col} is already declared."
               end
 
-              _sort_registry[col] = SortDef.new(name: col, custom: false, block: nil)
+              _sort_own[col] = SortDef.new(name: col, custom: false, block: nil)
             end
           end
 
@@ -88,6 +89,12 @@ module Dex
 
         def sorts
           _sort_registry.keys
+        end
+
+        private
+
+        def _sort_own
+          @_sort_own ||= {}
         end
       end
 

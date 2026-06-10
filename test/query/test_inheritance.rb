@@ -81,6 +81,48 @@ class TestQueryInheritance < Minitest::Test
     assert_equal %w[Alice Bob Charlie], result.map(&:name)
   end
 
+  def test_subclass_overrides_inherited_filter
+    parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
+      prop? :role, String
+      filter :role
+    end
+
+    child = define_query(:ExtendedUserQuery, parent: parent) do
+      filter(:role) { |scope, value| scope.where(role: value, status: "active") }
+    end
+
+    assert_equal 2, parent.call(role: "user").count
+    assert_equal 1, child.call(role: "user").count
+    assert_equal "Bob", child.call(role: "user").first.name
+  end
+
+  def test_subclass_overrides_inherited_default_sort
+    parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
+      sort :name, default: "name"
+    end
+
+    child = define_query(:ExtendedUserQuery, parent: parent) do
+      sort :age, default: "-name"
+    end
+
+    assert_equal %w[Alice Bob Charlie], parent.call.map(&:name)
+    assert_equal %w[Charlie Bob Alice], child.call.map(&:name)
+  end
+
+  def test_filter_added_to_parent_after_subclass_is_visible
+    parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
+      prop? :role, String
+      prop? :status, String
+      filter :role
+    end
+
+    child = define_query(:ExtendedUserQuery, parent: parent)
+    parent.class_eval { filter :status }
+
+    result = child.call(role: "user", status: "active")
+    assert_equal ["Bob"], result.map(&:name)
+  end
+
   def test_parent_unchanged_by_subclass
     parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
       prop? :role, String

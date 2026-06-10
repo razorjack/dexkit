@@ -9,13 +9,14 @@ module Dex
 
       module ClassMethods
         def _filter_registry
-          @_filter_registry ||= {}
+          parent = superclass.respond_to?(:_filter_registry) ? superclass._filter_registry : {}
+          parent.merge(_filter_own)
         end
 
         def filter(name, strategy = nil, column: nil, &block)
           name = name.to_sym
 
-          if _filter_registry.key?(name)
+          if _filter_own.key?(name)
             raise ArgumentError, "Filter :#{name} is already declared."
           end
 
@@ -31,7 +32,7 @@ module Dex
           optional = _prop_optional?(name)
 
           if block
-            _filter_registry[name] = FilterDef.new(name: name, strategy: nil, column: nil, block: block, optional: optional)
+            _filter_own[name] = FilterDef.new(name: name, strategy: nil, column: nil, block: block, optional: optional)
           else
             strategy ||= :eq
 
@@ -40,7 +41,7 @@ module Dex
                                    "Valid strategies: #{Backend::STRATEGIES.to_a.join(", ")}"
             end
 
-            _filter_registry[name] = FilterDef.new(
+            _filter_own[name] = FilterDef.new(
               name: name,
               strategy: strategy,
               column: (column || name).to_sym,
@@ -52,6 +53,12 @@ module Dex
 
         def filters
           _filter_registry.keys
+        end
+
+        private
+
+        def _filter_own
+          @_filter_own ||= {}
         end
       end
 

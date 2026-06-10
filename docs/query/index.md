@@ -158,7 +158,7 @@ The injected scope is merged with the base scope via `.merge`. Both must query t
 
 ## Inheritance
 
-Subclasses inherit props, filters, sorts, and the default sort. They can add new ones or replace the scope:
+Subclasses inherit props, filters, sorts, the default sort, the scope, context mappings, and the param key. They can add new declarations, override inherited filters, sorts, and the default sort, or replace the scope:
 
 ```ruby
 class Employee::AdminQuery < Employee::Query
@@ -169,7 +169,7 @@ class Employee::AdminQuery < Employee::Query
 end
 ```
 
-Parent registries are duplicated on inheritance, so subclass changes don't affect the parent.
+Subclass declarations never affect the parent.
 
 ## Your app's Query base class
 

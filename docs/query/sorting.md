@@ -37,7 +37,7 @@ Set a default that applies when no sort is provided:
 sort :name, :created_at, default: "-created_at"
 ```
 
-Only one default per class hierarchy. Attempting to set a second one raises `ArgumentError`. The default can reference any declared sort, including custom ones (without `-`).
+One default per class – setting a second one in the same class raises `ArgumentError`, but subclasses can override the inherited default. The default can reference any declared sort, including custom ones (without `-`).
 
 ## Introspection
 

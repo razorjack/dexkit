@@ -351,7 +351,7 @@ Always returns `false` (queries are never persisted).
 
 ## Inheritance
 
-Subclasses inherit filters, sorts, and props. They can add new ones or replace the scope:
+Subclasses inherit props, filters, sorts, the default sort, the scope, context mappings, and the param key. They can add new declarations, override inherited filters, sorts, and the default sort, or replace the scope:
 
 ```ruby
 class AdminUserSearch < UserSearch
