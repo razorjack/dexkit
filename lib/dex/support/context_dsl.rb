@@ -4,9 +4,10 @@ module Dex
   # Shared context DSL extracted from ContextSetup.
   #
   # Provides the `context` class method, `context_mappings` inheritance,
-  # and `_context_own` storage.  Includers must implement:
-  #   _context_prop_declared?(name) → true/false
-  # and may override:
+  # `_context_own` storage, and `_inject_ambient_context` for filling
+  # kwargs from Dex.context. The default `_context_prop_declared?` checks
+  # Literal props; non-Literal includers override it (Form checks
+  # ActiveModel attributes) along with:
   #   _context_field_label → "prop" | "field" (used in error messages)
   module ContextDSL
     def context(*names, **mappings)
@@ -45,8 +46,20 @@ module Dex
       @_context_own_mappings ||= {}
     end
 
-    def _context_prop_declared?(_name)
-      raise NotImplementedError, "#{self} must implement _context_prop_declared?"
+    def _inject_ambient_context(kwargs)
+      mappings = context_mappings
+      return kwargs if mappings.empty?
+
+      ambient = Dex.context
+      mappings.each do |prop_name, context_key|
+        next if kwargs.key?(prop_name)
+        kwargs[prop_name] = ambient[context_key] if ambient.key?(context_key)
+      end
+      kwargs
+    end
+
+    def _context_prop_declared?(name)
+      respond_to?(:literal_properties) && literal_properties.any? { |p| p.name == name }
     end
 
     def _context_field_label

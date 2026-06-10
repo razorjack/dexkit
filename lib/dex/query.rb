@@ -38,14 +38,7 @@ module Dex
       end
 
       def new(scope: nil, sort: nil, **kwargs)
-        mappings = context_mappings
-        unless mappings.empty?
-          ambient = Dex.context
-          mappings.each do |prop_name, context_key|
-            next if kwargs.key?(prop_name)
-            kwargs[prop_name] = ambient[context_key] if ambient.key?(context_key)
-          end
-        end
+        _inject_ambient_context(kwargs)
         sort_str = sort&.to_s
         sort_str = nil if sort_str&.empty?
         Sorting.validate!(self, sort_str) if sort_str
@@ -170,12 +163,6 @@ module Dex
         kwargs[:scope] = scope if scope
 
         new(**kwargs)
-      end
-
-      private
-
-      def _context_prop_declared?(name)
-        respond_to?(:literal_properties) && literal_properties.any? { |p| p.name == name }
       end
     end
 
