@@ -235,4 +235,156 @@ class TestQueryFilters < Minitest::Test
     assert_equal 1, result.count
     assert_equal "Alice", result.first.name
   end
+
+  # --- Multi-column OR filtering (columns:) ---
+
+  def test_contains_across_columns
+    QueryUser.delete_all
+    QueryUser.create!(name: "Alice", email: "ceo@corp.com", role: "admin", age: 30, status: "active")
+    QueryUser.create!(name: "Bob", email: "alice@home.com", role: "user", age: 25, status: "active")
+    QueryUser.create!(name: "Eve", email: "eve@corp.com", role: "user", age: 40, status: "active")
+
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+    end
+
+    # "alice" matches Alice by name and Bob by email
+    result = query_class.call(q: "alice")
+    assert_equal %w[Alice Bob], result.map(&:name).sort
+  end
+
+  def test_eq_across_columns
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :owner, String
+      filter :owner, :eq, columns: [:name, :role]
+    end
+
+    # "user" matches Bob and Charlie by role; no row's name is "user"
+    result = query_class.call(owner: "user")
+    assert_equal %w[Bob Charlie], result.map(&:name).sort
+  end
+
+  def test_in_across_columns
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :tokens, _Array(String)
+      filter :tokens, :in, columns: [:name, :role]
+    end
+
+    # role IN (admin) => Alice; name IN (Bob) => Bob
+    result = query_class.call(tokens: %w[admin Bob])
+    assert_equal %w[Alice Bob], result.map(&:name).sort
+  end
+
+  def test_columns_combined_with_another_filter
+    QueryUser.delete_all
+    QueryUser.create!(name: "Alice", email: "ceo@corp.com", role: "admin", age: 30, status: "active")
+    QueryUser.create!(name: "Bob", email: "alice@home.com", role: "user", age: 25, status: "active")
+    QueryUser.create!(name: "Carol", email: "alice@work.com", role: "user", age: 40, status: "inactive")
+
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :q, String
+      prop? :status, String
+      filter :q, :contains, columns: [:name, :email]
+      filter :status
+    end
+
+    # "alice" hits Alice (name), Bob + Carol (email); status active drops Carol
+    result = query_class.call(q: "alice", status: "active")
+    assert_equal %w[Alice Bob], result.map(&:name).sort
+  end
+
+  def test_columns_wildcards_sanitized_per_column
+    QueryUser.delete_all
+    QueryUser.create!(name: "Pct%Name", email: "clean@example.com", role: "user", age: 1, status: "active")
+    QueryUser.create!(name: "Clean", email: "pct%@example.com", role: "user", age: 2, status: "active")
+    QueryUser.create!(name: "Other", email: "other@example.com", role: "user", age: 3, status: "active")
+
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+    end
+
+    result = query_class.call(q: "%")
+    assert_equal %w[Clean Pct%Name], result.map(&:name).sort
+  end
+
+  def test_columns_nil_value_skips
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+    end
+
+    assert_equal 3, query_class.call.count
+  end
+
+  def test_columns_in_skips_empty_array
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :tokens, _Array(String)
+      filter :tokens, :in, columns: [:name, :role]
+    end
+
+    assert_equal 3, query_class.call(tokens: []).count
+  end
+
+  def test_columns_rejects_not_eq
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :owner, String
+        filter :owner, :not_eq, columns: [:name, :email]
+      end
+    end
+    assert_match(/cannot use strategy :not_eq with columns:/, err.message)
+    assert_match(/custom block/, err.message)
+  end
+
+  def test_columns_rejects_not_in
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :owner, _Array(String)
+        filter :owner, :not_in, columns: [:name, :email]
+      end
+    end
+    assert_match(/cannot use strategy :not_in with columns:/, err.message)
+  end
+
+  def test_columns_plus_column_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :q, String
+        filter :q, :contains, column: :name, columns: [:name, :email]
+      end
+    end
+    assert_match(/cannot combine column: with columns:/, err.message)
+  end
+
+  def test_columns_plus_block_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :q, String
+        filter(:q, columns: [:name, :email]) { |scope, _value| scope }
+      end
+    end
+    assert_match(/cannot combine a block/, err.message)
+  end
+
+  def test_empty_columns_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :q, String
+        filter :q, :contains, columns: []
+      end
+    end
+    assert_match(/non-empty array/, err.message)
+  end
+
+  def test_non_symbol_columns_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        prop? :q, String
+        filter :q, :contains, columns: [123]
+      end
+    end
+    assert_match(/must be Symbols or Strings/, err.message)
+  end
 end

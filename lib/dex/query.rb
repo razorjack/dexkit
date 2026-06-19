@@ -31,10 +31,37 @@ module Dex
       include ContextDSL
       include ParamCoercion
 
+      # Query wraps prop to recognize a `coerce:` hook - a per-prop callable
+      # consulted by from_params before the built-in type switch, stripped here
+      # so the shared PropsSetup never sees it. prop? routes through prop, so
+      # both forms are covered by this single override. Every declaration
+      # records its coercion (nil when absent) so a subclass that redeclares a
+      # prop shadows the inherited hook instead of leaking it onto a retyped prop.
+      def prop(name, type, kind = :keyword, coerce: nil, **options, &block)
+        _register_coercion(name, coerce)
+        super(name, type, kind, **options, &block)
+      end
+
       def scope(&block)
         raise ArgumentError, "scope requires a block." unless block
 
         @_scope_block = block
+      end
+
+      # Declares a companion direction param for from_params, folding e.g.
+      # ?q[sort]=email&q[direction]=desc into the signed token "-email".
+      def sort_param(direction: nil)
+        unless direction.nil?
+          unless direction.is_a?(Symbol) || direction.is_a?(String)
+            raise ArgumentError, "sort_param direction: must be a Symbol or String, got #{direction.inspect}."
+          end
+          raise ArgumentError, "sort_param direction: must not be blank." if direction.to_s.empty?
+
+          @_sort_direction_param = direction.to_sym
+        end
+        return @_sort_direction_param if defined?(@_sort_direction_param)
+
+        superclass.respond_to?(:sort_param) ? superclass.sort_param : nil
       end
 
       def _scope_block
@@ -131,6 +158,7 @@ module Dex
         unless sort_value && !sort_value.empty?
           sort_value = nested.delete(:sort)&.to_s
           sort_value = nil if sort_value && sort_value.empty?
+          sort_value = _fold_sort_direction(sort_value, nested)
 
           # User input: drop invalid sorts to fall back to the default
           sort_value = nil if sort_value && !Sorting.valid?(self, sort_value)
@@ -153,7 +181,7 @@ module Dex
             next
           end
 
-          kwargs[pname] = _coerce_param(prop.type, raw)
+          kwargs[pname] = _coerce_param(prop.type, raw, _coercion_for(pname))
         end
 
         kwargs.merge!(overrides)

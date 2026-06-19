@@ -247,4 +247,103 @@ class TestQueryFromParams < Minitest::Test
     result = query.resolve
     assert_equal 2, result.count
   end
+
+  # --- Two-param sort mode (sort_param direction:) ---
+
+  def test_direction_desc_produces_signed_token
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name, :age
+    end
+
+    params = ActionController::Parameters.new(user_search: { sort: "name", direction: "desc" })
+    assert_equal "-name", query_class.from_params(params).sort
+  end
+
+  def test_direction_asc_produces_bare_token
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name
+    end
+
+    params = ActionController::Parameters.new(user_search: { sort: "name", direction: "ASC" })
+    assert_equal "name", query_class.from_params(params).sort
+  end
+
+  def test_direction_absent_produces_bare_token
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name
+    end
+
+    params = ActionController::Parameters.new(user_search: { sort: "name" })
+    assert_equal "name", query_class.from_params(params).sort
+  end
+
+  def test_invalid_direction_is_ignored
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name
+    end
+
+    params = ActionController::Parameters.new(user_search: { sort: "name", direction: "sideways" })
+    assert_equal "name", query_class.from_params(params).sort
+  end
+
+  def test_direction_has_no_effect_without_sort
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name, default: "name"
+    end
+
+    params = ActionController::Parameters.new(user_search: { direction: "desc" })
+    assert_equal "name", query_class.from_params(params).sort
+  end
+
+  def test_direction_on_non_directional_custom_sort_falls_back_to_default
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name, default: "name"
+      sort(:newest) { |scope| scope.order(created_at: :desc) }
+    end
+
+    # "-newest" is invalid (custom block bakes its direction), so it drops to default
+    params = ActionController::Parameters.new(user_search: { sort: "newest", direction: "desc" })
+    assert_equal "name", query_class.from_params(params).sort
+  end
+
+  def test_direction_on_direction_aware_custom_sort_signs_the_token
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort(:by_age) { |scope, descending| scope.order(age: descending ? :desc : :asc) }
+    end
+
+    params = ActionController::Parameters.new(user_search: { sort: "by_age", direction: "desc" })
+    assert_equal "-by_age", query_class.from_params(params).sort
+  end
+
+  def test_sort_param_rejects_non_symbol_direction
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) { sort_param direction: 123 }
+    end
+    assert_match(/must be a Symbol or String/, err.message)
+  end
+
+  def test_sort_param_rejects_blank_direction
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) { sort_param direction: "" }
+    end
+    assert_match(/must not be blank/, err.message)
+  end
+
+  def test_sort_param_inherited_by_subclass
+    parent = define_query(:ParentSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name
+    end
+    child = define_query(:ChildSearch, parent: parent, scope_model: QueryUser)
+
+    params = ActionController::Parameters.new(child_search: { sort: "name", direction: "desc" })
+    assert_equal "-name", child.from_params(params).sort
+  end
 end

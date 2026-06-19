@@ -44,6 +44,30 @@ end
 
 Multiple filters can target the same column – they compose as AND conditions.
 
+## Multiple columns (OR)
+
+To match one value across several columns – a search box that hits name, email, and nickname, or an id that lives in either of two foreign keys – use `columns:`:
+
+```ruby
+class Employee::Query < Dex::Query
+  scope { Employee.all }
+
+  prop? :q, String
+  filter :q, :contains, columns: [:name, :email, :nickname]
+end
+```
+
+`Employee::Query.call(q: "ali")` generates `name ILIKE '%ali%' OR email ILIKE '%ali%' OR nickname ILIKE '%ali%'`. The filter owns the per-column wildcard sanitization and the OR composition – Arel `.or` on ActiveRecord, `any_of` on Mongoid – so the same declaration works on both backends.
+
+It works with any positive-match strategy:
+
+```ruby
+filter :owner, :eq, columns: [:owner_id, :delegate_id]
+filter :ids,   :in, columns: [:primary_id, :secondary_id]
+```
+
+Allowed strategies are `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt`, and `:lte`. The negation strategies `:not_eq` and `:not_in` are rejected with `columns:` – "not across columns" is ambiguous (neither matches vs not both), so spell those out with a [custom block](#custom-blocks). `columns:` can't be combined with `column:` or a block, and the value still nil-skips (and empty-`:in`-skips) exactly like a single-column filter.
+
 ## Custom blocks
 
 For anything the built-in strategies can't express, use a block. The block receives the current scope and the prop value, and runs in instance context – other props are accessible inside it:
@@ -71,6 +95,15 @@ filter :status              # skipped entirely when status is nil
 
 `:in` and `:not_in` also skip when the value is an empty array – querying `WHERE role IN ()` is never useful.
 
+Block filters skip on `nil` too, but not on an empty collection – the block owns its logic, so an empty array still runs it. When a block reads an array prop, guard it yourself:
+
+```ruby
+filter(:tags) do |scope, values|
+  next scope if values.blank?
+  scope.where(id: Tagging.where(tag: values).select(:taggable_id))
+end
+```
+
 ## Block filters returning nil
 
 If a block filter returns `nil`, the scope is preserved unchanged. This is useful for conditional logic inside the block:
@@ -88,4 +121,5 @@ Filters are validated at class definition time:
 - Every filter must reference a declared prop with the same name
 - Strategy must be one of the built-in strategies (or use a block instead)
 - A filter uses a strategy or a block, never both – combining them raises `ArgumentError`
+- `columns:` must be a non-empty array of column names, can't pair with `column:` or a block, and only accepts positive-match strategies (`:not_eq` / `:not_in` raise)
 - Duplicate filter names raise `ArgumentError`
