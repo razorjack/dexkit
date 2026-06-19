@@ -329,6 +329,17 @@ export default defineConfig({
         ]
       },
       {
+        text: 'Query (Recipes)',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/query/recipes/' },
+          { text: 'Composing Queries', link: '/query/recipes/composing-queries' },
+          { text: 'Full-Text Search', link: '/query/recipes/custom-full-text-search' },
+          { text: 'SQL-Expression Columns', link: '/query/recipes/expression-columns' },
+          { text: 'Association Filters', link: '/query/recipes/association-filters' }
+        ]
+      },
+      {
         text: 'Form',
         collapsed: true,
         items: [

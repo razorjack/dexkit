@@ -149,4 +149,133 @@ class TestQuerySorting < Minitest::Test
     query_default = query_class.new
     assert_equal "-name", query_default.sort
   end
+
+  # --- Compound (tiebreak) sorts ---
+
+  def test_tiebreak_ascending
+    query_class = build_query(scope_model: QueryUser) do
+      sort :role, then: :name
+    end
+
+    # role asc: admin (Alice), user (Bob, Charlie) — name asc within group
+    result = query_class.call(sort: "role")
+    assert_equal %w[Alice Bob Charlie], result.map(&:name)
+  end
+
+  def test_tiebreak_descending_flips_whole_group
+    query_class = build_query(scope_model: QueryUser) do
+      sort :role, then: :name
+    end
+
+    # "-role" flips both columns: user desc-name (Charlie, Bob), then admin
+    result = query_class.call(sort: "-role")
+    assert_equal %w[Charlie Bob Alice], result.map(&:name)
+  end
+
+  def test_multi_column_tiebreak
+    QueryUser.create!(name: "Dana", email: "dana@example.com", role: "user", age: 35, status: "active")
+
+    query_class = build_query(scope_model: QueryUser) do
+      sort :role, then: [:age, :name]
+    end
+
+    # role asc; within user: age asc, then name asc (Charlie & Dana both 35)
+    result = query_class.call(sort: "role")
+    assert_equal %w[Alice Bob Charlie Dana], result.map(&:name)
+  end
+
+  def test_default_pointing_at_compound_sort_applies_tiebreakers
+    query_class = build_query(scope_model: QueryUser) do
+      sort :role, then: :name, default: "role"
+    end
+
+    result = query_class.call
+    assert_equal %w[Alice Bob Charlie], result.map(&:name)
+  end
+
+  def test_then_with_block_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort(:relevance, then: :name) { |scope| scope.order(:name) }
+      end
+    end
+    assert_match(/cannot combine `then:` with a block/, err.message)
+  end
+
+  def test_then_with_non_symbol_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort :role, then: [123]
+      end
+    end
+    assert_match(/must be Symbols or Strings/, err.message)
+  end
+
+  def test_then_with_multiple_primary_columns_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort :role, :status, then: :name
+      end
+    end
+    assert_match(/exactly one primary sort column/, err.message)
+  end
+
+  def test_then_without_a_column_raises
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort then: :name
+      end
+    end
+    assert_match(/`then:` requires a sort column/, err.message)
+  end
+
+  # --- Direction-aware custom sort blocks ---
+
+  def test_direction_aware_block_honors_ascending
+    query_class = build_query(scope_model: QueryUser) do
+      sort(:by_age) { |scope, descending| scope.order(age: descending ? :desc : :asc) }
+    end
+
+    result = query_class.call(sort: "by_age")
+    assert_equal %w[Bob Alice Charlie], result.map(&:name)
+  end
+
+  def test_direction_aware_block_accepts_dash_prefix
+    query_class = build_query(scope_model: QueryUser) do
+      sort(:by_age) { |scope, descending| scope.order(age: descending ? :desc : :asc) }
+    end
+
+    result = query_class.call(sort: "-by_age")
+    assert_equal %w[Charlie Alice Bob], result.map(&:name)
+  end
+
+  def test_direction_aware_block_as_default_with_dash
+    query_class = build_query(scope_model: QueryUser) do
+      sort(:by_age, default: "-by_age") do |scope, descending|
+        scope.order(age: descending ? :desc : :asc)
+      end
+    end
+
+    result = query_class.call
+    assert_equal %w[Charlie Alice Bob], result.map(&:name)
+  end
+
+  def test_arity_one_block_still_rejects_dash_prefix
+    query_class = build_query(scope_model: QueryUser) do
+      sort(:newest) { |scope| scope.order(created_at: :desc) }
+    end
+
+    err = assert_raises(ArgumentError) { query_class.call(sort: "-newest") }
+    assert_match(/Custom sorts cannot use the "-" prefix/, err.message)
+    assert_match(/two parameters/, err.message)
+  end
+
+  def test_arity_one_block_rejects_dash_default
+    err = assert_raises(ArgumentError) do
+      build_query(scope_model: QueryUser) do
+        sort(:newest, default: "-newest") { |scope| scope.order(created_at: :desc) }
+      end
+    end
+    assert_match(/Custom sorts cannot use the "-" prefix/, err.message)
+  end
 end

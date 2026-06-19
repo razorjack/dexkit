@@ -5,31 +5,50 @@ module Dex
     module Backend
       STRATEGIES = %i[eq not_eq contains starts_with ends_with gt gte lt lte in not_in].to_set.freeze
 
+      # Strategies allowed with columns: (multi-column OR). Negation strategies
+      # are excluded - "NOT across columns" is ambiguous (neither matches vs
+      # not both), so authors must spell those out with a custom block.
+      MULTI_COLUMN_STRATEGIES = %i[eq contains starts_with ends_with in gt gte lt lte].to_set.freeze
+
       module ActiveRecordAdapter
         module_function
 
         def apply(scope, strategy, column, value)
+          scope.where(node(scope.arel_table, strategy, column, value))
+        end
+
+        def apply_any(scope, strategy, columns, value)
           table = scope.arel_table
+          combined = columns.map { |column| node(table, strategy, column, value) }.reduce(:or)
+          scope.where(combined)
+        end
+
+        def node(table, strategy, column, value)
+          col = table[column]
 
           case strategy
-          when :eq, :in
-            scope.where(column => value)
-          when :not_eq, :not_in
-            scope.where.not(column => value)
+          when :eq
+            col.eq(value)
+          when :not_eq
+            col.not_eq(value)
+          when :in
+            col.in(value)
+          when :not_in
+            col.not_in(value)
           when :contains
-            scope.where(table[column].matches("%#{sanitize_like(value)}%", "\\"))
+            col.matches("%#{sanitize_like(value)}%", "\\")
           when :starts_with
-            scope.where(table[column].matches("#{sanitize_like(value)}%", "\\"))
+            col.matches("#{sanitize_like(value)}%", "\\")
           when :ends_with
-            scope.where(table[column].matches("%#{sanitize_like(value)}", "\\"))
+            col.matches("%#{sanitize_like(value)}", "\\")
           when :gt
-            scope.where(table[column].gt(value))
+            col.gt(value)
           when :gte
-            scope.where(table[column].gteq(value))
+            col.gteq(value)
           when :lt
-            scope.where(table[column].lt(value))
+            col.lt(value)
           when :lte
-            scope.where(table[column].lteq(value))
+            col.lteq(value)
           else
             raise ArgumentError, "Unknown strategy: #{strategy.inspect}"
           end
@@ -44,29 +63,37 @@ module Dex
         module_function
 
         def apply(scope, strategy, column, value)
+          scope.where(selector(strategy, column, value))
+        end
+
+        def apply_any(scope, strategy, columns, value)
+          scope.any_of(*columns.map { |column| selector(strategy, column, value) })
+        end
+
+        def selector(strategy, column, value)
           case strategy
           when :eq
-            scope.where(column => value)
+            { column => value }
           when :not_eq
-            scope.where(column.ne => value)
+            { column.ne => value }
           when :in
-            scope.where(column.in => Array(value))
+            { column.in => Array(value) }
           when :not_in
-            scope.where(column.nin => Array(value))
+            { column.nin => Array(value) }
           when :contains
-            scope.where(column => /#{Regexp.escape(value.to_s)}/i)
+            { column => /#{Regexp.escape(value.to_s)}/i }
           when :starts_with
-            scope.where(column => /\A#{Regexp.escape(value.to_s)}/i)
+            { column => /\A#{Regexp.escape(value.to_s)}/i }
           when :ends_with
-            scope.where(column => /#{Regexp.escape(value.to_s)}\z/i)
+            { column => /#{Regexp.escape(value.to_s)}\z/i }
           when :gt
-            scope.where(column.gt => value)
+            { column.gt => value }
           when :gte
-            scope.where(column.gte => value)
+            { column.gte => value }
           when :lt
-            scope.where(column.lt => value)
+            { column.lt => value }
           when :lte
-            scope.where(column.lte => value)
+            { column.lte => value }
           else
             raise ArgumentError, "Unknown strategy: #{strategy.inspect}"
           end
@@ -79,6 +106,12 @@ module Dex
         scope = normalize_scope(scope)
         adapter = mongoid_scope?(scope) ? MongoidAdapter : ActiveRecordAdapter
         adapter.apply(scope, strategy, column, value)
+      end
+
+      def apply_any_strategy(scope, strategy, columns, value)
+        scope = normalize_scope(scope)
+        adapter = mongoid_scope?(scope) ? MongoidAdapter : ActiveRecordAdapter
+        adapter.apply_any(scope, strategy, columns, value)
       end
 
       def adapter_for(scope)

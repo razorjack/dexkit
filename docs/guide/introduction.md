@@ -110,17 +110,21 @@ Declarative filtering and sorting for ActiveRecord (and Mongoid) scopes:
 class Order::Query < Dex::Query
   scope { Order.all }
 
+  prop? :q, String
   prop? :status, String
   prop? :total_min, Integer
 
+  filter :q, :contains, columns: [:number, :customer_email]
   filter :status
   filter :total_min, :gte, column: :total
 
   sort :created_at, :total, default: "-created_at"
 end
 
-orders = Order::Query.call(status: "pending", sort: "-total")
+orders = Order::Query.call(q: "ACME", status: "pending", sort: "-total")
 ```
+
+Multi-column OR search, compound sorts with tiebreakers, `from_params` for controllers, and [copy-ready recipes](/query/recipes/) for composing queries and association joins.
 
 ### Forms
 

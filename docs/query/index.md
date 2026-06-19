@@ -189,3 +189,7 @@ end
 ```
 
 `class Employee::Query < Query` resolves unambiguously – `< Query` evaluates in empty lexical scope and finds top-level `::Query`. Most apps don't need this base – inherit directly from `Dex::Query` until a shared concern shows up.
+
+## Recipes
+
+For patterns the built-in strategies don't cover – composing sub-searches, cross-collection lookups, full-text search, accent-insensitive matching, association joins – see the [Query recipes](/query/recipes/). They're copy-ready compositions of the public API, kept out of core so the surface stays closed and portable.

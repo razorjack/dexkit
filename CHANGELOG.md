@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Added
+
+- **Query multi-column filters (`columns:`)** – `filter :q, :contains, columns: [:name, :email]` applies a strategy across several columns with OR semantics, owning the per-column wildcard sanitization and the OR composition (Arel `.or` on ActiveRecord, `any_of` on Mongoid). Supports the positive-match strategies (`:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt`, `:lte`); `:not_eq` / `:not_in` are rejected with `columns:` (negation across columns is ambiguous – use a custom block). Mutually exclusive with `column:` and with a block
+- **Query compound (tiebreak) sorts (`then:`)** – `sort :last_name, then: [:first_name, :id]` declares tiebreak columns that travel with the primary sort and inherit its direction; the `-` prefix flips the whole group. Tiebreak columns are not independently selectable sorts. A default pointing at a compound sort applies its tiebreakers
+- **Query direction-aware custom sort blocks** – a `sort` block that declares a second parameter receives `(scope, descending)` and may be reversed with the `-` prefix: `sort(:author_name) { |scope, descending| scope.joins(:author).order("authors.name" => descending ? :desc : :asc) }`. Arity-1 blocks keep their baked-in direction and still reject `-`
+- **Query `sort_param direction:`** – teaches `from_params` to read a separate direction param and fold it into the signed sort token, matching the common Rails sortable-header convention: `?q[sort]=email&q[direction]=desc` becomes `"-email"`. `desc` (case-insensitive) signs the token, anything else leaves it ascending; an invalid combination falls back to the default. Inherited by subclasses like `param_key`
+- **Query `coerce:` prop hook** – `prop? :since, Date, coerce: ->(raw) { Date.strptime(raw, "%m/%d/%Y") }` lets `from_params` parse non-default input formats. The proc runs before the built-in type switch; returning `nil` drops the filter. Validated as callable at declaration, inherited by subclasses
+
 ## [0.13.0] - 2026-07-17
 
 ### Fixed

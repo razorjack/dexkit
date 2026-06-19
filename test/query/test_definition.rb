@@ -138,4 +138,28 @@ class TestQueryDefinition < Minitest::Test
 
     assert_equal %i[name created_at], query_class.sorts
   end
+
+  def test_tiebreak_columns_are_not_selectable_sorts
+    query_class = build_query(scope_model: QueryUser) do
+      sort :role, then: [:age, :name]
+      sort :email
+    end
+
+    assert_equal %i[role email], query_class.sorts
+    refute Dex::Query::Sorting.valid?(query_class, "age")
+    assert Dex::Query::Sorting.valid?(query_class, "role")
+    assert Dex::Query::Sorting.valid?(query_class, "-role")
+  end
+
+  def test_export_unaffected_by_multi_column_and_tiebreak
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+      sort :role, then: :name
+    end
+
+    exported = query_class.to_h
+    assert_equal %i[q], exported[:filters]
+    assert_equal %i[role], exported[:sorts]
+  end
 end

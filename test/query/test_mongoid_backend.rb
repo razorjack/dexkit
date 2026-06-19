@@ -199,6 +199,89 @@ class TestQueryMongoidBackend < Minitest::Test
     assert_equal ["Charlie"], result.map(&:name)
   end
 
+  def test_columns_contains_or_matches_across_columns
+    MongoQueryUser.create!(name: "Zoe", email: "alice@work.com", role: "user", age: 50, status: "active")
+
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+    end
+
+    # "alice" matches Alice (name) and Zoe (email)
+    assert_equal %w[Alice Zoe], query_class.call(q: "alice").map(&:name).sort
+  end
+
+  def test_columns_eq_or
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :owner, String
+      filter :owner, :eq, columns: [:name, :role]
+    end
+
+    assert_equal %w[Bob Charlie], query_class.call(owner: "user").map(&:name).sort
+  end
+
+  def test_columns_in_or
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :tokens, _Array(String)
+      filter :tokens, :in, columns: [:name, :role]
+    end
+
+    # role IN (admin) => Alice; name IN (Bob) => Bob
+    assert_equal %w[Alice Bob], query_class.call(tokens: %w[admin Bob]).map(&:name).sort
+  end
+
+  def test_columns_combined_with_another_filter
+    MongoQueryUser.create!(name: "Zoe", email: "alice@work.com", role: "user", age: 50, status: "inactive")
+
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :q, String
+      prop? :status, String
+      filter :q, :contains, columns: [:name, :email]
+      filter :status
+    end
+
+    # "alice" => Alice (active) + Zoe (inactive); status active drops Zoe
+    assert_equal ["Alice"], query_class.call(q: "alice", status: "active").map(&:name)
+  end
+
+  def test_columns_wildcards_escaped_per_column
+    MongoQueryUser.create!(name: "Pct%Name", email: "clean@example.com", role: "user", age: 1, status: "active")
+    MongoQueryUser.create!(name: "Clean", email: "pct%@example.com", role: "user", age: 2, status: "active")
+
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :q, String
+      filter :q, :contains, columns: [:name, :email]
+    end
+
+    assert_equal %w[Clean Pct%Name], query_class.call(q: "%").map(&:name).sort
+  end
+
+  def test_compound_sort_with_tiebreak
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      sort :role, then: :name
+    end
+
+    # role asc: admin (Alice), user (Bob, Charlie) by name asc
+    assert_equal %w[Alice Bob Charlie], query_class.call(sort: "role").map(&:name)
+    assert_equal %w[Charlie Bob Alice], query_class.call(sort: "-role").map(&:name)
+  end
+
+  def test_direction_aware_sort_block
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      sort(:by_age) { |scope, descending| scope.order_by(age: descending ? :desc : :asc) }
+    end
+
+    assert_equal %w[Bob Alice Charlie], query_class.call(sort: "by_age").map(&:name)
+    assert_equal %w[Charlie Alice Bob], query_class.call(sort: "-by_age").map(&:name)
+  end
+
   private
 
   def seed_query_users

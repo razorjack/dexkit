@@ -123,16 +123,18 @@ Order::Placed.publish(order_id: 1, total: 99.99)
 class Order::Query < Dex::Query
   scope { Order.all }
 
+  prop? :q, String
   prop? :status, String
   prop? :total_min, Integer
 
+  filter :q, :contains, columns: [:number, :customer_email]
   filter :status
   filter :total_min, :gte, column: :total
 
   sort :created_at, :total, default: "-created_at"
 end
 
-Order::Query.call(status: "pending", sort: "-total")
+Order::Query.call(q: "ACME", status: "pending", sort: "-total")
 ```
 
 ## Forms

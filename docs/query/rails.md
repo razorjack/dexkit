@@ -42,6 +42,45 @@ Here's what it does, in order:
 7. **Merges** keyword overrides last, so controller-pinned values always win.
 8. **Returns** a query instance (not a relation – call `.resolve` to execute).
 
+## Sort direction param
+
+Query encodes sort direction in the token itself (`sort: "-email"`). But the dominant Rails sortable-header idiom sends sort and direction as two separate params. `sort_param direction:` teaches `from_params` to read the direction param and fold it into the signed token:
+
+```ruby
+class Employee::Query < Dex::Query
+  sort_param direction: :direction
+  sort :name, :salary
+end
+```
+
+```
+?employee_query[sort]=salary&employee_query[direction]=desc
+# => sort "-salary"
+```
+
+`desc` (case-insensitive) signs the token; `asc`, an absent param, or any other value leaves it ascending. An invalid combination – `desc` on a one-argument custom sort, for instance – fails validation and falls back to the default, same as any other invalid sort. Subclasses inherit the setting like `param_key`.
+
+This is purely a second input encoding. The sort surface is unchanged: you still declare the same sorts, and `to_params` still emits the signed token.
+
+## Custom coercion
+
+`from_params` coerces strings to their declared types with a built-in switch – `Integer`, `Float`, `Date`, `Time`, `DateTime`, `BigDecimal` – and silently nils anything it can't parse. The built-in `Date.parse` only understands ISO-ish formats, so a localized input like `12/31/2020` gets dropped, taking its filter with it.
+
+Declare a `coerce:` hook on the prop to handle non-default formats. It runs before the built-in switch:
+
+```ruby
+class Order::Query < Dex::Query
+  scope { Order.all }
+
+  prop? :since, Date, coerce: ->(raw) { Date.strptime(raw, "%m/%d/%Y") }
+  filter(:since) { |scope, value| scope.where("placed_at >= ?", value) }
+end
+```
+
+Returning `nil` drops the filter – the same silent-nil contract as a failed built-in coercion, now under your control. A value that raises `ArgumentError` or `TypeError` is caught and dropped to `nil` too, so a malformed param never crashes the controller. For an `_Array` prop the hook runs on each element. The hook is validated as callable at declaration time and inherited by subclasses.
+
+The hook only fires at the params boundary. A value passed straight to `.new` or `.call` is already typed and skips coercion entirely.
+
 ## Search forms
 
 Queries work with `form_with` for search forms:

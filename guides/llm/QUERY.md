@@ -16,20 +16,21 @@ class UserSearch < Dex::Query
 
   scope { User.all }
 
-  prop? :name,   String
-  prop? :role,   _Array(String)
+  prop? :q,       String
+  prop? :role,    _Array(String)
   prop? :age_min, Integer
-  prop? :status, String
-  prop? :tenant, String
+  prop? :status,  String
+  prop? :tenant,  String
 
   context tenant: :current_tenant
 
-  filter :name,    :contains
+  filter :q,       :contains, columns: [:name, :email]
   filter :role,    :in
   filter :age_min, :gte, column: :age
   filter :status
 
   sort :name, :created_at, default: "-created_at"
+  sort :last_name, then: :first_name
   sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 end
 ```
@@ -173,6 +174,18 @@ prop? :age_min, Integer
 filter :age_min, :gte, column: :age
 ```
 
+### Multi-Column (OR)
+
+`columns:` applies a strategy across several columns with OR semantics. The feature owns the per-column wildcard sanitization and OR composition (Arel `.or` on ActiveRecord, `any_of` on Mongoid):
+
+```ruby
+filter :q,     :contains, columns: [:name, :email, :nickname]
+filter :owner, :eq,       columns: [:owner_id, :delegate_id]
+filter :ids,   :in,       columns: [:primary_id, :secondary_id]
+```
+
+Allowed strategies: `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt`, `:lte` (the positive-match strategies, where OR is unambiguous). `:not_eq` and `:not_in` are rejected with `columns:` – use a custom block for negation across columns. `columns:` can't be combined with `column:` or a block. Nil and empty-`:in` values skip the filter, same as single-column.
+
 ### Custom Filter Blocks
 
 For complex logic, use a block (blocks run in instance context, so other props are accessible). A block can't be combined with a strategy or `column:`. Sanitize LIKE wildcards manually (built-in strategies handle this automatically):
@@ -189,6 +202,7 @@ end
 
 - Optional props (`prop?`) skip their filter when nil
 - `:in` / `:not_in` strategies also skip when value is nil or empty array
+- Block filters skip on nil but not on an empty collection (the block owns its logic) – guard with `next scope if value.blank?` when reading an array prop
 
 ---
 
@@ -208,13 +222,33 @@ UserSearch.call(sort: "name")        # ASC
 UserSearch.call(sort: "-created_at") # DESC
 ```
 
+### Compound Sorts (tiebreakers)
+
+`then:` adds tiebreak columns that travel with the primary sort and inherit its direction. The `-` prefix flips the whole group:
+
+```ruby
+sort :last_seen_at, then: :email            # ORDER BY last_seen_at, email
+sort :last_name, then: [:first_name, :id]    # multi-column tiebreak
+# call(sort: "-last_name") => last_name DESC, first_name DESC, id DESC
+```
+
+Tiebreak columns aren't independently selectable sorts (don't appear in `sorts`). `then:` takes exactly one primary column and can't combine with a block. A default pointing at a compound sort applies its tiebreakers.
+
 ### Custom Sorts
 
 ```ruby
 sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 ```
 
-Custom sorts cannot use the `-` prefix (direction is baked into the block).
+An arity-1 block bakes its direction in and rejects the `-` prefix. Declare a second parameter to opt into direction – the block receives `(scope, descending)` and `-` becomes valid:
+
+```ruby
+sort(:author_name) do |scope, descending|
+  scope.joins(:author).order("authors.name" => descending ? :desc : :asc)
+end
+# call(sort: "author_name")  => authors.name ASC
+# call(sort: "-author_name") => authors.name DESC
+```
 
 ### Default Sort
 
@@ -223,7 +257,7 @@ sort :name, :created_at, default: "-created_at"
 sort default: "-created_at"   # standalone form, references a declared sort
 ```
 
-Only one default per class; subclasses can override the inherited default. Applied when no sort is provided.
+Only one default per class; subclasses can override the inherited default. Applied when no sort is provided. A `-` default is valid for column sorts, compound sorts, and direction-aware blocks, but not for arity-1 custom blocks.
 
 ---
 
@@ -300,6 +334,30 @@ class UsersController < ApplicationController
   end
 end
 ```
+
+### Two-Param Sort
+
+By default the direction lives inside the sort token (`sort: "-email"`). Many UIs send a separate sort + direction pair (the Rails sortable-header idiom). `sort_param direction:` folds the two into the signed token:
+
+```ruby
+class UserSearch < Dex::Query
+  sort_param direction: :direction
+  sort :email
+end
+# ?user_search[sort]=email&user_search[direction]=desc => sort "-email"
+```
+
+`desc` (case-insensitive) signs the token; `asc`/absent/anything-else leaves it ascending. An invalid combination (e.g. `desc` on a non-direction-aware custom sort) falls back to the default. Inherited by subclasses like `param_key`.
+
+### Custom Coercion
+
+`from_params` coerces strings to typed values with a built-in switch (Integer, Float, Date, Time, DateTime, BigDecimal) and silently nils anything it can't parse. For non-default formats, declare a `coerce:` hook on the prop – it runs before the built-in switch:
+
+```ruby
+prop? :since, Date, coerce: ->(raw) { Date.strptime(raw, "%m/%d/%Y") }
+```
+
+Returning `nil` drops the filter (same as a failed built-in coercion, now under your control). The proc runs at the params boundary only; a malformed value that raises `ArgumentError`/`TypeError` is caught and dropped to `nil`. For `_Array` props the proc runs per element. Validated as callable at declaration; inherited by subclasses.
 
 ---
 
