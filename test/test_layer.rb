@@ -210,6 +210,29 @@ class TestLayer < Minitest::Test
     assert_equal({ a: 1, b: 2 }, ctx.meta)
   end
 
+  def test_meta_persists_across_calls
+    op = Class.new(Dex::Operation) { def perform = nil }.new
+    op.meta(source: "webhook")
+    op.call!
+    op.call! # second call: meta must still be there
+    assert_equal({ source: "webhook" }, op.meta)
+  end
+
+  def test_meta_no_arg_returns_live_hash_readable_in_perform
+    seen = nil
+    op = Class.new(Dex::Operation) do
+      define_method(:perform) { seen = meta[:source] }
+    end.new
+    op.meta(source: "cron").call!
+    assert_equal "cron", seen
+  end
+
+  def test_meta_writable_via_bracket_assignment
+    op = Class.new(Dex::Operation) { def perform = nil }.new
+    op.meta[:key] = "value"
+    assert_equal "value", op.meta[:key]
+  end
+
   # --- ctx.ticketed? ---
 
   def test_ticketed_false_for_sync

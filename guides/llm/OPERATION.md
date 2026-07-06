@@ -499,7 +499,9 @@ op.meta(request_id: "req_abc", ip: "1.2.3.4")
 op.call
 ```
 
-Metadata is frozen on execution start. It is distinct from props — metadata carries operational context (request IDs, IP addresses, feature flags) that should not be part of the operation's typed contract.
+`meta` with no arguments returns the live meta hash, so `perform` can read it (`meta[:request_id]`) and mutate it (`meta[:key] = v`). Meta persists across calls on the same instance – it is not consumed by `call`. Layers see `ctx.meta`, a frozen deep-copied snapshot taken at call start, so mutations during `perform` don't reach layers mid-flight.
+
+Metadata is distinct from props — it carries operational context (request IDs, IP addresses, feature flags) that should not be part of the operation's typed contract.
 
 ---
 

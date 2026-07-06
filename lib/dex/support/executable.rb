@@ -50,8 +50,15 @@ module Dex
       end
     end
 
+    # With no arguments, returns the live meta hash so perform can read it and
+    # mutate it (`meta[:key] = v`). With values, merges them and returns self
+    # for chaining (`op.meta(a: 1).call`). Note that layers see `ctx.meta`, a
+    # frozen deep-copied snapshot taken at call start, so mutations during
+    # perform don't reach layers mid-flight.
     def meta(**values)
       @_dex_meta ||= {}
+      return @_dex_meta if values.empty?
+
       @_dex_meta.merge!(values)
       self
     end
@@ -100,12 +107,12 @@ module Dex
           self.class.pipeline.execute(ctx) { perform }
         end
       ensure
-        # Injection ivars (set by TicketJob / Event::Handler before call!)
-        # are consume-once: clear them so a repeat call on the same instance
-        # gets a fresh execution identity.
+        # Execution identity (set by TicketJob / Event::Handler before call!)
+        # is consume-once: clear it so a repeat call on the same instance gets
+        # a fresh execution id. Meta is NOT cleared - user-attached meta
+        # persists across calls, and perform can read it via `meta`.
         @_dex_execution_id = nil
         @_dex_ticketed = false
-        @_dex_meta = nil
       end
     end
 

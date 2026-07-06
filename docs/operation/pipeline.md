@@ -215,6 +215,8 @@ The `ctx` object (`Dex::Execution`) provides:
 
 `ctx.meta` carries call-site metadata into layers. Set it before calling: `MyOp.new(...).meta(idempotency_key: "wh-123").call`. Both `DirectJob` and `TicketJob` serialize and restore meta across the job boundary. Layers read `ctx.meta` for user-defined concerns – idempotency keys, correlation IDs, priority hints.
 
+Inside `perform`, `meta` with no arguments returns the live meta hash, so the operation can read (`meta[:idempotency_key]`) or mutate (`meta[:key] = v`) its own metadata. Meta persists across repeat calls on the same instance. `ctx.meta` is a frozen deep-copied snapshot taken at call start, so mutating `meta` during `perform` doesn't change what layers already saw.
+
 ### Capturing outcomes
 
 `Dex::Layer` provides `capture_outcome` – a helper that intercepts the result of the inner pipeline (success, business error, or exception), yields it to a block, then re-propagates normally:
