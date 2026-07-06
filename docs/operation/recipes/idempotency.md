@@ -152,7 +152,7 @@ Calling twice with the same args returns the cached result from the first call:
 first  = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # runs
 second = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # replays
 
-first == second  # => true (same payment object round-tripped)
+first.value == second.value  # => true (same payment round-tripped)
 ```
 
 ### Custom key block
@@ -230,7 +230,7 @@ end
 
 ## Variations / notes
 
-- **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key`. A block gives you full control: `once { ctx.meta[:idempotency_key] }` reads from `op.meta(idempotency_key: "wh-123")`.
+- **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key`. A block gives you full control – it runs in the operation's context, so it reads props and metadata directly: `once { meta[:idempotency_key] }` picks up `op.meta(idempotency_key: "wh-123")`.
 - **Expiry** – `expires_in: 24.hours` bypasses the cached record once it's older than the threshold, letting the operation run fresh. Omit for permanent cache.
 - **Ticket vs idempotency** – don't confuse this with [async ticket tracking](/operation/async). Tickets persist every async execution for status polling. Idempotency persists keyed executions to deduplicate repeats. They solve different problems; they can coexist.
 - **Concurrency** – the schema has a unique index on `idempotency_key`. Two concurrent first-calls race on `create!`; the loser hits a uniqueness violation, which you may want to rescue and re-read. Extend `persist` if your workload needs that guarantee.
