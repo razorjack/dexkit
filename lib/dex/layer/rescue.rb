@@ -45,10 +45,24 @@ module Dex
         def rescue_from(*exception_classes, as:, message: nil)
           raise ArgumentError, "rescue_from requires at least one exception class" if exception_classes.empty?
 
-          invalid = exception_classes.reject { |k| k.is_a?(Module) && k <= Exception }
-          if invalid.any?
+          # The layer only rescues StandardError (bare `rescue =>`), so
+          # anything outside it can never be caught. Reject it loudly rather
+          # than silently registering a dead handler.
+          non_standard = exception_classes.reject { |k| k.is_a?(Module) && k <= StandardError }
+          if non_standard.any?
             raise ArgumentError,
-              "rescue_from expects Exception subclasses, got: #{invalid.map(&:inspect).join(", ")}"
+              "rescue_from expects StandardError subclasses, got: #{non_standard.map(&:inspect).join(", ")}. " \
+              "Dex::Operation only rescues StandardError - exceptions outside it (signals, exits) " \
+              "cannot be converted to business errors."
+          end
+
+          # Dex::Error is re-raised by the layer before handlers are consulted,
+          # so a handler for it (or a subclass) is dead too.
+          dex_errors = exception_classes.select { |k| k <= Dex::Error }
+          if dex_errors.any?
+            raise ArgumentError,
+              "rescue_from cannot convert Dex::Error, got: #{dex_errors.map(&:inspect).join(", ")}. " \
+              "Business errors are already results. Declare the code with `error` and use error! instead."
           end
 
           raise ArgumentError, "rescue_from :as must be a Symbol, got: #{as.inspect}" unless as.is_a?(Symbol)

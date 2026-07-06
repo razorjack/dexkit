@@ -412,6 +412,7 @@ end
 ```
 
 - `as:` (required): error code Symbol. `message:` (optional): overrides exception message
+- Only `StandardError` descendants can be registered – the layer rescues `StandardError`, so non-`StandardError` classes (signals, exits) are unrescuable and raise `ArgumentError` at declaration. `Dex::Error` (and subclasses) also raise: business errors are already results, use `error`/`error!`
 - Original exception preserved in `err.details[:original]`
 - Subclass exceptions match parent handlers; the most specific matching handler wins regardless of declaration order. Re-declaring the same exception class overrides the earlier handler
 - Converted errors trigger transaction rollback and become `Err` in `call` (consistent with `error!`)

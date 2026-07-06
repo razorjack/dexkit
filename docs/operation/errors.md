@@ -129,6 +129,7 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 ### Behavior
 
 - The original exception is available in `details[:original]`
+- Only `StandardError` descendants can be registered. The layer rescues `StandardError`, so signals and other non-`StandardError` exceptions can never be caught – declaring them raises `ArgumentError`. `Dex::Error` (and subclasses) also raise: business errors are already results, so declare the code with `error` and use `error!` instead
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
 - Unregistered exceptions propagate normally
 - Works naturally with `call` and transactions

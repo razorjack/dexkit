@@ -23,9 +23,10 @@ class TestDSLValidation < Minitest::Test
   # --- rescue_from ---
 
   def test_rescue_from_rejects_invalid_args
-    assert_raises(ArgumentError, /expects Exception subclasses/) do
+    error = assert_raises(ArgumentError) do
       build_operation { rescue_from String, as: :bad }
     end
+    assert_match(/expects StandardError subclasses/, error.message)
 
     assert_raises(ArgumentError, /must be a Symbol/) do
       build_operation { rescue_from StandardError, as: "not_a_symbol" }
@@ -34,6 +35,20 @@ class TestDSLValidation < Minitest::Test
     assert_raises(ArgumentError, /requires at least one exception class/) do
       build_operation { rescue_from as: :oops }
     end
+  end
+
+  def test_rescue_from_rejects_non_standard_error_classes
+    error = assert_raises(ArgumentError) do
+      build_operation { rescue_from SignalException, as: :signal }
+    end
+    assert_match(/only rescues StandardError/, error.message)
+  end
+
+  def test_rescue_from_rejects_dex_error
+    error = assert_raises(ArgumentError) do
+      build_operation { rescue_from Dex::Error, as: :nope }
+    end
+    assert_match(/cannot convert Dex::Error/, error.message)
   end
 
   def test_rescue_from_accepts_valid_args

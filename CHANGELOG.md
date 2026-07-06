@@ -18,6 +18,7 @@
 
 ### Changed
 
+- **`rescue_from` rejects classes it can never catch** – the layer only rescues `StandardError`, so `rescue_from SignalException, as: :x` was a silently dead declaration; it now raises `ArgumentError` at load. `rescue_from Dex::Error` (or a subclass) also raises – the layer re-raises `Dex::Error` before consulting handlers, so those were dead too, and business errors should be declared with `error` and raised with `error!`. Previously both forms were accepted and never fired.
 - **`error!` validates the code is a Symbol** – calling `error!("not_found")` now raises `ArgumentError` at the call site (previously the String code flowed through into `Dex::Error` and `Err#code`)
 - **Undeclared error code message names the operation** – `error!` with an undeclared code now raises `"Orders::Place called error! with undeclared code :surprise. Declared codes: [...]"` instead of the class-less `"Undeclared error code"`
 - **`success!` rejects a value and keyword attributes together** – `success!(user, name: "x")` now raises `ArgumentError` (previously the value was silently dropped and the attrs hash won)
