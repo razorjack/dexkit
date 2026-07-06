@@ -74,6 +74,10 @@ Async operations serialize the current `Dex::Trace` and restore it when the job 
 
 If no trace exists when the job runs, a fresh one starts automatically.
 
+## Enqueue notification
+
+Every successful enqueue fires an `:operation_enqueued` [instrumentation](/tooling/instrumentation) event with the class, queue, schedule, `ticketed:` flag, and – for ticketed enqueues – the ticket's `execution_id`. For fire-and-forget async (no `ticket_class`), this is the only observable moment in-process, so it's the hook for logging or metrics on enqueue.
+
 ## Two strategies
 
 Async has two strategies, selected automatically based on configuration:

@@ -36,6 +36,7 @@ module Dex
           meta: serialized_meta
         }
         job = job.perform_later(**payload.compact)
+        notify_enqueued(execution_id: nil, ticketed: false)
         Operation::Ticket.new(record: nil, job: job)
       end
 
@@ -57,6 +58,7 @@ module Dex
             meta: serialized_meta
           }
           job = job.perform_later(**payload.compact)
+          notify_enqueued(execution_id: ctx_id, ticketed: true)
           Operation::Ticket.new(record: record, job: job)
         rescue => e
           begin
@@ -66,6 +68,22 @@ module Dex
           end
           raise e
         end
+      end
+
+      # Enqueuing is the only observable moment for fire-and-forget async
+      # (no ticket_class); this notification surfaces it. Payload is built
+      # only when someone is listening.
+      def notify_enqueued(execution_id:, ticketed:)
+        return unless Dex::Instrumentation.interested?(:operation_enqueued)
+
+        Dex::Instrumentation.notify(:operation_enqueued,
+          class: @operation.class,
+          execution_id: execution_id,
+          queue: queue,
+          scheduled_in: scheduled_in,
+          scheduled_at: scheduled_at,
+          ticketed: ticketed,
+          trace_id: Dex::Trace.trace_id)
       end
 
       def apply_options(job_class)

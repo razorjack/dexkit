@@ -390,6 +390,40 @@ class TestOperationAsync < Minitest::Test
     end
   end
 
+  def test_operation_enqueued_notification_direct
+    events = []
+    Dex::Instrumentation.subscribe(:operation_enqueued) { |_, payload| events << payload }
+
+    op = build_async_operation.new(name: "Test")
+    op.async(queue: "low").call
+
+    assert_equal 1, events.size
+    payload = events.first
+    assert_equal op.class, payload[:class]
+    assert_nil payload[:execution_id]
+    refute payload[:ticketed]
+    assert_equal "low", payload[:queue]
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
+  def test_operation_enqueued_notification_ticketed
+    events = []
+    Dex::Instrumentation.subscribe(:operation_enqueued) { |_, payload| events << payload }
+
+    with_ticket_class do
+      op = build_async_operation.new(name: "Test")
+      op.async.call
+    end
+
+    assert_equal 1, events.size
+    payload = events.first
+    assert payload[:ticketed]
+    assert_match(/\Aop_/, payload[:execution_id])
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
   private
 
   # Async operations need named classes (the job payload references the
