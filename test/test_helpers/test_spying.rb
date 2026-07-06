@@ -143,4 +143,38 @@ class TestSpying < Minitest::Test
       assert_equal :exception, spy.last_result.code
     end
   end
+
+  def test_spy_sees_stubbed_calls
+    op = build_operation do
+      prop :name, String
+      def perform = "real"
+    end
+
+    spy_on_operation(op) do |spy|
+      stub_operation(op, returns: "stubbed") do
+        assert_equal "stubbed", op.new(name: "Alice").call!
+      end
+
+      assert spy.called?
+      assert spy.called_with?(name: "Alice")
+      assert spy.last_result.ok?
+      assert_equal "stubbed", spy.last_result.value
+    end
+  end
+
+  def test_spy_sees_stubbed_error_calls
+    op = build_operation { def perform = "real" }
+
+    spy_on_operation(op) do |spy|
+      stub_operation(op, error: :nope) do
+        result = op.new.call
+        assert result.error?
+        assert_equal :nope, result.code
+      end
+
+      assert spy.called?
+      assert spy.last_result.error?
+      assert_equal :nope, spy.last_result.code
+    end
+  end
 end

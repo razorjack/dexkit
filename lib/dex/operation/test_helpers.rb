@@ -63,6 +63,31 @@ module Dex
           stubs.clear
         end
 
+        # Records a stubbed operation call to TestLog, mirroring
+        # _record_from_notification but without emitting a fabricated
+        # instrumentation event.
+        def record_stubbed_call(operation, outcome)
+          klass = operation.class
+          execution_id = Dex::Id.generate("op_")
+          entry = Dex::TestLog::Entry.new(
+            type: "Operation",
+            name: klass.name || klass.to_s,
+            operation_class: klass,
+            params: operation.send(:_params_for_instrumentation),
+            result: outcome,
+            duration: nil,
+            execution_id: execution_id,
+            trace_id: Dex::Trace.trace_id,
+            trace: Dex::Trace.current + [
+              Dex::Trace::Frame::Operation.new(
+                id: execution_id,
+                class_name: klass.name || klass.to_s
+              )
+            ]
+          )
+          Dex::TestLog.record(entry)
+        end
+
         private
 
         def _record_from_notification(payload)
@@ -122,17 +147,26 @@ module Dex
 
       private
 
+      # A stubbed call short-circuits the pipeline, so the real
+      # :operation_finished notification never fires. Rather than fabricate
+      # one (which would lie to real telemetry subscribers), record the
+      # stubbed outcome straight to TestLog so spies and TestLog assertions
+      # still see the call.
       def _test_apply_stub(stub)
         if stub[:error]
           err_opts = stub[:error]
-          case err_opts
+          error = case err_opts
           when Symbol
-            raise Dex::Error.new(err_opts)
+            Dex::Error.new(err_opts)
           when Hash
-            raise Dex::Error.new(err_opts[:code], err_opts[:message], details: err_opts[:details])
+            Dex::Error.new(err_opts[:code], err_opts[:message], details: err_opts[:details])
           end
+          Dex::Operation::TestWrapper.record_stubbed_call(self, Dex::Err.new(error, source: self.class))
+          raise error
         else
-          stub[:returns]
+          value = stub[:returns]
+          Dex::Operation::TestWrapper.record_stubbed_call(self, Dex::Ok.new(value, source: self.class))
+          value
         end
       end
     end

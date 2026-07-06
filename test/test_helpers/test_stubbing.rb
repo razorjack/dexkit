@@ -126,7 +126,7 @@ class TestStubbing < Minitest::Test
     refute performed
   end
 
-  def test_stub_does_not_record_to_test_log
+  def test_stub_records_to_test_log
     op = build_operation { def perform = "real" }
     Dex::TestLog.clear!
 
@@ -134,7 +134,11 @@ class TestStubbing < Minitest::Test
       op.new.call!
     end
 
-    assert Dex::TestLog.empty?
+    refute Dex::TestLog.empty?
+    entry = Dex::TestLog.calls.last
+    assert_equal op, entry.operation_class
+    assert entry.result.ok?
+    assert_equal "fake", entry.result.value
   end
 
   def test_stub_requires_block

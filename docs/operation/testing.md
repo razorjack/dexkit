@@ -120,7 +120,7 @@ stub_operation(Order::SendConfirmation, error: { code: :failed, message: "SMTP d
 end
 ```
 
-Stubs are scoped to the block and automatically cleared afterward.
+Stubs are scoped to the block and automatically cleared afterward. Nesting stubs of the same class restores the outer stub when the inner block exits. Stubbed calls are still recorded to `TestLog`, so spies and TestLog assertions see them with their stubbed result.
 
 ## Spying
 
