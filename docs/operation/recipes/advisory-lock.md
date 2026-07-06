@@ -32,13 +32,13 @@ module Layers
     module DSL
       def advisory_lock(key = nil, timeout: nil, &block)
         lock_key = block || key
-        set(:lock, key: lock_key, timeout: timeout)
+        set(:lock, enabled: true, key: lock_key, timeout: timeout)
       end
     end
 
     def call(ctx, &next_step)
       settings = ctx.operation.class.settings_for(:lock)
-      return next_step.call unless settings[:key]
+      return next_step.call unless settings[:enabled]
 
       options = settings[:timeout] ? { timeout_seconds: settings[:timeout] } : {}
 
