@@ -226,7 +226,7 @@ class PublishPost < Dex::Operation
 end
 ```
 
-- Guards run in declaration order, before `perform`, after `rescue`
+- Guards run in declaration order, before `perform`. They sit above `transaction` and `rescue` in the pipeline, but a guard block that raises is still converted by a matching `rescue_from` (the exception is converted before it leaves the guard layer)
 - All independent guards run – failures are collected, not short-circuited
 - Guard names are auto-declared as error codes (no separate `error :unauthorized` needed)
 - Same error code usable with `error!` in `perform`

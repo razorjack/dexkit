@@ -103,13 +103,29 @@ module Dex
         guards = Guard.definitions(ctx.operation.class)
         return next_step.call if guards.empty?
 
-        failures = evaluate(ctx)
+        failures = evaluate_with_rescue(ctx)
         unless failures.empty?
           first = failures.first
           ctx.operation.send(:error!, first[:guard], first[:message], details: failures)
         end
 
         next_step.call
+      end
+
+      # A guard block that raises is still subject to rescue_from: the
+      # exception is converted before it leaves the guard layer. Rescue sits
+      # below Guard in the pipeline, so it would never see a guard-block
+      # exception otherwise. Only the pipeline path converts; callable /
+      # callable? / explain evaluate raw by design.
+      def evaluate_with_rescue(ctx)
+        evaluate(ctx)
+      rescue Dex::Error
+        raise
+      rescue => e
+        handler = Layer::Rescue.handler_for(ctx.operation.class, e)
+        raise unless handler
+
+        raise Layer::Rescue.convert(e, handler)
       end
 
       def evaluate(ctx)

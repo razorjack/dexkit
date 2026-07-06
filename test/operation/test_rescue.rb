@@ -222,6 +222,48 @@ class TestOperationRescue < Minitest::Test
     assert_equal :callback_failure, err.code
   end
 
+  # Guard-block exceptions
+
+  def test_converts_guard_block_exception
+    op = build_operation do
+      rescue_from RuntimeError, as: :oops
+      guard(:risky, "risky") { raise "guard blew up" }
+      def perform = "ok"
+    end
+    result = op.new.call
+    assert result.error?
+    assert_equal :oops, result.code
+    assert_instance_of RuntimeError, result.details[:original]
+  end
+
+  def test_guard_block_exception_without_handler_propagates_raw
+    op = build_operation do
+      guard(:risky, "risky") { raise "guard blew up" }
+      def perform = "ok"
+    end
+    assert_raises(RuntimeError) { op.new.call! }
+  end
+
+  # Lock-acquisition exceptions
+
+  def test_converts_lock_exception
+    Dex.configure { |c| c.transaction_adapter = :active_record }
+    model = TestModel.create!(name: "Lock")
+    op = build_operation do
+      rescue_from ActiveRecord::RecordNotFound, as: :vanished
+      prop :record, _Ref(TestModel, lock: true)
+      def perform = record
+    end
+    # Delete the row after coercion but before lock! runs.
+    op_instance = op.new(record: model.id)
+    model.delete
+    result = op_instance.call
+    assert result.error?
+    assert_equal :vanished, result.code
+  ensure
+    Dex.configure { |c| c.transaction_adapter = nil }
+  end
+
   # Validation
 
   def test_rescue_from_requires_at_least_one_class

@@ -282,7 +282,7 @@ Guards run right after `result`, before transactions:
 trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
-Guard failures are caught by `result` (normal `error!` behavior). If a guard block itself raises, `rescue` still applies because it wraps the inner pipeline. Callbacks don't fire when a guard fails – the operation was rejected, not attempted.
+Guard failures are caught by `result` (normal `error!` behavior). If a guard block itself raises, `rescue_from` still applies – the exception is converted to the mapped error before it leaves the guard layer, so it comes back as an `Err` just like an exception from `perform`. Callbacks don't fire when a guard fails – the operation was rejected, not attempted.
 
 ## DSL validation
 

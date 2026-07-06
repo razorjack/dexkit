@@ -340,13 +340,22 @@ class TestOperationGuards < Minitest::Test
     assert result.error?
     assert_equal :denied, result.code
 
-    # Guard exception propagates (not caught by rescue_from)
+    # Guard exception is converted by a matching rescue_from
     op2 = build_operation do
       rescue_from RuntimeError, as: :guard_error
       guard(:boom) { raise "guard exploded" }
       def perform = "ok"
     end
-    err = assert_raises(RuntimeError) { op2.new.call }
+    result = op2.new.call
+    assert result.error?
+    assert_equal :guard_error, result.code
+
+    # Without a matching handler, it propagates raw
+    op3 = build_operation do
+      guard(:boom) { raise "guard exploded" }
+      def perform = "ok"
+    end
+    err = assert_raises(RuntimeError) { op3.new.call }
     assert_equal "guard exploded", err.message
   end
 

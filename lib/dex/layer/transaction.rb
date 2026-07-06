@@ -90,7 +90,7 @@ module Dex
         adapter = transaction_adapter(ctx)
         interceptor = nil
         adapter.wrap do
-          acquire_ref_locks(ctx)
+          acquire_ref_locks_with_rescue(ctx)
           interceptor = Dex::HaltInterceptor.new { yield }
           raise adapter.rollback_exception_class if interceptor.error?
 
@@ -104,6 +104,22 @@ module Dex
       # operations lock overlapping rows. lock! also reloads, so perform
       # sees fresh data under the lock. Instances passed directly by the
       # caller are re-locked too.
+      # lock! can raise (e.g. ActiveRecord::RecordNotFound if the row vanished
+      # between find and lock). A matching rescue_from converts it before it
+      # leaves the transaction layer, rolling the transaction back. Rescue
+      # sits below Transaction in the pipeline, so it never sees these
+      # otherwise.
+      def acquire_ref_locks_with_rescue(ctx)
+        acquire_ref_locks(ctx)
+      rescue Dex::Error
+        raise
+      rescue => e
+        handler = Layer::Rescue.handler_for(ctx.operation.class, e)
+        raise unless handler
+
+        raise Layer::Rescue.convert(e, handler)
+      end
+
       def acquire_ref_locks(ctx)
         operation = ctx.operation
         return unless operation.class.respond_to?(:literal_properties)
