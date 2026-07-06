@@ -11,6 +11,13 @@ module Dex
         inherited_list(klass, :@_declared_errors).uniq
       end
 
+      # The declared message for a code, nearest definition winning. nil when
+      # the code was declared without a message.
+      def self.error_message(klass, code)
+        inherited_list(klass, :@_declared_error_messages) { |h| [h] }
+          .reduce({}, :merge)[code]
+      end
+
       # Human-readable class label for error messages; anonymous classes
       # fall back to their nearest named ancestor.
       def self.source_label(klass)
@@ -23,13 +30,26 @@ module Dex
         end
 
         def error(*codes)
+          message = codes.pop if codes.last.is_a?(String)
+
           invalid = codes.reject { |c| c.is_a?(Symbol) }
           if invalid.any?
             raise ArgumentError, "error codes must be Symbols, got: #{invalid.map(&:inspect).join(", ")}"
           end
 
+          if message && codes.size != 1
+            raise ArgumentError,
+              "error with a message takes exactly one code, got: #{codes.map(&:inspect).join(", ")}. " \
+              "Declare messages one code at a time."
+          end
+
           @_declared_errors ||= []
           @_declared_errors.concat(codes)
+
+          if message
+            @_declared_error_messages ||= {}
+            @_declared_error_messages[codes.first] = message
+          end
         end
       end
 
@@ -48,6 +68,10 @@ module Dex
               "Declared codes: #{declared.inspect}. Declare it with `error #{code.inspect}` " \
               "or use a declared code."
           end
+
+          # Fall back to the message declared alongside the code (error :code,
+          # "message"), before Dex::Error's own nil -> code.to_s fallback.
+          message ||= Result.error_message(self.class, code)
 
           throw(:_dex_halt, Dex::Halt.new(type: :error, error_code: code, error_message: message,
             error_details: details))

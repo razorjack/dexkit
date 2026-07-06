@@ -224,7 +224,7 @@ end
 
 ## Guards auto-declare errors
 
-A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. The guard code is also usable with `error!` in `perform`:
+A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. It also carries the guard's message, so `error!(:guard_code)` from `perform` inherits the guard's copy. The guard code is usable with `error!` in `perform`:
 
 ```ruby
 guard :unauthorized do

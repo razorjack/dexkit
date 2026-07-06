@@ -94,6 +94,23 @@ end
 
 When error codes are declared, calling `error!` with an undeclared code raises `ArgumentError` immediately – a programming mistake caught at runtime. If no codes are declared, any code is allowed.
 
+### Default messages
+
+Declare a default message alongside a code so `error!(:code)` doesn't have to repeat the copy at every call site:
+
+```ruby
+class Order::Refund < Dex::Operation
+  error :not_found, "No such order"
+  error :already_refunded, "This order was already refunded"
+
+  def perform
+    error!(:not_found) # message defaults to "No such order"
+  end
+end
+```
+
+An explicit message at the call site (`error!(:not_found, "…")`) still wins. A subclass redeclaring the code with a new message overrides the inherited one. Messages are declared one code at a time – `error :a, :b, "msg"` raises `ArgumentError`. The multi-code form `error :a, :b` (no message) is unchanged.
+
 See also [Contracts](/operation/contracts) for introspecting declared errors.
 
 ## rescue_from

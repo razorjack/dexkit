@@ -146,9 +146,10 @@ success _Nilable(_Ref(User))   # perform may return a User or nil
 
 ```ruby
 error :email_taken, :invalid_email
+error :not_found, "No such order"   # optional default message
 ```
 
-Both inherit from parent class. Without `error` declaration, any code is accepted.
+A trailing String is a default message for that code, used by `error!(:code)` when no message is passed (an explicit `error!` message still wins; a subclass redeclaring the code overrides the message). A message takes exactly one code — `error :a, :b, "msg"` raises. Both inherit from parent class. Without `error` declaration, any code is accepted. Guards auto-declare their code with their message, so `error!(:guard_code)` inherits the guard's copy.
 
 **Introspection:** `MyOp.contract` returns a frozen `Data` with `params`, `success`, `errors`, `guards` fields. Supports pattern matching and `to_h`.
 

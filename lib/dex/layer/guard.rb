@@ -65,7 +65,11 @@ module Dex
           Guard.send(:register, self, GuardDefinition.new(name: code, message: message, requires: requires,
             block: block))
 
-          error(code) if respond_to?(:error)
+          # Auto-declare the error code, carrying the guard's message so
+          # error!(:guard_code) from perform inherits the guard's copy.
+          if respond_to?(:error)
+            message ? error(code, message) : error(code)
+          end
         end
 
         def callable(**kwargs)
