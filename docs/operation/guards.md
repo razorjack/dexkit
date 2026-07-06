@@ -237,6 +237,8 @@ def perform
 end
 ```
 
+Because a guard declares an error code, adding your first guard switches `error!` into strict mode – from then on `error!` rejects any undeclared code. See [Errors](/operation/errors#declared-error-codes).
+
 ## Contract introspection
 
 Guard codes appear in both `contract.errors` and `contract.guards`:

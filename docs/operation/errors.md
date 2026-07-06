@@ -87,12 +87,19 @@ class Employee::Onboard < Dex::Operation
   error :email_taken, :invalid_email
 
   def perform
-    error!(:email_takn)  # => ArgumentError: Undeclared error code: :email_takn
+    error!(:email_takn)
+    # => ArgumentError: Employee::Onboard called error! with undeclared
+    #    code :email_takn. Declared codes: [:email_taken, :invalid_email].
+    #    Declare it with `error :email_takn` or use a declared code.
   end
 end
 ```
 
 When error codes are declared, calling `error!` with an undeclared code raises `ArgumentError` immediately – a programming mistake caught at runtime. If no codes are declared, any code is allowed.
+
+::: warning Declaring your first code switches `error!` to strict mode
+`error!` accepts any code until the operation declares its first error code – or its first guard, since guards auto-declare their name as a code. From that point on, `error!` rejects any undeclared code. So adding a guard, or one `error :x` declaration, can make previously-fine `error!(:ad_hoc)` calls start raising `ArgumentError`. Declare every code the operation uses.
+:::
 
 ### Default messages
 
