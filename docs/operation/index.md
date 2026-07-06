@@ -61,7 +61,7 @@ class Employee::BadgeLabel < Dex::Operation
   end
 end
 
-Employee::BadgeLabel.new(first: "John", last: "Doe").call  # => "John Doe"
+Employee::BadgeLabel.new(first: "John", last: "Doe").call!  # => "John Doe"
 ```
 
 You can also halt early with `success!` or `error!` – see [Error Handling](/operation/errors) for the full story.

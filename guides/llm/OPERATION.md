@@ -994,7 +994,7 @@ class Shipping::Estimate < Dex::Func
   end
 end
 
-plan = Shipping::Estimate.new(cart: cart, destination: "DE").call
+plan = Shipping::Estimate.new(cart: cart, destination: "DE").call!
 ```
 
 **Tandem pattern — Func decides, Operation executes:**
@@ -1002,7 +1002,7 @@ plan = Shipping::Estimate.new(cart: cart, destination: "DE").call
 ```ruby
 plan = Shipping::Estimate.new(
   cart: cart, destination: address.country
-).call
+).call!
 Shipping::Arrange.new(plan: plan, order: order).call  # Operation with transaction
 ```
 
