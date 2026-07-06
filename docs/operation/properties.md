@@ -25,7 +25,7 @@ Order::SendConfirmation.new(
 ).call
 ```
 
-Missing or wrongly-typed properties raise `Literal::TypeError` immediately – you never enter `perform` with bad inputs.
+Bad inputs are rejected immediately – you never enter `perform` with them. A missing required property raises `ArgumentError: missing keyword: :name` (plain Ruby keyword enforcement); a wrongly-typed value raises `Literal::TypeError`.
 
 ## Optional properties
 

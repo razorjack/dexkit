@@ -77,7 +77,7 @@ When an operation is instantiated, context-mapped props resolve in this order:
 1. **Explicit kwarg** – `Order::Place.new(customer: admin).call` always wins
 2. **Ambient context** – `Dex.context[:current_customer]`
 3. **Prop default** – if `prop?` or `default:`
-4. **Nothing** – `Literal::TypeError` for required props
+4. **Nothing** – `ArgumentError: missing keyword` for required props
 
 This makes tests trivial – just pass everything explicitly, no `Dex.with_context` needed:
 
