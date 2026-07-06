@@ -51,6 +51,13 @@ class TestOperationProps < Minitest::Test
     assert_raises(ArgumentError) do
       build_operation { prop :props_to_h, String }
     end
+
+    # after_commit is the transaction layer's deferral hook
+    error = assert_raises(ArgumentError) do
+      build_operation { prop :after_commit, String }
+    end
+    assert_includes error.message, ":after_commit"
+    assert_includes error.message, "is reserved"
   end
 
   def test_reserved_perform_name_raises

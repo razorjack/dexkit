@@ -17,7 +17,7 @@ require_relative "operation/async_wrapper"
 
 module Dex
   class Operation
-    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize props_to_h].to_set.freeze
+    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize props_to_h after_commit].to_set.freeze
 
     # Opts into _Ref(lock: true) props. Row locks are acquired when the
     # operation's transaction opens (see Layer::Transaction). Only Operation
