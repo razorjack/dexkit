@@ -1,5 +1,5 @@
 ---
-description: Minitest helpers for Dex::Operation — execution helpers, outcome assertions, contract verification, stubs, and spies.
+description: Minitest helpers for Dex::Operation — execution helpers, outcome assertions, guard assertions, stubs, and spies.
 ---
 
 # Testing

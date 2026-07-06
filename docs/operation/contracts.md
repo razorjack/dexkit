@@ -148,7 +148,7 @@ Success types also inherit – a child class can override the parent's success t
 Contracts are useful for:
 
 - **Documentation** – describe intent at the class level, not just in comments
-- **Testing** – assert the contract without calling the operation (see [Testing](/operation/testing#contract-assertions))
+- **Testing** – assert the contract without calling the operation by reading `MyOp.contract` directly in a test
 - **Tooling** – build admin panels, API docs, or monitoring dashboards from contract data
 - **Export** – serialize contracts as hashes or JSON Schema for external tools (see [Registry & Export](/tooling/registry))
 - **LLM integration** – turn operations and queries into LLM-callable tools (see [Tool](/tool/))

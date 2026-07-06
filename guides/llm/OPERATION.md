@@ -880,9 +880,9 @@ class CreateUserTest < Minitest::Test
   testing CreateUser
 
   def test_contract
-    assert_params(:name, :email, :role)
-    assert_success_type(Dex::RefType.new(User))
-    assert_error_codes(:email_taken, :invalid_email)
+    contract = CreateUser.contract
+    assert_equal %i[name email role], contract.params.keys
+    assert_equal %i[email_taken invalid_email], contract.errors
   end
 
   def test_creates_user
