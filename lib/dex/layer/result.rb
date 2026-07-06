@@ -85,7 +85,7 @@ module Dex
 
         klass = ctx.operation.class
         raise ArgumentError,
-          "#{klass.name || klass.superclass.name} declared `success #{success_type.inspect}` but returned #{value.class}"
+          "#{Result.source_label(klass)} declared `success #{success_type.inspect}` but returned #{value.class}"
       end
     end
   end
