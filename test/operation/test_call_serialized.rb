@@ -84,6 +84,28 @@ class TestOperationCallSerialized < Minitest::Test
     assert_equal :nope, result.code
   end
 
+  # call_serialized! (strict variant)
+
+  def test_bang_returns_raw_value_on_success
+    op = operation(params: { name: String }) { name }
+    assert_equal "Alice", op.call_serialized!("name" => "Alice")
+  end
+
+  def test_bang_raises_on_declared_error
+    op = build_operation do
+      error :nope
+      def perform = error!(:nope, "no")
+    end
+
+    err = assert_raises(Dex::Error) { op.call_serialized!({}) }
+    assert_equal :nope, err.code
+  end
+
+  def test_bang_raises_on_unknown_keys
+    op = operation(params: { count: Integer }) { count }
+    assert_raises(ArgumentError) { op.call_serialized!("count" => 1, "typo" => 2) }
+  end
+
   def test_ambient_context_still_applies
     op = build_operation do
       prop :user_id, Integer

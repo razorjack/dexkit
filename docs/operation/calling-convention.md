@@ -43,7 +43,14 @@ Order::Place.call_serialized("customer" => 42, "product" => 7, "quantity" => 2)
 
 Symbol keys work too, and keys not in the input are left to fall through to ambient context or prop defaults. Invalid values raise `Literal::TypeError`, the same failure mode as passing bad kwargs to `.call`. Useful for generic "execute by name from JSON" dispatch – admin tooling, replay-from-log, webhook endpoints.
 
-The same method exists on `Dex::Func`.
+`call_serialized!` is the strict twin: it returns the raw value or raises `Dex::Error`, mirroring the `call` / `call!` duality (same coercion and unknown-key rules):
+
+```ruby
+Order::Place.call_serialized!("customer" => 42, "product" => 7)
+# => raw value, or raises Dex::Error
+```
+
+Both methods exist on `Dex::Func` too.
 
 ## Fire-and-forget warning
 

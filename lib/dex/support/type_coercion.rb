@@ -28,6 +28,13 @@ module Dex
         call(**_coerce_present_serialized(hash))
       end
 
+      # Strict twin of call_serialized: returns the raw value or raises
+      # Dex::Error, mirroring the call / call! duality. Same coercion and
+      # unknown-key rules as call_serialized.
+      def call_serialized!(hash)
+        call!(**_coerce_present_serialized(hash))
+      end
+
       private
 
       def _find_ref_type(type)

@@ -48,6 +48,7 @@
 
 ### Added
 
+- **`call_serialized!`** – strict twin of `call_serialized` on `Dex::Operation`, `Dex::Func`, and `Dex::Event`. Returns the raw value or raises `Dex::Error`, mirroring the library-wide `call` / `call!` duality, with the same coercion and unknown-key rules.
 - **`Dex::Ok#error`** – returns `nil`, symmetric with `Dex::Err#error`, so uniform handling like `result.error&.code` works on both branches without a `NoMethodError` on the success path.
 - **`meta` is readable inside `perform`** – `meta` with no arguments now returns the live meta hash, so an operation can read (`meta[:request_id]`) and mutate (`meta[:key] = v`) its own metadata. With values it still merges and returns self for chaining (`op.meta(a: 1).call`).
 - **Query `sort default:` standalone form** – `sort default: "-created_at"` (no new columns) sets the default referencing an already-declared sort. Previously the default could only be set while declaring at least one new sort column, so a subclass that just wanted a different default had to declare a throwaway column

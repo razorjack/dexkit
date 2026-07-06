@@ -16,7 +16,7 @@ Each primitive is independently useful. Pick the one that solves your problem. T
 | [Dex::Instrumentation](/tooling/instrumentation) | Lightweight pub/sub for operation, event, and handler activity | Custom logs, metrics, OpenTelemetry bridges, debug overlays |
 | [Dex::Event.reconstruct](/event/custom-dispatch) | Rebuild a frozen event from serialized payload + metadata | Custom queue consumers, event replay, snapshot restore |
 | [Dex::Event.dispatch_received](/event/custom-dispatch) | Run handlers without triggering publish-side hooks | Custom consumers that ingest events from elsewhere |
-| [.call_serialized](/operation/calling-convention#call-serialized) | Execute Operation or Func from a string-keyed hash | Webhook endpoints, generic admin tooling, replay-from-log |
+| [.call_serialized / .call_serialized!](/operation/calling-convention#call-serialized) | Execute Operation or Func from a string-keyed hash (safe or strict) | Webhook endpoints, generic admin tooling, replay-from-log |
 | [Dex.configuration.service_name](/guide/installation) | Service identity for log context and outcome enrichment | Multi-service log correlation, trace metadata |
 | [Frame::External](/operation/tracing#external-frames) | Generic trace frame for opaque external invocations | Webhooks, scheduled batches, third-party API calls |
 
