@@ -546,15 +546,17 @@ Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref
 When `ticket_class` is configured, Dex creates a ticket record in the database and uses `TicketJob` to track execution status. Without `ticket_class`, Dex uses `DirectJob` — params are serialized directly into the job payload.
 
 ```ruby
-ticket.id              # execution_id (the "op_..." string)
+ticket.id              # record PK (record.id — integer, UUID, etc.)
+ticket.execution_id    # the "op_..." string (record.execution_id)
 ticket.operation_name  # operation class name
 ticket.status          # "pending"/"running"/"completed"/"error"/"failed"
 ticket.recorded?       # true if ticket_class was configured
 ticket.pending?        # status predicates
 ticket.terminal?       # completed? || error? || failed?
 ticket.reload          # calls record.reload, returns self
-ticket.to_param        # id.to_s (Rails path helpers)
-ticket.as_json         # { "id": ..., "name": ..., "status": ..., "result"?: ..., "error"?: ... }
+ticket.to_param        # record.to_param (Rails path helpers)
+ticket.as_json         # { "id": ..., "execution_id": ..., "name": ...,
+                       #   "status": ..., "result"?: ..., "error"?: ... }
 ```
 
 `Ticket.from_record(record)` constructs from any ticket record (for polling endpoints/dashboards).

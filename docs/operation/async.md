@@ -116,7 +116,8 @@ See [Installation](/guide/installation#ticket-tracking-optional) for setting up 
 ```ruby
 ticket = Order::Fulfill.new(order_id: 123).async.call
 
-ticket.id              # => "op_01J5..."
+ticket.id              # => record PK (integer, UUID, ... from record.id)
+ticket.execution_id    # => "op_01J5..." (the execution id string)
 ticket.operation_name  # => "Order::Fulfill"
 ticket.status          # => "pending"
 ticket.job             # => the enqueued ActiveJob instance
@@ -160,7 +161,8 @@ Ready-made JSON for polling endpoints:
 ```ruby
 render json: ticket
 # => {
-#   "id": "op_01J5...",
+#   "id": 42,
+#   "execution_id": "op_01J5...",
 #   "name": "Order::Fulfill",
 #   "status": "completed",
 #   "result": { ... }

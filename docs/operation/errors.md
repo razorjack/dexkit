@@ -205,7 +205,7 @@ begin
   ticket.wait!(3.seconds)
 rescue Dex::Timeout => e
   e.timeout        # => 3.0
-  e.ticket_id      # => "op_01J5..."
+  e.ticket_id      # => the ticket record's PK (from ticket.id)
   e.operation_name # => "Order::Fulfill"
 end
 ```
