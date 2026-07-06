@@ -14,6 +14,10 @@ module Dex
 
     def value! = @value
 
+    # Symmetric with Err#error, so uniform handling like `result.error&.code`
+    # works on both branches without a NoMethodError on the success path.
+    def error = nil
+
     def deconstruct
       [@value]
     end

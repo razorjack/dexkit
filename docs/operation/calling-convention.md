@@ -105,7 +105,10 @@ result.ok?     # => true
 result.error?  # => false
 result.value   # => the return value from perform
 result.value!  # => same as .value (just returns it)
+result.error   # => nil (symmetric with Err#error)
 ```
+
+`Ok` and `Err` both respond to `error`, so uniform handling like `result.error&.code` works on either branch without a `NoMethodError` on the success path.
 
 ## Err
 

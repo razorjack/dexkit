@@ -366,14 +366,18 @@ result = CreateUser.new(email: "a@b.com", name: "Alice").call
 # Ok
 result.ok?     # => true
 result.value   # => User instance
+result.error   # => nil (symmetric with Err#error)
 
 # Err
 result.error?  # => true
+result.error   # => the Dex::Error
 result.code    # => :email_taken
 result.message # => "email_taken"
 result.details # => nil or Hash
 result.value!  # re-raises Dex::Error
 ```
+
+Both `Ok` and `Err` respond to `error`, so `result.error&.code` works on either branch.
 
 **Pattern matching:**
 

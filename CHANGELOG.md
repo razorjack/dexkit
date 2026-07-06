@@ -48,6 +48,7 @@
 
 ### Added
 
+- **`Dex::Ok#error`** – returns `nil`, symmetric with `Dex::Err#error`, so uniform handling like `result.error&.code` works on both branches without a `NoMethodError` on the success path.
 - **`meta` is readable inside `perform`** – `meta` with no arguments now returns the live meta hash, so an operation can read (`meta[:request_id]`) and mutate (`meta[:key] = v`) its own metadata. With values it still merges and returns self for chaining (`op.meta(a: 1).call`).
 - **Query `sort default:` standalone form** – `sort default: "-created_at"` (no new columns) sets the default referencing an already-declared sort. Previously the default could only be set while declaring at least one new sort column, so a subclass that just wanted a different default had to declare a throwaway column
 - **Handler `to_h` exports the retry wait** – `retry_wait: 10` for a numeric wait, `retry_wait: "custom"` for a Proc; omitted when retries use the default exponential backoff. Previously introspection could not distinguish backoff strategies

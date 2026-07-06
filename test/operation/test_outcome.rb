@@ -16,6 +16,20 @@ class TestOperationOutcome < Minitest::Test
     assert_equal({ id: 1, name: "Test" }, ok.value!)
   end
 
+  def test_ok_error_is_nil
+    ok = Dex::Ok.new(42)
+    assert_nil ok.error
+    # Uniform handling works across both branches
+    assert_nil ok.error&.code
+  end
+
+  def test_err_error_is_the_error
+    error = Dex::Error.new(:not_found)
+    err = Dex::Err.new(error)
+    assert_same error, err.error
+    assert_equal :not_found, err.error&.code
+  end
+
   def test_ok_deconstruct_keys_with_hash
     ok = Dex::Ok.new({ id: 1, name: "Test" })
 
