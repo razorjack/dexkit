@@ -144,7 +144,39 @@ class TestOperationAsync < Minitest::Test
         async in: 300, at: Time.now + 3600
       end
     end
-    assert_match(/in: or at:, not both/, err.message)
+    assert_match(/both in: and at:/, err.message)
+  end
+
+  def test_async_dsl_rejects_in_and_at_across_declarations
+    err = assert_raises(ArgumentError) do
+      build_async_operation do
+        async in: 300
+        async at: Time.now + 3600
+      end
+    end
+    assert_match(/merge across async declarations/, err.message)
+  end
+
+  def test_async_child_at_conflicts_with_parent_in
+    parent = build_async_operation do
+      async in: 300
+    end
+
+    err = assert_raises(ArgumentError) do
+      Class.new(parent) { async at: Time.now + 3600 }
+    end
+    assert_match(/both in: and at:/, err.message)
+  end
+
+  def test_async_child_can_clear_inherited_in_with_nil
+    parent = build_async_operation do
+      async in: 300
+    end
+
+    at = Time.now + 3600
+    child = Class.new(parent) { async in: nil, at: at }
+    assert_equal at, child.settings_for(:async)[:at]
+    assert_nil child.settings_for(:async)[:in]
   end
 
   def test_async_runtime_rejects_in_and_at_together

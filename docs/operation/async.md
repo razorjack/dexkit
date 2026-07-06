@@ -49,6 +49,8 @@ Order::SendConfirmation.new(order_id: 123).async.call
 Order::SendConfirmation.new(order_id: 123).async(queue: "urgent").call
 ```
 
+`in:` and `at:` are mutually exclusive. Because async settings merge across every `async` declaration and inherited defaults, `async in: 5.minutes` followed by `async at: 1.hour.from_now` (or a parent `in:` and a child `at:`) conflict once merged and raise `ArgumentError` at declaration. A class default plus a runtime option that collide raise at the `.async(...)` call. Pass `in: nil` (or `at: nil`) to clear an inherited value.
+
 ## Serialization
 
 All properties must be JSON-serializable for async execution. dexkit validates this at enqueue time – non-serializable properties raise `ArgumentError` immediately, not when the job runs.

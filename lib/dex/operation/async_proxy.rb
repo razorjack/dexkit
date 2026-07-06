@@ -91,16 +91,16 @@ module Dex
           "Assign the class to a constant first."
       end
 
-      # Same-call conflicts are caught at declaration time by
-      # AsyncWrapper.validate_schedule!; this catches the cross-level case
-      # where a class-level default and a runtime option collide.
+      # Merged-declaration conflicts are caught at declaration time by
+      # AsyncWrapper.validate_merged_schedule!; this catches the cross-level
+      # case where a class-level default and a runtime option collide.
       def validate_schedule_conflict!
         return unless scheduled_at && scheduled_in
 
         raise ArgumentError,
           "async schedule conflict for #{@operation.class.name || @operation.class}: " \
           "both in: and at: are set (class-level async defaults merge with runtime options). " \
-          "Use only one."
+          "Use only one; pass in: nil (or at: nil) to clear the class-level default."
       end
 
       def validate_ticket_class!
