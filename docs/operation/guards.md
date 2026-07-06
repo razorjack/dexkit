@@ -276,6 +276,17 @@ end
 # Both guards run: :unauthorized first, then :already_shipped
 ```
 
+A subclass can redeclare an inherited guard to override it. The child's block replaces the parent's, and the guard keeps the parent's evaluation position – it isn't moved to the end:
+
+```ruby
+class Order::Cancel < Operation
+  # Override the inherited :unauthorized guard with different logic
+  guard :unauthorized do
+    !user.admin? && !user.support?
+  end
+end
+```
+
 ## Pipeline position
 
 Guards run right after `result`, before transactions:
@@ -293,4 +304,4 @@ Guard failures are caught by `result` (normal `error!` behavior). If a guard blo
 - **code** must be a Symbol
 - **block** is required
 - **`requires:`** must reference previously declared guard names (typos and forward references raise `ArgumentError`)
-- Duplicate guard names raise `ArgumentError`
+- Duplicate guard names within one class raise `ArgumentError`. A subclass may redeclare an inherited guard to override it – it keeps the parent's position

@@ -189,6 +189,48 @@ class TestOperationGuards < Minitest::Test
     assert_equal "ok", parent.new.call!
   end
 
+  def test_child_overrides_inherited_guard
+    parent = build_operation do
+      guard(:limit) { true } # parent: always fails
+      guard(:other) { false }
+      def perform = "ok"
+    end
+    child = build_operation(parent: parent) do
+      guard(:limit) { false } # child: now passes
+    end
+
+    # Child's block wins, keeping the parent's evaluation position.
+    assert_equal "ok", child.new.call!
+
+    names = Dex::Layer::Guard.definitions(child).map(&:name)
+    assert_equal %i[limit other], names # declared once, parent position kept
+    assert_equal 1, child.contract.guards.count { |g| g[:name] == :limit }
+  end
+
+  def test_duplicate_guard_within_one_class_raises
+    error = assert_raises(ArgumentError) do
+      build_operation do
+        guard(:dup) { true }
+        guard(:dup) { false }
+      end
+    end
+    assert_match(/duplicate guard name :dup/, error.message)
+  end
+
+  def test_guard_can_require_overridden_inherited_guard
+    parent = build_operation do
+      guard(:base) { false } # passes
+      def perform = "ok"
+    end
+    child = build_operation(parent: parent) do
+      guard(:base) { false }                  # override, still passes
+      guard(:dependent, requires: :base) { true }
+    end
+
+    err = assert_raises(Dex::Error) { child.new.call! }
+    assert_equal :dependent, err.code
+  end
+
   # callable / callable?
 
   def test_callable

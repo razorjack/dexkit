@@ -5,8 +5,14 @@ module Dex
     class Guard < Layer
       GuardDefinition = Data.define(:name, :message, :requires, :block)
 
+      # Deduplicates by name, with a child's redeclaration replacing the
+      # parent's in place (keeping the parent's evaluation position). Ruby
+      # hashes preserve the original key position on update, and inherited_list
+      # is parent-first, so `h[g.name] = g` gives exactly in-place override.
       def self.definitions(klass)
         inherited_list(klass, :@_guards)
+          .each_with_object({}) { |g, h| h[g.name] = g }
+          .values
       end
 
       def self.register(klass, definition)
@@ -18,9 +24,12 @@ module Dex
         list << definition
       end
 
+      # Only rejects duplicates within a single class. A subclass may
+      # redeclare an inherited guard to override it (consistent with
+      # rescue_from, settings, and Query filters/sorts).
       def self.validate_unique!(klass, code)
-        all_names = definitions(klass).map(&:name)
-        raise ArgumentError, "duplicate guard name :#{code}" if all_names.include?(code)
+        own_names = (klass.instance_variable_get(:@_guards) || []).map(&:name)
+        raise ArgumentError, "duplicate guard name :#{code}" if own_names.include?(code)
       end
 
       def self.normalize_requires!(klass, code, requires) # rubocop:disable Metrics/MethodLength
