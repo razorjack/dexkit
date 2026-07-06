@@ -477,6 +477,7 @@ Callbacks are always deferred — they run after the outermost operation boundar
 
 - **Transactional operations:** deferred until the DB transaction commits.
 - **Non-transactional operations (including Mongoid-only):** queued in memory, flushed after the operation pipeline completes successfully.
+- **Non-transactional op inside an ambient transaction:** even a `transaction false` op defers to the outermost real commit (Rails 7.2+, adapter present) and drops its callbacks on rollback – it tracks the real transaction boundary, not the op's setting. On older Rails with no ambient transaction, it flushes at pipeline end.
 - **Nested operations:** callbacks queue up and flush once at the outermost successful boundary.
 - **On error (`error!` or exception):** queued callbacks are discarded.
 

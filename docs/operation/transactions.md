@@ -87,6 +87,8 @@ Multiple blocks run in registration order.
 
 **Without a database transaction**, `after_commit` still defers until the operation pipeline succeeds, then runs the block. This includes Mongoid-only apps where no transaction adapter is active.
 
+**Inside an ambient transaction**, even a `transaction false` operation defers its `after_commit` callbacks to the outermost real commit – and drops them on rollback. So an operation with its own transaction disabled, run inside a `ActiveRecord::Base.transaction` you opened yourself, still won't fire its callbacks until that transaction commits. This tracks the real transaction boundary, not the operation's setting. (Rails 7.2+; on older Rails a `transaction false` op with no ambient transaction flushes at pipeline end.)
+
 **Nested operations** work correctly – an inner operation's `after_commit` blocks are deferred until the outermost transaction commits. If the outer transaction rolls back, inner callbacks are discarded too.
 
 ::: warning ActiveRecord requires Rails 7.2+

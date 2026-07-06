@@ -648,7 +648,26 @@ class TestOperationTransaction < Minitest::Test
     assert_equal [:committed], log
   end
 
-  def test_after_commit_ignores_ambient_transaction_on_non_transactional_op
+  def test_after_commit_defers_to_ambient_transaction_on_non_transactional_op
+    log = []
+
+    op = build_operation do
+      transaction false
+
+      define_method(:perform) do
+        after_commit { log << :committed }
+      end
+    end
+
+    ActiveRecord::Base.transaction do
+      op.new.call!
+      assert_empty log # deferred to the ambient commit
+    end
+
+    assert_equal [:committed], log
+  end
+
+  def test_after_commit_dropped_on_ambient_rollback_for_non_transactional_op
     log = []
 
     op = build_operation do
@@ -664,6 +683,6 @@ class TestOperationTransaction < Minitest::Test
       raise ActiveRecord::Rollback
     end
 
-    assert_equal [:committed], log
+    assert_empty log
   end
 end

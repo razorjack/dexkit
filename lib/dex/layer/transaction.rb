@@ -157,14 +157,31 @@ module Dex
         Operation::TransactionAdapter.for(adapter_name)
       end
 
+      # Deferred callbacks fire at the outermost real commit, even when this
+      # operation's own transaction is disabled. Keying off reality (an open
+      # ambient transaction) rather than the op's setting means a
+      # `transaction false` op run inside a user-opened transaction still
+      # drops its after_commit callbacks on rollback.
+      #
+      #   adapter nil                     -> flush now (Mongoid-only apps)
+      #   transaction enabled             -> adapter.after_commit (raises
+      #                                      LoadError on Rails < 7.2)
+      #   transaction disabled, supported -> adapter.after_commit (defers to
+      #                                      the ambient commit if any)
+      #   transaction disabled, older Rails -> flush now
       def flush_deferred(ctx)
         callbacks = Fiber[DEFERRED_CALLBACKS_KEY]
         return if callbacks.empty?
 
         flush = -> { callbacks.each(&:call) }
+        adapter = transaction_adapter(ctx)
+        if adapter.nil?
+          flush.call
+          return
+        end
+
         enabled = ctx.operation.class.settings_for(:transaction).fetch(:enabled, true)
-        adapter = enabled && transaction_adapter(ctx)
-        if adapter
+        if enabled || adapter.after_commit_supported?
           adapter.after_commit(&flush)
         else
           flush.call
