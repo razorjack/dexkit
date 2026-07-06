@@ -28,6 +28,7 @@ module Dex
         elsif superclass.respond_to?(:prop_descriptions) && superclass.prop_descriptions.key?(name)
           _prop_desc_own[name] = nil
         end
+        _reject_unsupported_lock_ref!(name, type)
         options[:reader] = :public unless options.key?(:reader)
         if type.is_a?(Dex::RefType) && !block
           ref = type
@@ -37,6 +38,8 @@ module Dex
       end
 
       def prop?(name, type, kind = :keyword, desc: nil, **options, &block)
+        # Validate the raw type before _Nilable wrapping hides the RefType.
+        _reject_unsupported_lock_ref!(name, type)
         options[:default] = nil unless options.key?(:default)
         if type.is_a?(Dex::RefType) && !block
           ref = type
@@ -58,6 +61,26 @@ module Dex
       end
 
       private
+
+      # Row locks are acquired when the operation's transaction opens, so
+      # lock-flagged refs only make sense on classes with a transaction
+      # pipeline. Only Dex::Operation opts in via SUPPORTS_LOCKED_REFS.
+      def _reject_unsupported_lock_ref!(name, type)
+        return unless _locked_ref_type?(type)
+        return if const_defined?(:SUPPORTS_LOCKED_REFS) && self::SUPPORTS_LOCKED_REFS
+
+        raise ArgumentError,
+          "Property :#{name} uses _Ref(lock: true), which is only supported on " \
+          "Dex::Operation props - row locks are acquired when the operation's " \
+          "transaction opens, and #{self.name || self} has no transaction pipeline."
+      end
+
+      def _locked_ref_type?(type)
+        return type.lock if type.is_a?(Dex::RefType)
+        return _locked_ref_type?(type.type) if type.respond_to?(:type)
+
+        false
+      end
 
       def _prop_optional?(name)
         prop = literal_properties.find { |p| p.name == name }

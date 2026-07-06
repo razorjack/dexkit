@@ -164,23 +164,22 @@ class TestTypesRef < Minitest::Test
   end
 
   # === Lock option tests ===
+  #
+  # coerce never locks - it runs during new(...), before the transaction
+  # opens. Locking happens inside Layer::Transaction (see
+  # test/operation/test_transaction.rb). coerce is a plain find.
 
-  def test_lock_option_calls_lock_on_scope
+  def test_lock_option_does_not_lock_on_coerce
     model = TestModel.create!(name: "Test")
 
-    locked_scope = Minitest::Mock.new
-    locked_scope.expect(:find, model, [model.id])
-
-    TestModel.stub(:lock, locked_scope) do
-      ref = Dex::RefType.new(TestModel, lock: true)
+    ref = Dex::RefType.new(TestModel, lock: true)
+    TestModel.stub(:lock, ->(*) { raise "lock should not be called during coerce" }) do
       result = ref.coerce(model.id)
-
       assert_equal model, result
     end
-    locked_scope.verify
   end
 
-  def test_lock_option_skips_lock_for_instance
+  def test_lock_option_skips_find_for_instance
     model = TestModel.create!(name: "Test")
     ref = Dex::RefType.new(TestModel, lock: true)
     result = ref.coerce(model)
@@ -188,11 +187,22 @@ class TestTypesRef < Minitest::Test
     assert_equal model, result
   end
 
-  def test_lock_option_skips_lock_for_nil
+  def test_lock_option_skips_find_for_nil
     ref = Dex::RefType.new(TestModel, lock: true)
     result = ref.coerce(nil)
 
     assert_nil result
+  end
+
+  def test_lock_ref_rejected_outside_operation
+    [Dex::Func, Dex::Event, Dex::Query].each do |base|
+      error = assert_raises(ArgumentError) do
+        Class.new(base) do
+          prop :record, _Ref(TestModel, lock: true)
+        end
+      end
+      assert_match(/only supported on Dex::Operation/, error.message)
+    end
   end
 
   def test_lock_false_by_default

@@ -47,6 +47,13 @@ module Dex
       end
 
       def call(ctx, &next_step)
+        if declares_ref_locks?(ctx.operation.class) && !transaction_enabled?(ctx)
+          raise ArgumentError,
+            "#{Layer::Result.source_label(ctx.operation.class)} declares _Ref(..., lock: true) " \
+            "props but transactions are disabled - row locks require a transaction. " \
+            "Enable the transaction or drop lock: true."
+        end
+
         outermost = Fiber[DEFERRED_CALLBACKS_KEY].nil?
         Fiber[DEFERRED_CALLBACKS_KEY] = [] if outermost
         snapshot = Fiber[DEFERRED_CALLBACKS_KEY].length
@@ -83,12 +90,54 @@ module Dex
         adapter = transaction_adapter(ctx)
         interceptor = nil
         adapter.wrap do
+          acquire_ref_locks(ctx)
           interceptor = Dex::HaltInterceptor.new { yield }
           raise adapter.rollback_exception_class if interceptor.error?
 
           interceptor.result
         end
         interceptor
+      end
+
+      # Locks every lock-flagged _Ref record in prop-declaration order. A
+      # deterministic order minimizes deadlock risk when concurrent
+      # operations lock overlapping rows. lock! also reloads, so perform
+      # sees fresh data under the lock. Instances passed directly by the
+      # caller are re-locked too.
+      def acquire_ref_locks(ctx)
+        operation = ctx.operation
+        return unless operation.class.respond_to?(:literal_properties)
+
+        operation.class.literal_properties.each do |prop|
+          descriptor = lock_ref_in(prop.type)
+          next unless descriptor
+
+          value = operation.public_send(prop.name)
+          next if value.nil?
+
+          if descriptor[:array]
+            Array(value).each { |record| record&.lock! }
+          else
+            value.lock!
+          end
+        end
+      end
+
+      def declares_ref_locks?(operation_class)
+        return false unless operation_class.respond_to?(:literal_properties)
+
+        operation_class.literal_properties.any? { |prop| lock_ref_in(prop.type) }
+      end
+
+      # Returns { array: bool } when the type carries a lock-flagged RefType,
+      # unwrapping Nilable and Array wrappers; nil otherwise.
+      def lock_ref_in(type, array: false)
+        return { array: array } if type.is_a?(Dex::RefType) && type.lock
+
+        case type
+        when Literal::Types::NilableType then lock_ref_in(type.type, array: array)
+        when Literal::Types::ArrayType then lock_ref_in(type.type, array: true)
+        end
       end
 
       def discard_deferred_after(snapshot)

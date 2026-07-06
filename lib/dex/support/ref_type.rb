@@ -35,8 +35,10 @@ module Dex
       return value if value.is_a?(@model_class)
       return value if value.nil?
 
-      scope = @lock ? @model_class.lock : @model_class
-      scope.find(value)
+      # Never locks here: coerce runs during new(...), before the pipeline
+      # opens its transaction. Lock-flagged refs are locked inside the
+      # transaction by Layer::Transaction instead.
+      @model_class.find(value)
     end
 
     def inspect

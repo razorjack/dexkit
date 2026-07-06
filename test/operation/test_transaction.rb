@@ -260,6 +260,68 @@ class TestOperationTransaction < Minitest::Test
     assert_match(/unknown transaction adapter/, error.message)
   end
 
+  # _Ref(lock: true)
+
+  def test_ref_lock_acquired_inside_transaction
+    model = TestModel.create!(name: "Lock")
+    lock_events = []
+    spy_model = Class.new(TestModel) do
+      define_method(:lock!) do |*args|
+        lock_events << ActiveRecord::Base.connection.transaction_open?
+        super(*args)
+      end
+    end
+
+    op = build_operation do
+      prop :record, _Ref(spy_model, lock: true)
+      define_method(:perform) { record }
+    end
+
+    op.new(record: model.id).call!
+    assert_equal [true], lock_events
+  end
+
+  def test_ref_lock_locks_instance_argument
+    model = TestModel.create!(name: "Lock")
+    locked = []
+    spy_model = Class.new(TestModel) do
+      define_method(:lock!) do |*args|
+        locked << id
+        super(*args)
+      end
+    end
+    instance = spy_model.find(model.id)
+
+    op = build_operation do
+      prop :record, _Ref(spy_model, lock: true)
+      define_method(:perform) { record }
+    end
+
+    op.new(record: instance).call!
+    assert_equal [model.id], locked
+  end
+
+  def test_ref_lock_skips_nil_optional
+    op = build_operation do
+      prop? :record, _Ref(TestModel, lock: true)
+      define_method(:perform) { record }
+    end
+
+    assert_nil op.new(record: nil).call!
+  end
+
+  def test_ref_lock_with_transaction_disabled_raises
+    model = TestModel.create!(name: "x")
+    op = build_operation do
+      transaction false
+      prop :record, _Ref(TestModel, lock: true)
+      define_method(:perform) { record }
+    end
+
+    error = assert_raises(ArgumentError) { op.new(record: model.id).call! }
+    assert_match(/row locks require a transaction/, error.message)
+  end
+
   # after_commit
 
   def test_after_commit_runs_after_transaction_commits

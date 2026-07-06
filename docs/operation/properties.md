@@ -111,7 +111,8 @@ Employee::Update.new(employee: 1, department: nil).call  # works fine
 
 ### Locking refs
 
-Pass `lock: true` to acquire a row lock (`SELECT ... FOR UPDATE`) when fetching:
+Pass `lock: true` to acquire a row lock (`SELECT ... FOR UPDATE`) on the
+referenced record:
 
 ```ruby
 class Order::Debit < Dex::Operation
@@ -122,13 +123,35 @@ class Order::Debit < Dex::Operation
   end
 end
 
-# Executes: Order.lock.find(42)
 Order::Debit.new(order: 42).call
 ```
 
-This is especially useful inside transactions to prevent race conditions.
+The lock is acquired **inside the operation's transaction**, right after it
+opens and before `perform` runs – not during `new(...)`. This is what makes
+the lock actually protect `perform`: a lock taken during construction (before
+the transaction) would be released before the work runs. Records are locked
+via `lock!`, which also reloads them, so `perform` sees fresh data under the
+lock. When several props are lock-flagged, they lock in prop-declaration
+order – a deterministic order that reduces deadlock risk between concurrent
+operations.
 
-`lock: true` requires a model class that responds to `.lock` (ActiveRecord models). Mongoid documents do not support row locks and raise `ArgumentError` at declaration time.
+Instances passed directly are re-locked too, since the caller's copy may be
+stale:
+
+```ruby
+order = Order.find(42)
+Order::Debit.new(order: order).call  # order.lock! runs in the transaction
+```
+
+`lock: true` is only supported on `Dex::Operation` props – it needs a
+transaction pipeline, so `Dex::Func`, `Dex::Event`, and `Dex::Query` reject
+it at declaration. If the operation's transaction is disabled
+(`transaction false`, or no database adapter), declaring a lock-flagged ref
+raises `ArgumentError` at call time: row locks require a transaction.
+
+`lock: true` requires a model class that responds to `.lock` (ActiveRecord
+models). Mongoid documents do not support row locks and raise `ArgumentError`
+at declaration time.
 
 ## Serialization
 
