@@ -15,10 +15,18 @@ module Dex
           { returns: returns }
         end
 
+        # Capture any outer stub so a nested stub of the same class restores
+        # it on exit instead of clearing it (which would expose the real
+        # operation to the outer block).
+        previous = Dex::Operation::TestWrapper.find_stub(klass)
         Dex::Operation::TestWrapper.register_stub(klass, **opts)
         yield
       ensure
-        Dex::Operation::TestWrapper.clear_stub(klass)
+        if previous
+          Dex::Operation::TestWrapper.register_stub(klass, **previous)
+        else
+          Dex::Operation::TestWrapper.clear_stub(klass)
+        end
       end
 
       def spy_on_operation(klass, &block)

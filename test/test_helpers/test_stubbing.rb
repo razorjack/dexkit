@@ -30,6 +30,24 @@ class TestStubbing < Minitest::Test
     end
   end
 
+  def test_nested_stub_restores_outer_stub
+    op = build_operation { def perform = "real" }
+
+    stub_operation(op, returns: "outer") do
+      assert_equal "outer", op.new.call!
+
+      stub_operation(op, returns: "inner") do
+        assert_equal "inner", op.new.call!
+      end
+
+      # After the nested stub exits, the outer stub is restored
+      assert_equal "outer", op.new.call!
+    end
+
+    # After both exit, the real operation runs
+    assert_equal "real", op.new.call!
+  end
+
   def test_stub_operation_with_error_symbol
     op = build_operation { def perform = "real" }
 
