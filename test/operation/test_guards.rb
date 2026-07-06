@@ -261,6 +261,25 @@ class TestOperationGuards < Minitest::Test
     assert op3.callable?(:second)
   end
 
+  def test_callable_reports_skipped_guard_as_not_callable
+    op = build_operation do
+      guard(:first) { true }                     # fails
+      guard(:second, requires: :first) { false } # skipped
+      def perform = "ok"
+    end
+
+    refute op.callable?(:first)
+    refute op.callable?(:second) # skipped, never ran, so not callable
+
+    passing = build_operation do
+      guard(:first) { false }                    # passes
+      guard(:second, requires: :first) { false } # runs, passes
+      def perform = "ok"
+    end
+    assert passing.callable?(:first)
+    assert passing.callable?(:second)
+  end
+
   def test_callable_with_props_and_without_guards
     # With props
     op1 = build_operation do

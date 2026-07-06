@@ -264,7 +264,7 @@ If author is nil: only `:missing_author` is reported. `:unpaid_author` is skippe
 
 ```ruby
 PublishPost.callable?(post: post, user: user)           # => true/false
-PublishPost.callable?(:unauthorized, post: post, user: user) # check specific guard
+PublishPost.callable?(:unauthorized, post: post, user: user) # check specific guard (a guard skipped by a failed `requires:` dependency reports false)
 result = PublishPost.callable(post: post, user: user)   # => Ok or Err with details
 result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
 ```

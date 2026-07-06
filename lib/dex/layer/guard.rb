@@ -91,8 +91,11 @@ module Dex
             instance = new(**kwargs)
             ctx = Execution.new(instance)
             layer = Layer::Guard.new
-            failures = layer.evaluate(ctx)
-            failures.none? { |f| f[:guard] == guard_name }
+            # A guard skipped because a `requires:` dependency failed never
+            # ran, so the operation is not callable through it. Only a guard
+            # that actually passed counts as callable.
+            result = layer.evaluate_all(ctx).find { |r| r[:name] == guard_name }
+            result[:passed] == true
           else
             callable(**kwargs).ok?
           end

@@ -2,6 +2,7 @@
 
 ### Fixed
 
+- **`callable?(:guard)` reports a skipped guard as not callable** – a guard skipped because its `requires:` dependency failed never runs, but `callable?(:that_guard)` previously returned `true` (it was excluded from the failure list), wrongly signalling the operation could run through it. It now returns `false` unless the guard actually passed.
 - **`after_commit` is a reserved Operation prop name** – `prop :after_commit, String` silently shadowed the transaction layer's `after_commit` deferral hook, so calling `after_commit { ... }` inside `perform` returned the prop value and discarded the block. Declaring it now raises `ArgumentError`. (Func and Event have no transaction layer, so it is not reserved there.)
 - **`Event#publish` returns the event** – previously it leaked the Bus's internal dispatch result (an array of handler classes, or `nil`), so `placed = Order::Placed.publish(...)` followed by `placed.id` crashed. Both `publish` forms now return the event; `Dex::Event.dispatch_received` returns the dispatched clone (or `nil` when suppressed) instead of internals
 - **Duplicate `on` declarations no longer duplicate `handled_events`** – the Bus already deduplicated the subscription, but `to_h[:events]` listed the event twice. `on` with no arguments now raises `ArgumentError` instead of silently doing nothing

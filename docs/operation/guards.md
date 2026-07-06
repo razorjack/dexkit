@@ -113,6 +113,8 @@ Order::Place.callable?(
 # => true (this guard passes) or false (this guard fires)
 ```
 
+A guard whose `requires:` dependency failed is skipped – it never runs. `callable?(:that_guard)` returns `false` for a skipped guard, since the operation can't reach it.
+
 ## callable – rich result
 
 Returns an `Ok` or `Err` with all failure details:
