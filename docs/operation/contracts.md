@@ -104,12 +104,21 @@ guards   # => []
 
 Employee::Onboard.contract.to_h
 # => {
-#   params: { email: String },
-#   success: nil,
+#   name: "Employee::Onboard",
+#   params: { email: { type: "String", required: true } },
 #   errors: [:email_taken, :invalid_email],
-#   guards: []
+#   pipeline: [:trace, :result, :guard, :transaction, :rescue, :callback],
+#   settings: { transaction: { enabled: true } }
 # }
 ```
+
+`to_h` is the export shape, not the raw `Data` fields: types are serialized to
+strings, props carry `required:`, and it adds `name:`, `pipeline:`, and
+`settings:`. `success:` appears only when a success type is declared (as a
+string), and `guards:` only when guards are declared. For the raw values –
+`params` as live type objects, `success` as the type, `guards` as definition
+hashes – read the `Contract` fields directly (`contract.params`,
+`contract.success`, `contract.guards`).
 
 ## Inheritance
 
