@@ -138,7 +138,7 @@ result.details
 
 `callable` bypasses the pipeline entirely – no locks, no transactions, no callbacks. It's cheap and side-effect-free.
 
-For a richer report that includes guards plus context, lock keys, and all other settings, see [Explain](/operation/explain).
+For a richer report that includes guards plus context and all other settings, see [Explain](/operation/explain).
 
 ## UI patterns
 

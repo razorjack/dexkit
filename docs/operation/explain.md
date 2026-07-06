@@ -1,5 +1,5 @@
 ---
-description: Dex::Operation explain — run a side-effect-free preflight check that shows resolved context, guard status, lock keys, and pipeline settings.
+description: Dex::Operation explain — run a side-effect-free preflight check that shows resolved context, guard status, and pipeline settings.
 ---
 
 # Explain
@@ -119,7 +119,7 @@ Failed guards include a `:message` with the reason. Skipped guards have `skipped
 
 ## Pipeline awareness
 
-`explain` respects pipeline customization. If a step is removed via `pipeline.remove(:guard)`, explain skips guard evaluation and reports `callable: true`. Each section reflects the actual pipeline — if a step isn't there, its section shows the "inactive" state (`{ active: false }`, `{ enabled: false }`, etc.).
+`explain` respects pipeline customization. If a step is removed via `pipeline.remove(:guard)`, explain skips guard evaluation and reports `callable: true`. Each section reflects the actual pipeline — an inactive section shows its own empty shape: guards `{ passed: true, results: [] }`, transaction `{ enabled: false }`, rescue `{}`, callbacks `{ before: 0, after: 0, around: 0 }`.
 
 ## Partial explain
 
@@ -203,4 +203,4 @@ end
 
 `callable` and `callable?` evaluate guards only and return `Ok`/`Err` or `true`/`false`. They're optimized for the "should I show this button?" use case.
 
-`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?` for guard evaluation, plus it includes the full context, lock keys, pipeline settings, and all other introspection data in a single call.
+`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?` for guard evaluation, plus it includes the full context, pipeline settings, and all other introspection data in a single call.
