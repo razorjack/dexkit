@@ -521,6 +521,49 @@ class TestOperationTransaction < Minitest::Test
     assert_equal 1, TestModel.count
   end
 
+  def test_after_commit_runs_all_callbacks_despite_failure
+    ran = []
+    op = build_operation do
+      define_method(:perform) do
+        after_commit do
+          ran << :first
+          raise "boom"
+        end
+        after_commit { ran << :second }
+      end
+    end
+
+    error = assert_raises(RuntimeError) { op.new.call! }
+    assert_equal "boom", error.message
+    assert_equal %i[first second], ran
+  end
+
+  def test_after_commit_warns_extra_failures_and_raises_first
+    ran = []
+    warnings = []
+    op = build_operation do
+      define_method(:perform) do
+        after_commit do
+          ran << :first
+          raise "first boom"
+        end
+        after_commit do
+          ran << :second
+          raise "second boom"
+        end
+        after_commit { ran << :third }
+      end
+    end
+
+    error = nil
+    Dex.stub(:warn, ->(msg) { warnings << msg }) do
+      error = assert_raises(RuntimeError) { op.new.call! }
+    end
+    assert_equal "first boom", error.message
+    assert_equal %i[first second third], ran
+    assert(warnings.any? { |w| w.include?("second boom") })
+  end
+
   def test_after_commit_requires_block
     op = build_operation do
       define_method(:perform) do

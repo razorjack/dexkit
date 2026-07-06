@@ -481,6 +481,7 @@ Callbacks are always deferred — they run after the outermost operation boundar
 - **Non-transactional op inside an ambient transaction:** even a `transaction false` op defers to the outermost real commit (Rails 7.2+, adapter present) and drops its callbacks on rollback – it tracks the real transaction boundary, not the op's setting. On older Rails with no ambient transaction, it flushes at pipeline end.
 - **Nested operations:** callbacks queue up and flush once at the outermost successful boundary.
 - **On error (`error!` or exception):** queued callbacks are discarded.
+- **A raising callback doesn't stop the rest:** every queued callback runs; the first exception is re-raised after all have run, extra failures are logged via `Dex.warn`. Calling `error!`/`success!` inside an after_commit callback raises `ArgumentError` (the transaction already committed).
 
 Multiple blocks run in registration order.
 

@@ -81,7 +81,7 @@ class Employee::Onboard < Dex::Operation
 end
 ```
 
-Multiple blocks run in registration order.
+Multiple blocks run in registration order. If one raises, the rest still run – after_commit side effects are independent, so a failed email shouldn't skip a webhook. The first exception is re-raised after all callbacks have run; any others are logged via `Dex.warn`.
 
 **On rollback** (`error!` or exception), callbacks are discarded – they never fire.
 

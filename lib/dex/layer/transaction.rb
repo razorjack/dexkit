@@ -156,6 +156,23 @@ module Dex
         end
       end
 
+      # Runs every callback even if one raises: after_commit side effects
+      # (emails, webhooks) are independent, so a failure in one must not skip
+      # the rest. Extra failures are warned; the first is re-raised so the
+      # caller still sees a failure.
+      def run_after_commit_callbacks(callbacks, ctx)
+        errors = []
+        callbacks.each do |callback|
+          run_after_commit_callback(callback, ctx)
+        rescue => e
+          errors << e
+        end
+        return if errors.empty?
+
+        errors.drop(1).each { |e| Dex.warn("after_commit callback raised: #{e.message}") }
+        raise errors.first
+      end
+
       # after_commit callbacks run after the transaction has committed, so an
       # error!/success! halt inside one can no longer change the outcome. The
       # halt would otherwise escape the flush loop and be misread as a
@@ -203,7 +220,7 @@ module Dex
         callbacks = Fiber[DEFERRED_CALLBACKS_KEY]
         return if callbacks.empty?
 
-        flush = -> { callbacks.each { |cb| run_after_commit_callback(cb, ctx) } }
+        flush = -> { run_after_commit_callbacks(callbacks, ctx) }
         adapter = transaction_adapter(ctx)
         if adapter.nil?
           flush.call
