@@ -85,6 +85,8 @@ Multiple blocks run in registration order.
 
 **On rollback** (`error!` or exception), callbacks are discarded – they never fire.
 
+**No halting after commit.** Calling `error!` or `success!` inside an `after_commit` block raises `ArgumentError` – the transaction has already committed, so the operation's outcome can't change. Raise an exception or handle the failure inside the callback instead.
+
 **Without a database transaction**, `after_commit` still defers until the operation pipeline succeeds, then runs the block. This includes Mongoid-only apps where no transaction adapter is active.
 
 **Inside an ambient transaction**, even a `transaction false` operation defers its `after_commit` callbacks to the outermost real commit – and drops them on rollback. So an operation with its own transaction disabled, run inside a `ActiveRecord::Base.transaction` you opened yourself, still won't fire its callbacks until that transaction commits. This tracks the real transaction boundary, not the operation's setting. (Rails 7.2+; on older Rails a `transaction false` op with no ambient transaction flushes at pipeline end.)

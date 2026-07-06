@@ -156,6 +156,20 @@ module Dex
         end
       end
 
+      # after_commit callbacks run after the transaction has committed, so an
+      # error!/success! halt inside one can no longer change the outcome. The
+      # halt would otherwise escape the flush loop and be misread as a
+      # business error, silently reporting a failure on already-committed work.
+      def run_after_commit_callback(callback, ctx)
+        interceptor = Dex::HaltInterceptor.new { callback.call }
+        return unless interceptor.halted?
+
+        raise ArgumentError,
+          "#{Layer::Result.source_label(ctx.operation.class)} called error!/success! from an " \
+          "after_commit callback - the transaction has already committed, so the operation's " \
+          "outcome can no longer change. Raise an exception or handle the failure inside the callback."
+      end
+
       def discard_deferred_after(snapshot)
         Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
       end
@@ -189,7 +203,7 @@ module Dex
         callbacks = Fiber[DEFERRED_CALLBACKS_KEY]
         return if callbacks.empty?
 
-        flush = -> { callbacks.each(&:call) }
+        flush = -> { callbacks.each { |cb| run_after_commit_callback(cb, ctx) } }
         adapter = transaction_adapter(ctx)
         if adapter.nil?
           flush.call

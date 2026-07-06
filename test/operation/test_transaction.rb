@@ -494,6 +494,33 @@ class TestOperationTransaction < Minitest::Test
     assert_equal "ALICE", TestModel.last.name
   end
 
+  def test_error_bang_in_after_commit_raises
+    op = build_operation do
+      error :late_fail
+      define_method(:perform) do
+        TestModel.create!(name: "Committed")
+        after_commit { error!(:late_fail) }
+      end
+    end
+
+    error = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/after_commit callback/, error.message)
+    assert_equal 1, TestModel.count # data stayed committed
+  end
+
+  def test_success_bang_in_after_commit_raises
+    op = build_operation do
+      define_method(:perform) do
+        TestModel.create!(name: "Committed")
+        after_commit { success!("too late") }
+      end
+    end
+
+    error = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/after_commit callback/, error.message)
+    assert_equal 1, TestModel.count
+  end
+
   def test_after_commit_requires_block
     op = build_operation do
       define_method(:perform) do
