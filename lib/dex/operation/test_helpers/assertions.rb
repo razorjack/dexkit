@@ -69,13 +69,14 @@ module Dex
       def refute_callable(*args, **params)
         klass_args, codes = _dex_split_class_and_symbols(args)
         klass = _dex_resolve_subject(klass_args)
-        code = codes.first
         result = klass.callable(**params)
         refute result.ok?, "Expected operation to NOT be callable, but all guards passed"
-        if code
+        unless codes.empty?
           failed_codes = result.details.map { |f| f[:guard] }
-          assert_includes failed_codes, code,
-            "Expected guard :#{code} to fail, but it didn't.\n  Failed guards: #{failed_codes.inspect}"
+          codes.each do |code|
+            assert_includes failed_codes, code,
+              "Expected guard :#{code} to fail, but it didn't.\n  Failed guards: #{failed_codes.inspect}"
+          end
         end
         result
       end

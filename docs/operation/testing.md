@@ -93,6 +93,8 @@ assert_callable(Order::Place, customer: customer, product: product, quantity: 1)
 refute_callable(Order::Place, :credit_exceeded, customer: over_limit, product: product, quantity: 1)
 ```
 
+Pass several codes to assert that each of them fails: `refute_callable(:out_of_stock, :credit_exceeded, ...)` requires both guards to fire.
+
 Guard failures on the normal `call` path produce the same `Dex::Error` as `error!`, so `assert_err` works for testing that a guard blocks execution.
 
 ## Stubbing

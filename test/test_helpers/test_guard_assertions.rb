@@ -74,4 +74,19 @@ class TestGuardAssertions < Minitest::Test
     end
     refute_callable(op, :denied, allowed: false)
   end
+
+  def test_refute_callable_checks_every_given_code
+    op = build_operation do
+      guard(:first) { true }  # fails
+      guard(:second) { true } # fails
+      guard(:third) { false } # passes
+      def perform = "ok"
+    end
+
+    # Both failing codes: passes
+    refute_callable(op, :first, :second)
+
+    # One of the codes actually passed: raises
+    assert_raises(Minitest::Assertion) { refute_callable(op, :first, :third) }
+  end
 end
