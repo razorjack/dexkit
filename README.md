@@ -68,8 +68,8 @@ end
 Inline precondition checks with introspection — ask "can this run?" from views and controllers:
 
 ```ruby
-guard :active_customer, "Customer account must be active" do
-  !customer.suspended?
+guard :account_suspended, "Customer account is suspended" do
+  customer.suspended?
 end
 
 Order::Place.callable?(customer: customer, product: product, quantity: 1)
@@ -82,8 +82,9 @@ Every mistake tells you what went wrong, why, and what to do instead:
 
 ```ruby
 error!(:not_found)
-# => ArgumentError: Order::Place declares unknown error code :not_found.
-#    Declared codes: [:out_of_stock]
+# => ArgumentError: Order::Place called error! with undeclared code
+#    :not_found. Declared codes: [:out_of_stock]. Declare it with
+#    `error :not_found` or use a declared code.
 
 prop :email, 123
 # => ArgumentError: Property :email expects a type (Class, Literal
