@@ -135,10 +135,11 @@ Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead o
 
 Optional declarations documenting intent and catching mistakes at runtime.
 
-**`success(type)`** — validates return value (`nil` always allowed; raises `ArgumentError` on mismatch). Validation runs after the transaction commits — a violation reports a broken contract, it does not roll back completed work:
+**`success(type)`** — validates return value (raises `ArgumentError` on mismatch). `nil` is validated too: if the declared type doesn't accept `nil`, returning `nil` raises — declare `success _Nilable(User)` when `nil` is valid. Validation runs after the transaction commits — a violation reports a broken contract, it does not roll back completed work:
 
 ```ruby
-success _Ref(User)   # perform must return a User (or nil)
+success _Ref(User)             # perform must return a User
+success _Nilable(_Ref(User))   # perform may return a User or nil
 ```
 
 **`error(*codes)`** — restricts which codes `error!` accepts (raises `ArgumentError` on undeclared):

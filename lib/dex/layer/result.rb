@@ -77,13 +77,18 @@ module Dex
       private
 
       def validate_success_type!(ctx, value)
-        return if value.nil?
-
         success_type = Result.success_type(ctx.operation.class)
         return unless success_type
         return if success_type === value
 
         klass = ctx.operation.class
+        if value.nil?
+          raise ArgumentError,
+            "#{Result.source_label(klass)} declared `success #{success_type.inspect}` but returned nil. " \
+            "Return a #{success_type.inspect}, or declare `success _Nilable(#{success_type.inspect})` " \
+            "if nil is a valid result."
+        end
+
         raise ArgumentError,
           "#{Result.source_label(klass)} declared `success #{success_type.inspect}` but returned #{value.class}"
       end

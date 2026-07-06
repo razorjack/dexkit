@@ -131,9 +131,18 @@ class TestOperationResult < Minitest::Test
     op2 = operation(success: String) { 123 }
     assert_raises(ArgumentError) { op2.new.call! }
 
-    # Nil return skips validation
+    # Nil return is validated against a non-nilable success type
     op3 = operation(success: String) { nil }
-    assert_nil op3.new.call!
+    error = assert_raises(ArgumentError) { op3.new.call! }
+    assert_match(/returned nil/, error.message)
+    assert_match(/_Nilable\(String\)/, error.message)
+
+    # _Nilable success type accepts nil
+    op4 = build_operation do
+      success _Nilable(String)
+      def perform = nil
+    end
+    assert_nil op4.new.call!
   end
 
   def test_success_type_validates_ref_type

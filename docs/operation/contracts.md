@@ -26,7 +26,7 @@ end
 Employee::Find.new(employee_id: 1).call!  # => Employee instance (validated)
 ```
 
-Returning a mismatched type raises `ArgumentError` immediately. Returning `nil` is always allowed (even with a success type declared).
+Returning a mismatched type raises `ArgumentError` immediately. `nil` is validated too – if the declared type doesn't accept `nil`, returning `nil` raises. Declare `success _Nilable(String)` when `nil` is a valid result.
 
 One timing detail: the validation runs at the outer edge of the pipeline, after the transaction has committed. A success type violation means `perform` completed and its work persisted – the raise reports a broken declaration (or a wrong return value), it doesn't undo valid committed work. Treat it as a bug report about the contract, not a rollback mechanism.
 
