@@ -73,6 +73,8 @@ class Order::Refund < Dex::Operation
 end
 ```
 
+The type argument is validated at declaration. A literal value (`prop :age, 123`) or a missing type (`prop :age, nil`) raises `ArgumentError` right away – a type must be something that implements `===` (a Class, a Literal type, a Range, a Regexp, and so on), not a value.
+
 ## Model references with `_Ref`
 
 `_Ref(Model)` is a special type for model references. It accepts either a model instance or an ID, and automatically finds the record:

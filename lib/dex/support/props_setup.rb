@@ -28,6 +28,7 @@ module Dex
         elsif superclass.respond_to?(:prop_descriptions) && superclass.prop_descriptions.key?(name)
           _prop_desc_own[name] = nil
         end
+        _validate_prop_type!(name, type)
         _reject_unsupported_lock_ref!(name, type)
         options[:reader] = :public unless options.key?(:reader)
         if type.is_a?(Dex::RefType) && !block
@@ -38,7 +39,9 @@ module Dex
       end
 
       def prop?(name, type, kind = :keyword, desc: nil, **options, &block)
-        # Validate the raw type before _Nilable wrapping hides the RefType.
+        # Validate the raw type before _Nilable wrapping hides a bad value
+        # or the RefType.
+        _validate_prop_type!(name, type)
         _reject_unsupported_lock_ref!(name, type)
         options[:default] = nil unless options.key?(:default)
         if type.is_a?(Dex::RefType) && !block
@@ -61,6 +64,41 @@ module Dex
       end
 
       private
+
+      # A prop type must implement === (Class, Module, Range, Regexp, Literal
+      # type, RefType, ...). Literal VALUES (123, "x", :sym, true/false) are a
+      # common mistake - they "work" via equality but silently accept only
+      # that one value. Reject them at declaration with a prescriptive message.
+      def _validate_prop_type!(name, type)
+        if type.nil?
+          raise ArgumentError,
+            "Property :#{name} was given no type (nil). Pass a type such as " \
+            "String, Integer, _Nilable(String), or a Range/Regexp."
+        end
+
+        return unless _literal_prop_value?(type)
+
+        raise ArgumentError,
+          "Property :#{name} expects a type (Class, Literal type, Range, Regexp - " \
+          "anything implementing ===), got the literal value #{type.inspect} " \
+          "(#{type.class}). Did you mean #{_suggest_prop_type(type)}?"
+      end
+
+      def _literal_prop_value?(type)
+        type.is_a?(Numeric) || type.is_a?(String) || type.is_a?(Symbol) ||
+          type.equal?(true) || type.equal?(false)
+      end
+
+      def _suggest_prop_type(type)
+        case type
+        when Integer then "_Integer or Integer"
+        when Float then "_Float or Float"
+        when String then "_String or String"
+        when Symbol then "_Symbol or Symbol"
+        when true, false then "_Boolean"
+        else type.class.to_s
+        end
+      end
 
       # Row locks are acquired when the operation's transaction opens, so
       # lock-flagged refs only make sense on classes with a transaction

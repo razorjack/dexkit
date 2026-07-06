@@ -86,7 +86,9 @@ error!(:not_found)
 #    Declared codes: [:out_of_stock]
 
 prop :email, 123
-# => Literal::TypeError: expected a type, got 123 (Integer)
+# => ArgumentError: Property :email expects a type (Class, Literal
+#    type, Range, Regexp - anything implementing ===), got the literal
+#    value 123 (Integer). Did you mean _Integer or Integer?
 ```
 
 ### And more

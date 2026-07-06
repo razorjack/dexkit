@@ -51,6 +51,7 @@
 
 ### Added
 
+- **`prop` / `prop?` validate the type argument at declaration** – passing a literal value (`prop :email, 123`, `prop :x, "s"`, `prop :x, :sym`, `prop :x, true`) or `nil` now raises `ArgumentError` with a prescriptive message, instead of silently accepting the value as a type that only matches itself via `===`. Shared across `Dex::Operation`, `Dex::Event`, `Dex::Func`, and `Dex::Query`. Classes, Ranges, Regexps, Literal type constructors, and `_Ref` still work.
 - **`call_serialized!`** – strict twin of `call_serialized` on `Dex::Operation`, `Dex::Func`, and `Dex::Event`. Returns the raw value or raises `Dex::Error`, mirroring the library-wide `call` / `call!` duality, with the same coercion and unknown-key rules.
 - **`Dex::Ok#error`** – returns `nil`, symmetric with `Dex::Err#error`, so uniform handling like `result.error&.code` works on both branches without a `NoMethodError` on the success path.
 - **`meta` is readable inside `perform`** – `meta` with no arguments now returns the live meta hash, so an operation can read (`meta[:request_id]`) and mutate (`meta[:key] = v`) its own metadata. With values it still merges and returns self for chaining (`op.meta(a: 1).call`).

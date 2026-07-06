@@ -75,7 +75,7 @@ Custom layers live in `app/lib/layers/` under the `Layers::*` namespace — see 
 
 ## Properties
 
-Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`.
+Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`. The type argument is validated at declaration: a literal value (`prop :age, 123`) or a missing type (`prop :age, nil`) raises `ArgumentError` — a type must implement `===` (Class, Literal type, Range, Regexp, ...), not be a value.
 
 Reserved names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`, `after_commit`.
 
