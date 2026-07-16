@@ -47,7 +47,8 @@ class TestOperationSuccess < Minitest::Test
 
     err = assert_raises(ArgumentError) { op.new.call! }
     assert_match(/success! with both a value \("user"\)/, err.message)
-    assert_match(/keyword attributes \(\{name: "John"\}\)/, err.message)
+    # Hash#inspect renders symbol keys differently before Ruby 3.4.
+    assert_includes err.message, "keyword attributes (#{{ name: "John" }.inspect})"
   end
 
   def test_success_short_circuits

@@ -95,18 +95,20 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
         field :name, type: String
       end
 
-      operation_class = Class.new(Dex::Operation) do
+      # Async dispatch carries class names in the job payload, so these are
+      # constants rather than anonymous classes.
+      class ProbeOperation < Dex::Operation
         prop :user, _Ref(ProbeUser)
 
         def perform = nil
       end
 
-      event_class = Class.new(Dex::Event) do
+      class ProbeEvent < Dex::Event
         prop :user, _Ref(ProbeUser)
       end
 
-      handler_class = Class.new(Dex::Event::Handler) do
-        on event_class
+      class ProbeHandler < Dex::Event::Handler
+        on ProbeEvent
         mode :async
 
         def perform
@@ -114,19 +116,22 @@ class TestMongoidOnlyWithoutActiveRecord < Minitest::Test
       end
 
       user = ProbeUser.new(name: "Ada")
-      serialized = operation_class.new(user: user).async.send(:serialized_params)
-      event_class.new(user: user).publish
+      serialized = ProbeOperation.new(user: user).async.send(:serialized_params)
+      ProbeEvent.new(user: user).publish
+
+      enqueued = ActiveJob::Base.queue_adapter.enqueued_jobs
+      payload = enqueued.first[:args].first["payload"]
 
       puts "__RESULT__#{JSON.generate(
         serialized_class: serialized["user"].class.name,
-        jobs: ActiveJob::Base.queue_adapter.enqueued_jobs.size,
-        handler_name: handler_class.name.nil?
+        jobs: enqueued.size,
+        payload_class: payload["user"].class.name
       )}"
     RUBY
 
     assert_equal "String", result["serialized_class"]
     assert_equal 1, result["jobs"]
-    assert_equal true, result["handler_name"]
+    assert_equal "String", result["payload_class"]
   end
 
   def test_async_event_handler_declaration_raises_prescriptive_load_error_without_active_job

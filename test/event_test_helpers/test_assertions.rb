@@ -53,10 +53,13 @@ class TestEventAssertions < Minitest::Test
   end
 
   def test_refute_event_published_rejects_props_without_class
+    filters = { order_id: 1 }
+
     err = assert_raises(ArgumentError) do
-      refute_event_published(order_id: 1)
+      refute_event_published(**filters)
     end
-    assert_match(/prop filters {order_id: 1} without an event class/, err.message)
+    # Hash#inspect renders symbol keys differently before Ruby 3.4.
+    assert_includes err.message, "prop filters #{filters.inspect} without an event class"
   end
 
   def test_refute_event_published_fails_when_published
