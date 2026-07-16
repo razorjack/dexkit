@@ -202,8 +202,10 @@ class TestQueryMongoidBackend < Minitest::Test
   private
 
   def seed_query_users
-    MongoQueryUser.create!(name: "Charlie", email: "charlie@example.com", role: "user", age: 35, status: "inactive")
-    MongoQueryUser.create!(name: "Alice", email: "alice@example.com", role: "admin", age: 30, status: "active")
-    MongoQueryUser.create!(name: "Bob", email: "bob@example.com", role: "user", age: 25, status: "active")
+    # Explicit created_at: BSON stores milliseconds, so back-to-back creates can tie.
+    now = Time.now
+    MongoQueryUser.create!(name: "Charlie", email: "charlie@example.com", role: "user", age: 35, status: "inactive", created_at: now - 2)
+    MongoQueryUser.create!(name: "Alice", email: "alice@example.com", role: "admin", age: 30, status: "active", created_at: now - 1)
+    MongoQueryUser.create!(name: "Bob", email: "bob@example.com", role: "user", age: 25, status: "active", created_at: now)
   end
 end

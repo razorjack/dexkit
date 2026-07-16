@@ -274,9 +274,11 @@ bundle exec rubocop -c .rubocop-md.yml
 
 ### Mongoid test suite
 
-Mongoid tests are **optional** and **not part of the default local run**. Do not run them unless:
+Mongoid tests are **optional** and **not part of the default local run**. Do not run them manually unless:
 - the user explicitly asks for Mongoid coverage, or
 - you are working on Mongoid-specific behavior.
+
+The final `bin/ci` run (see Finishing Up) covers them automatically – the rules above are about the inner development loop.
 
 Mongoid tests run against a standalone `mongod` instance (no replica set required — Dex does not manage Mongoid transactions).
 
@@ -301,5 +303,7 @@ Tests that verify dexkit works without ActiveRecord. Gated behind `DEX_PROBE_TES
 **DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
 
 ## Finishing Up
+
+**Run `bin/ci` before calling the work finished.** It mirrors the GitHub Actions suite locally via mise: `rake` (tests + rubocop) on every supported Ruby version, plus the Mongoid and no-ActiveRecord probe jobs. It takes about a minute. The MongoDB-dependent jobs reuse a `mongod` on 127.0.0.1:27017 or start a throwaway docker container; if neither is available they are reported as `SKIP` – treat skips as unverified, not as passing. `bundle exec rake test` remains the fast inner-loop check during development; `bin/ci` is the final gate.
 
 When work is done, end with a short one-sentence summary appropriate for a commit message.

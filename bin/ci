@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Local mirror of .github/workflows/main.yml, using mise-managed Rubies.
+#
+#   bin/ci          run every CI job (matrix + mongoid jobs)
+#   bin/ci 3.4 4.0  run only the matrix job for the given Ruby versions
+#
+# MongoDB jobs reuse a mongod already listening on 127.0.0.1:27017 if there
+# is one, otherwise they start a throwaway docker container (mongo:8.0, same
+# as CI). If neither is available, the two MongoDB-dependent jobs are skipped
+# and reported in the summary. A pre-set DEX_MONGODB_URI is respected and
+# used for both MongoDB jobs.
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+MATRIX_RUBIES=(3.2 3.3 3.4 4.0)
+MONGOID_RUBY="3.3"
+NO_AR_GEMFILE="$ROOT/gemfiles/mongoid_no_ar.gemfile"
+MONGO_CONTAINER="dexkit-ci-mongo"
+
+# Never rewrite lockfiles from under a different Ruby; CI installs frozen too.
+# Use bin/refresh-lockfiles to update lockfiles deliberately.
+export BUNDLE_FROZEN=true
+
+RUN_MONGOID=1
+if (($#)); then
+  MATRIX_RUBIES=("$@")
+  RUN_MONGOID=0
+fi
+
+passed=()
+failed=()
+skipped=()
+started_mongo=""
+
+cleanup() {
+  if [[ -n "$started_mongo" ]]; then
+    docker stop "$MONGO_CONTAINER" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+run_job() {
+  local name="$1"
+  shift
+  printf '\n==> %s\n' "$name"
+  local start=$SECONDS
+  if ("$@"); then
+    printf '<== PASS %s (%ss)\n' "$name" "$((SECONDS - start))"
+    passed+=("$name")
+  else
+    printf '<== FAIL %s (%ss)\n' "$name" "$((SECONDS - start))"
+    failed+=("$name")
+  fi
+}
+
+matrix_job() {
+  set -e
+  local ruby="$1"
+  unset BUNDLE_GEMFILE DEX_MONGOID_TESTS DEX_PROBE_TESTS DEX_MONGODB_URI
+  mise exec "ruby@${ruby}" -- bundle install --quiet
+  mise exec "ruby@${ruby}" -- bundle exec rake
+}
+
+probe_job() {
+  set -e
+  export BUNDLE_GEMFILE="$NO_AR_GEMFILE" DEX_PROBE_TESTS=1
+  unset DEX_MONGOID_TESTS DEX_MONGODB_URI
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest test/mongoid_only/test_without_active_record.rb
+}
+
+probe_runtime_job() {
+  set -e
+  export BUNDLE_GEMFILE="$NO_AR_GEMFILE" DEX_PROBE_TESTS=1 DEX_MONGOID_TESTS=1
+  export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_no_ar_ci}"
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest test/mongoid_only/test_runtime_without_active_record.rb
+}
+
+mongoid_job() {
+  set -e
+  unset BUNDLE_GEMFILE DEX_PROBE_TESTS
+  export DEX_MONGOID_TESTS=1
+  export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_ci}"
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
+  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest -e \
+    'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+}
+
+mongo_port_open() {
+  (: >/dev/tcp/127.0.0.1/27017) 2>/dev/null
+}
+
+ensure_mongo() {
+  if [[ -n "${DEX_MONGODB_URI:-}" ]]; then
+    echo "MongoDB: using DEX_MONGODB_URI from the environment"
+    return 0
+  fi
+  if mongo_port_open; then
+    echo "MongoDB: reusing mongod on 127.0.0.1:27017"
+    return 0
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    return 1
+  fi
+  echo "MongoDB: starting docker container ${MONGO_CONTAINER} (mongo:8.0)"
+  docker rm -f "$MONGO_CONTAINER" >/dev/null 2>&1 || true
+  docker run -d --rm --name "$MONGO_CONTAINER" -p 27017:27017 mongo:8.0 --bind_ip_all >/dev/null
+  started_mongo=1
+  for _ in {1..60}; do
+    if docker exec "$MONGO_CONTAINER" mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "MongoDB container failed to become ready" >&2
+  return 1
+}
+
+needed_rubies=("${MATRIX_RUBIES[@]}")
+if ((RUN_MONGOID)); then
+  needed_rubies+=("$MONGOID_RUBY")
+fi
+for ruby in "${needed_rubies[@]}"; do
+  mise where "ruby@${ruby}" >/dev/null 2>&1 || mise install "ruby@${ruby}"
+done
+
+for ruby in "${MATRIX_RUBIES[@]}"; do
+  run_job "Ruby ${ruby}" matrix_job "$ruby"
+done
+
+if ((RUN_MONGOID)); then
+  run_job "Mongoid without ActiveRecord (Ruby ${MONGOID_RUBY})" probe_job
+
+  if ensure_mongo; then
+    run_job "Mongoid without ActiveRecord + MongoDB (Ruby ${MONGOID_RUBY})" probe_runtime_job
+    run_job "Mongoid (Ruby ${MONGOID_RUBY})" mongoid_job
+  else
+    echo "MongoDB unavailable (no mongod on 27017 and docker is not running) - skipping MongoDB jobs" >&2
+    skipped+=("Mongoid without ActiveRecord + MongoDB (Ruby ${MONGOID_RUBY})")
+    skipped+=("Mongoid (Ruby ${MONGOID_RUBY})")
+  fi
+fi
+
+printf '\n== Summary ==\n'
+if ((${#passed[@]})); then
+  for name in "${passed[@]}"; do printf 'PASS  %s\n' "$name"; done
+fi
+if ((${#skipped[@]})); then
+  for name in "${skipped[@]}"; do printf 'SKIP  %s\n' "$name"; done
+fi
+if ((${#failed[@]})); then
+  for name in "${failed[@]}"; do printf 'FAIL  %s\n' "$name"; done
+  exit 1
+fi
