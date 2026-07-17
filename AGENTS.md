@@ -307,3 +307,14 @@ Tests that verify dexkit works without ActiveRecord. Gated behind `DEX_PROBE_TES
 **Run `bin/ci` before calling the work finished.** It mirrors the GitHub Actions suite locally via mise: `rake` (tests + rubocop) on every supported Ruby version, plus the Mongoid and no-ActiveRecord probe jobs. It takes about a minute. The MongoDB-dependent jobs reuse a `mongod` on 127.0.0.1:27017 or start a throwaway docker container; if neither is available they are reported as `SKIP` – treat skips as unverified, not as passing. `bundle exec rake test` remains the fast inner-loop check during development; `bin/ci` is the final gate.
 
 When work is done, end with a short one-sentence summary appropriate for a commit message.
+
+## Versioning
+
+A version bump is its own commit, touching four files and nothing else. `bin/ci` must pass first.
+
+- **Commit message** – the `major.minor` number alone: `0.13`. No `v`, no patch digit, no prose.
+- **`lib/dex/version.rb`** – the full three-part version: `0.13.0`.
+- **`CHANGELOG.md`** – insert `## [X.Y.Z] - YYYY-MM-DD` directly under `## [Unreleased]`, leaving the accumulated entries beneath it. `[Unreleased]` stays as an empty heading.
+- **`Gemfile.lock` and `gemfiles/mongoid_no_ar.gemfile.lock`** – regenerate with `bundle exec rake lockfiles:refresh`; never hand-edit. The diff must touch only the `dexkit` version lines.
+- **Tag** – annotated, on the version commit: `git tag -a vX.Y.Z -m "Version X.Y.Z"`. Tags carry the `v` and the full three-part version, unlike the commit message.
+- **Push** – name the refs explicitly: `git push origin master vX.Y.Z`. Never `--tags`.
