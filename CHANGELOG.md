@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.13.0] - 2026-07-17
+
 ### Fixed
 
 - **`callable?(:guard)` reports a skipped guard as not callable** – a guard skipped because its `requires:` dependency failed never runs, but `callable?(:that_guard)` previously returned `true` (it was excluded from the failure list), wrongly signalling the operation could run through it. It now returns `false` unless the guard actually passed.
