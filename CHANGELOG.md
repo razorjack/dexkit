@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.14.0] - 2026-07-18
+
 ### Breaking
 
 - **`Dex::Trace.start(actor:)` is removed; actors are installed with `Dex.with_actor`.** Identity is now a trusted fiber-local stack, separate from trace history. Replace `Dex::Trace.start(actor: current_user) { ... }` with `Dex.with_actor(current_user) { ... }` (which auto-mirrors the actor into any trace that starts inside it). `Dex::Trace.start` keeps `trace_id:` only.
