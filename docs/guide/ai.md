@@ -23,11 +23,13 @@ class Order::Place < Dex::Operation
   description "Place a new order for a customer"
 
   prop :customer, _Ref(Customer), desc: "The customer placing the order"
-  prop :product, _Ref(Product)
+  prop :product, _Ref(Product, scope: :authorized)
   prop :quantity, _Integer(1..)
   prop? :note, String
 
   context customer: :current_customer
+
+  authorize :product, to: :order
 
   success _Ref(Order)
   error :out_of_stock
@@ -38,7 +40,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-Without reading `perform`, an agent (or a human) knows: what the operation does, what it accepts, which inputs are optional, what types are expected, which prop comes from ambient context, what it returns, which errors it can raise, and under what preconditions it refuses to run. A typical service object requires tracing the entire method body for half of that information.
+Without reading `perform`, an agent (or a human) knows: what the operation does, what it accepts, which inputs are optional, what types are expected, which prop comes from ambient context, who may run it, what it returns, which errors it can raise, and under what preconditions it refuses to run. A typical service object requires tracing the entire method body for half of that information.
 
 ## Quick feedback
 
@@ -50,18 +52,46 @@ Controller → Form (validates, normalizes) → Operation (transacts, persists) 
 
 ## Operations as LLM tools
 
-dexkit doesn't just play well with coding agents – it integrates directly with LLMs at runtime. Every operation can become a tool that an LLM calls:
+dexkit doesn't just play well with coding agents – it integrates directly with LLMs at runtime. The boundary is [Dex::Kiosk](/tooling/kiosk): a declared, validated, actor-aware set of operations and queries. [Dex::Tool.for](/tool/) renders a kiosk as RubyLLM tools:
 
 ```ruby
-tools = Dex::Tool.from_namespace("Order")
+class AgentKiosk < Dex::Kiosk
+  description "Customer support tools"
+
+  operation Order::Place, as: "place_order",
+    visible: true, params: :all,
+    serialize: ->(order) { { "id" => order.id, "status" => order.status } },
+    errors: { out_of_stock: "Product is out of stock" }
+
+  query Order::Query, as: "search_orders",
+    visible: true, params: %i[status],
+    scope: :authorized, subject: Order,
+    serialize: ->(o) { { "id" => o.id, "status" => o.status } }
+
+  explain true
+end
+
 chat = RubyLLM.chat(model: "gpt-5-mini")
-chat.with_tools(*tools)
-chat.ask("Place an order for product 7, quantity 2")
+
+Dex.with_actor(current_user) do
+  chat.with_tools(*Dex::Tool.for(AgentKiosk))
+  chat.ask("Place an order for product 7, quantity 2")
+end
 ```
 
-The LLM sees typed parameters (from [JSON Schema export](/tooling/registry#json-schema)), guard preconditions in the tool description, and gets structured `Ok`/`Err` feedback. Context-mapped props like `current_customer` resolve from the ambient context – the LLM never sees or provides them.
+The LLM sees typed parameters derived from the projection, error codes in the tool description, and gets structured feedback on every call. Nothing is exposed by accident – every item declares its visibility, input projection (`params:`), output projection (`serialize:`), and error projection (`errors:`) explicitly, with no defaults to forget.
 
-There's even an [explain tool](/operation/explain) the LLM can use to check whether an operation will succeed before executing it – inspecting guards and lock status without side effects.
+The security story runs deeper than the schema:
+
+- **Stance** – an operation with no [authorization](/operation/authorization) declaration can't be exposed at all. Declare checks, or opt out loudly with `authorize false`.
+- **Visibility** – each item decides per-actor whether it exists. Invisible and unknown items produce identical answers, so the tool set itself leaks nothing.
+- **Scoped refs** – external record IDs resolve through `_Ref(scope: :authorized)`, the caller's authorized scope. An unauthorized ID and a nonexistent one are indistinguishable.
+- **Scrubbing** – `Kiosk.call` always returns `Ok` or `Err`. Denials, unprojected errors, and crashes collapse into four reserved codes; runtime messages and exception details never reach the model.
+- **Context injection** – context-mapped props like `current_customer` resolve from ambient context. The LLM never sees or provides them.
+
+`explain true` adds a preflight item the LLM can call before acting – is this item visible, authorized, and callable with these params? – without side effects.
+
+One contract to know: identity is fiber-local. Sequential tool execution inside `Dex.with_actor` just works, but concurrent executors (threads, fibers) don't inherit it – each concurrent execution context must install `Dex.with_actor` itself, or calls fail closed as unauthenticated.
 
 ## Why it compounds
 

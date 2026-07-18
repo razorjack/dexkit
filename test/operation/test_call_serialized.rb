@@ -52,25 +52,51 @@ class TestOperationCallSerialized < Minitest::Test
 
   def test_unknown_keys_raise_with_prescriptive_message
     op = operation(params: { count: Integer }) { count }
-    err = assert_raises(ArgumentError) do
+    err = assert_raises(Dex::InvalidInput) do
       op.call_serialized("count" => 1, "typo" => 2)
     end
-    assert_match(/unknown keys/, err.message)
-    assert_match(/"typo"/, err.message)
-    assert_match(/Declared props/, err.message)
-    assert_match(/:count/, err.message)
+    assert_match(/unknown key "typo"/, err.message)
+    assert_match(/Allowed keys: :count/, err.message)
+    assert_equal "$.typo", err.path
   end
 
   def test_unknown_symbol_keys_also_raise
     op = operation(params: { count: Integer }) { count }
-    assert_raises(ArgumentError) { op.call_serialized(count: 1, typo: 2) }
+    assert_raises(Dex::InvalidInput) { op.call_serialized(count: 1, typo: 2) }
+  end
+
+  def test_duplicate_string_and_symbol_keys_raise
+    op = operation(params: { count: Integer }) { count }
+    err = assert_raises(Dex::InvalidInput) do
+      op.call_serialized("count" => 1, :count => 2)
+    end
+    assert_match(/both a String and a Symbol key/, err.message)
+  end
+
+  def test_non_string_symbol_keys_raise
+    op = operation(params: { count: Integer }) { count }
+    err = assert_raises(Dex::InvalidInput) { op.call_serialized(42 => 1) }
+    assert_match(/Integer key/, err.message)
+  end
+
+  def test_uncoercible_value_raises_without_echoing_the_value
+    op = build_operation do
+      prop :date, Date
+      def perform = date
+    end
+
+    err = assert_raises(Dex::InvalidInput) { op.call_serialized("date" => "not-a-date") }
+    assert_match(/invalid value for :date/, err.message)
+    assert_match(/Expected Date/, err.message)
+    refute_match(/not-a-date/, err.message)
+    assert_equal "$.date", err.path
   end
 
   def test_raises_prescriptive_error_on_non_hash_input
     op = operation(params: { count: Integer }) { count }
-    err = assert_raises(ArgumentError) { op.call_serialized("oops") }
-    assert_match(/call_serialized expects a Hash/, err.message)
-    assert_match(/oops/, err.message)
+    err = assert_raises(Dex::InvalidInput) { op.call_serialized("oops") }
+    assert_match(/expects a Hash of params, got String/, err.message)
+    refute_match(/oops/, err.message)
   end
 
   def test_declared_error_returns_err

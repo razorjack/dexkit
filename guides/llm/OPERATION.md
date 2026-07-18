@@ -281,6 +281,70 @@ result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
 
 ---
 
+## Authorization
+
+Who may run the operation. Enforced by the executor before the pipeline – no custom layer (even `at: :outer`) can precede, wrap, or swallow the checkpoint.
+
+```ruby
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order, scope: :authorized)
+
+  authorize :order, to: :cancel
+
+  def perform = order.cancel!
+end
+
+Dex.with_actor(current_user) do
+  Order::Cancel.call(order: 42)
+end
+```
+
+**Identity** – `Dex.with_actor(principal) { ... }` installs a fiber-local identity for the block. The principal is a model with `#id`, a Hash with at least `:type`, or any object implementing `#to_dex_actor`. Nesting pushes; innermost wins. `Dex.principal` returns the live principal (or nil); `Dex.actor` the canonical frozen descriptor (`{ type:, id:, ... }`); `Dex.system("cron")` builds a system-actor descriptor. No `with_actor` means a nil principal – NOT a pass; the bridge or block sees nil and decides.
+
+**DSL forms** (declaration-time validated):
+
+```ruby
+authorize :order                        # record check on a prop; action derived from class name
+authorize :order, to: :cancel           # explicit action
+authorize                               # targetless; subject = the operation class
+authorize subject: Order, to: :cancel   # targetless, explicit subject
+authorize { principal&.admin? }         # inline block – must return exactly true/false
+authorize(as: :staff_only) { ... }      # named block (one unnamed block max per class)
+authorize false                         # clear everything so far → stance :open
+authorize :order, to: :cancel, with: OrderPolicy, namespace: Admin  # bridge options
+```
+
+**Stances** (`Op.authorization`): `:undeclared` – no stance; direct internal calls work, but kiosks refuse it and preflight returns false. `:protected` – declarations present, enforced on every call. `:open` – `authorize false`, explicitly opted out. Declarations inherit; a subclass may redeclare a key to override in place, or `authorize false` to reset.
+
+**Bridges** – Dex owns *when* checks run; a bridge decides. `Dex.configure { |c| c.authorize_with = Dex::Authorize::Pundit.new }` (or `Dex::Authorize::ActionPolicy.new`, or any object implementing `allowed?(check)` – plus `scope(request)` for scoped refs). Per-hierarchy override: `authorize_with MyBridge.new` class DSL. Blocks need no bridge. A bridge must return exactly true/false; anything else (or a raise) is `Dex::Authorize::EvaluationError` – a failure to decide, never a denial and never an `Err`. `config.authorization_context = -> { { ... } }` is snapshotted once per evaluation into `check.policy_context`.
+
+**Denial** – raises `Dex::NotAuthorized` from BOTH `.call` and `.call!`. It is not a business error: never an `Err`, and `rescue_from Dex::NotAuthorized` raises at declaration. Carries only safe data: `operation`, `action`, `actor_descriptor` (reduced `{ type:, id: }`), `target_descriptor`. Each denial emits `:operation_denied` instrumentation (`class:`, `phase:` `:enqueue`/`:execute`, `execution_id:`, `trace_id:`, `action:`, `actor:`).
+
+**Scoped refs** – `_Ref(Order, scope: :authorized)` resolves external IDs through the bridge's scope for the current principal (intersected with `Model.all`), so an unauthorized ID and a nonexistent one are the identical not-found (`Dex::Authorize::ScopedRefNotFound`). Options: `to:`, `with:`, `namespace:`, `scope_name:`, `scope_type:` (capability-validated against the bridge), and `lock: true` (reacquired under a row lock inside the transaction; requires the canonical Transaction layer with transactions enabled). Scoped refs are re-resolved under the current principal at call time – a record loaded under actor A is never what `perform` sees under actor B.
+
+**Async** – `.async` evaluates authorization at enqueue (`phase: :enqueue`) and again in the worker. A `:protected` operation with `async` requires `config.principal_loader`: identity crosses the queue as a reduced `{ type, id }` envelope and is re-resolved through the loader – queued claims never become authority directly. Worker denials are discarded, never retried.
+
+**Preflight:**
+
+```ruby
+Order::Cancel.authorized?(order: 42)   # authorization only; :undeclared → false, :open → true
+Order::Cancel.executable?(order: 42)   # stance + authorization + guards, one instance
+```
+
+`explain` output includes `info[:authorization]` (`stance:`, `declarations:`, `checks:`, `authorized:`) and `info[:executable]`.
+
+**Testing:**
+
+```ruby
+error = assert_operation_denied(Order::Cancel, order: 42)   # returns the Dex::NotAuthorized
+assert_operation_denied { Order::Cancel.call!(order: 42) }  # block form
+assert_operation_authorized(Order::Cancel, order: 42)       # uses authorized?
+```
+
+**Annotations** – `annotate audience: "agents"` declares JSON-safe class metadata (inherited-merged, deep-frozen); it flows into every `check.annotations` and `contract.annotations`.
+
+---
+
 ## Explain
 
 Full preflight check — resolves context, coerces props, evaluates guards, reports settings. No side effects, `perform` never runs.
@@ -645,7 +709,7 @@ Required fields: `execution_id`, `name`, `status`, `params`, `result`, `error_co
 Every operation call gets an `op_...` execution ID and joins a fiber-local trace shared across operations, handlers, and async jobs.
 
 ```ruby
-Dex::Trace.start(actor: { type: :user, id: current_user.id }) do
+Dex.with_actor(current_user) do
   Order::Place.new(product: product, customer: customer, quantity: 2).call
 end
 
@@ -655,9 +719,11 @@ Dex::Trace.to_s       # => "user:42 > Order::Place(op_2nFg7K)"
 Dex.actor             # => { type: "user", id: "123" } or nil
 ```
 
-`Dex.actor` returns the actor hash (reconstituted to the shape you passed in), or `nil`. Use it in `perform` when you need to write actor info into domain models.
+Actor frames come from the identity stack: `Dex.with_actor(principal) { ... }` installs the identity, and traces mirror it as `Frame::Actor` history. `Dex::Trace.start(trace_id: nil)` takes no actor – history mirrors authority, never the other way around, and `Trace.restore` never installs authority.
 
-`Dex.system(name = nil)` is a convenience for background jobs: `Dex::Trace.start(actor: Dex.system("payroll")) { ... }`.
+`Dex.actor` returns the canonical frozen descriptor of the innermost identity, or `nil`. Use it in `perform` when you need to write actor info into domain models.
+
+`Dex.system(name = nil)` builds a system-actor descriptor for background jobs: `Dex.with_actor(Dex.system("payroll")) { ... }`.
 
 Tracing is always on – no opt-in needed. Async operations serialize and restore the trace automatically.
 
@@ -958,20 +1024,23 @@ Dex::Operation.export(format: :json_schema)    # all as JSON Schema
 
 ### LLM Tools (ruby-llm integration)
 
-```ruby
-chat = RubyLLM.chat
-chat.with_tools(*Dex::Tool.all)                     # all operations as tools
-chat.with_tools(*Dex::Tool.from_namespace("Order")) # namespace filter
-chat.with_tools(Dex::Tool.explain_tool)              # preflight check tool
+Operations are exposed to LLMs through `Dex::Kiosk` – the declared, actor-aware exposure boundary – rendered by `Dex::Tool.for(kiosk)`:
 
-Dex.with_context(current_user: user) do
+```ruby
+class AgentKiosk < Dex::Kiosk
+  operation Order::Place, as: "place_order", visible: true, params: :all,
+    serialize: ->(o) { { "id" => o.id } }, errors: :all
+end
+
+Dex.with_actor(user) do
+  chat = RubyLLM.chat.with_tools(*Dex::Tool.for(AgentKiosk))
   chat.ask("Place an order for 2 units of product #42")
 end
 ```
 
-Requires `gem 'ruby_llm'` in your Gemfile. Lazy-loaded — ruby-llm is only required when you call `Dex::Tool`.
+Operations need an authorization stance (`authorize ...` or `authorize false`) before a kiosk accepts them. Requires `gem 'ruby_llm'` in your Gemfile (lazy-loaded).
 
-See `TOOL.md` for the full Tool reference including query tools.
+See `TOOL.md` for the full Kiosk + Tool reference including query items.
 
 ---
 

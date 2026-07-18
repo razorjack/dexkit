@@ -9,9 +9,9 @@ Guards are named precondition checks declared inline on an operation. They detec
 This follows the same mental model as Ruby's `raise`:
 
 ```ruby
-raise "Only admins allowed" if !user.admin?
-error!(:unauthorized) if !user.admin?
-guard :unauthorized, "Only admins" do !user.admin? end
+raise "Out of stock" if !product.in_stock?
+error!(:out_of_stock) if !product.in_stock?
+guard :out_of_stock, "Product must be in stock" do !product.in_stock? end
 ```
 
 ## Basic usage
@@ -55,7 +55,7 @@ guard :out_of_stock, "Product must be in stock" do
 end
 ```
 
-The block always detects the threat (truthy = threat present). The name must describe that threat, not its opposite. If you find yourself writing `guard :authorized { !user.admin? }`, rename to `:unauthorized`. The rule of thumb: read the guard name with "raised when …" in front of it – if that sentence describes the failure, the name is right.
+The block always detects the threat (truthy = threat present). The name must describe that threat, not its opposite. If you find yourself writing `guard :active_employee { !employee.active? }`, rename to `:inactive_employee`. The rule of thumb: read the guard name with "raised when …" in front of it – if that sentence describes the failure, the name is right.
 
 ## Dependencies between guards
 
@@ -201,39 +201,24 @@ def create
 end
 ```
 
-## Guards and authorization
+## Guards are not authorization
 
-Guards are domain feasibility checks: "is this action possible given the current state?" They work well for authorization too, especially when you don't use an authorization framework:
+Guards answer a feasibility question: "can this run for these inputs?" – business preconditions about the current state of the world. Stock levels, credit limits, lifecycle states. They know nothing about who is calling.
 
-```ruby
-guard :unauthorized, "Only the manager or HR can approve" do
-  !user.hr? && user != leave_request.manager
-end
-```
-
-If you use ActionPolicy or Pundit, keep authorization in the policy and domain feasibility in guards. The policy can delegate to `callable?`:
-
-```ruby
-class LeaveRequestPolicy < ApplicationPolicy
-  def approve?
-    (user.hr? || record.manager == user) &&
-      Leave::Approve.callable?(leave_request: record, user: user)
-  end
-end
-```
+"May *this caller* do this?" is a different question with a different answer path – identity, policies, and denial semantics. That's the `authorize` DSL, covered in [Authorization](/operation/authorization). Keep access control there and feasibility here: a guard failure is an `Err` the caller can pattern-match; a denial raises `Dex::NotAuthorized` and never becomes a business result.
 
 ## Guards auto-declare errors
 
 A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. It also carries the guard's message, so `error!(:guard_code)` from `perform` inherits the guard's copy. The guard code is usable with `error!` in `perform`:
 
 ```ruby
-guard :unauthorized do
-  !user.admin?
+guard :out_of_stock do
+  !product.in_stock?
 end
 
 def perform
-  # valid – :unauthorized was auto-declared by the guard
-  error!(:unauthorized, "runtime check failed") if some_other_condition
+  # valid – :out_of_stock was auto-declared by the guard
+  error!(:out_of_stock, "sold out mid-checkout") if stock_changed?
 end
 ```
 
@@ -263,28 +248,28 @@ contract.guards
 Guards inherit from the parent class. Parent guards run first, child guards are appended:
 
 ```ruby
-class Operation < Dex::Operation
-  guard :unauthorized do
-    !user.admin?
+class Order::Operation < Dex::Operation
+  guard :suspended_customer, "Customer account is suspended" do
+    customer.suspended?
   end
 end
 
-class Order::Cancel < Operation
+class Order::Cancel < Order::Operation
   guard :already_shipped, "Cannot cancel a shipped order" do
     order.shipped?
   end
 end
 
-# Both guards run: :unauthorized first, then :already_shipped
+# Both guards run: :suspended_customer first, then :already_shipped
 ```
 
 A subclass can redeclare an inherited guard to override it. The child's block replaces the parent's, and the guard keeps the parent's evaluation position – it isn't moved to the end:
 
 ```ruby
-class Order::Cancel < Operation
-  # Override the inherited :unauthorized guard with different logic
-  guard :unauthorized do
-    !user.admin? && !user.support?
+class Order::Cancel < Order::Operation
+  # Override the inherited :suspended_customer guard with different logic
+  guard :suspended_customer do
+    customer.suspended? && !customer.grace_period?
   end
 end
 ```

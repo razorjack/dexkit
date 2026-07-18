@@ -102,6 +102,45 @@ module Dex
 
       module_function
 
+      # Security-grade scope intersection: rows in base AND in scoped.
+      #
+      # ActiveRecord's merge is last-writer-wins on conflicting predicates
+      # over the same column — base.where(role: "admin").merge(
+      # other.where(role: "user")) silently drops the base predicate. Fatal
+      # when `scoped` carries authority (an authorization bridge scope), so
+      # AR intersects through a primary-key subquery instead. Any
+      # pre-existing select on the inner relation is replaced, not appended
+      # — a stray select list would corrupt the subquery. Mongoid uses an
+      # explicit $and, which MongoDB applies conjunctively even for
+      # repeated fields.
+      def intersect_scopes(base, scoped)
+        base = normalize_scope(base)
+        scoped = normalize_scope(scoped)
+
+        [base, scoped].each do |scope|
+          next if scope.respond_to?(:klass)
+
+          raise ArgumentError,
+            "intersect_scopes expects queryable scopes (ActiveRecord relation " \
+            "or Mongoid criteria), got #{scope.class}."
+        end
+
+        unless base.klass == scoped.klass
+          raise ArgumentError, "Scope model mismatch: expected #{base.klass}, got #{scoped.klass}."
+        end
+
+        return base.and(scoped.selector) if mongoid_scope?(base)
+
+        primary_key = base.klass.primary_key
+        if primary_key.is_a?(Array)
+          raise ArgumentError,
+            "intersect_scopes does not support composite primary keys " \
+            "(#{base.klass} has primary key #{primary_key.inspect})."
+        end
+
+        base.where(primary_key => scoped.unscope(:select).select(primary_key))
+      end
+
       def apply_strategy(scope, strategy, column, value)
         scope = normalize_scope(scope)
         adapter = mongoid_scope?(scope) ? MongoidAdapter : ActiveRecordAdapter

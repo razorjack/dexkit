@@ -13,9 +13,9 @@ Six building blocks, each independent – use one or all:
 - **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
-- **[Dex::Tool](/tool/)** – turn operations and queries into LLM-callable tools via ruby-llm, typed params and security boundaries included
+- **[Dex::Tool](/tool/)** – render a kiosk as LLM-callable tools via ruby-llm, typed params and security boundaries included
 
-Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, notification hooks, and [integration primitives](/tooling/integration) for custom adapters.
+For exposing your app to the outside world, [Dex::Kiosk](/tooling/kiosk) sits alongside [Dex::Wire](/tooling/wire-format) and [Dex::Instrumentation](/tooling/instrumentation) as an [integration primitive](/tooling/integration) – a declared, actor-aware set of operations and queries for AI agents, MCP servers, and public APIs, backed by operation-level [authorization](/operation/authorization). Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, and notification hooks.
 
 ## A quick taste
 
@@ -75,7 +75,7 @@ end
 order = Order::Place.new(customer: 42, product: 7, quantity: 2).call!
 ```
 
-And there's more – [guards](/operation/guards) for precondition checks, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), a [customizable pipeline](/operation/pipeline), and [copy-ready recipes](/operation/recipes/) for locking, idempotency, and outcome recording. See the full [Operation docs](/operation/) for everything.
+And there's more – [guards](/operation/guards) for precondition checks, [authorization](/operation/authorization) with pluggable Pundit/Action Policy bridges, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), a [customizable pipeline](/operation/pipeline), and [copy-ready recipes](/operation/recipes/) for locking, idempotency, and outcome recording. See the full [Operation docs](/operation/) for everything.
 
 ### Events
 
@@ -190,4 +190,6 @@ dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model referenc
 - [Query Overview](/query/) – declarative filtering and sorting
 - [Form Overview](/form/) – form objects with typed fields
 - [Tool Overview](/tool/) – operations and queries as LLM-callable tools
-- [Registry & Export](/tooling/registry) – introspect and export your API surface
+- [Authorization](/operation/authorization) – who may run what, enforced by the executor
+- [Kiosk](/tooling/kiosk) – expose operations and queries to AI agents and external callers
+- [Registry & Export](/tooling/registry) – introspect and export what your app declares

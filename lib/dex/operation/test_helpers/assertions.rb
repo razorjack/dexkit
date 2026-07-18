@@ -57,6 +57,34 @@ module Dex
           "Expected no operations to be enqueued, but #{dex_jobs.size} were"
       end
 
+      # --- Authorization assertions ---
+
+      def assert_operation_denied(klass = nil, **params, &block)
+        raised = nil
+        begin
+          block ? block.call : klass.call(**params)
+        rescue Dex::NotAuthorized => e
+          raised = e
+        end
+
+        assert raised,
+          "Expected #{klass || "the block"} to raise Dex::NotAuthorized, but nothing was raised"
+        raised
+      end
+
+      def assert_operation_authorized(klass = nil, **params, &block)
+        if block
+          begin
+            block.call
+          rescue Dex::NotAuthorized => e
+            flunk "Expected the block not to be denied, but it raised Dex::NotAuthorized: #{e.message}"
+          end
+        else
+          assert klass.authorized?(**params),
+            "Expected #{klass} to be authorized for the current principal, but it was not"
+        end
+      end
+
       # --- Guard assertions ---
 
       def assert_callable(*args, **params)

@@ -8,10 +8,17 @@ module Dex
     FIBER_KEY = :_dex_trace
 
     class << self
-      def start(actor: nil, trace_id: nil)
+      # Starting a trace — explicitly here or auto-started by a frame —
+      # captures the identity stack as actor frames: history mirrors the
+      # authority in effect when the trace began. Actors are installed via
+      # Dex.with_actor, never through Trace.
+      def start(trace_id: nil)
         previous = dump_state
-        set_state(trace_id: (trace_id || Dex::Id.generate("tr_")).to_s, frames: [], event_context: nil)
-        state[:frames] << Frame::Actor.from_user_hash(actor) if actor
+        set_state(
+          trace_id: (trace_id || Dex::Id.generate("tr_")).to_s,
+          frames: Identity.actor_frames,
+          event_context: nil
+        )
         yield
       ensure
         restore_state(previous)
@@ -21,6 +28,7 @@ module Dex
         return false if active?
 
         state[:trace_id] = (trace_id || Dex::Id.generate("tr_")).to_s
+        state[:frames].unshift(*Identity.actor_frames)
         true
       end
 
@@ -90,8 +98,16 @@ module Dex
         state[:frames].last&.id
       end
 
-      def actor
+      # Forensic actor history. The initiator is the first actor frame
+      # (who started this trace); current_actor is the innermost (on whose
+      # authority the most recent work ran). Neither confers authority —
+      # that's Dex.principal / Dex.actor, read from the identity stack.
+      def initiator
         state[:frames].find { |entry| entry.type == :actor }
+      end
+
+      def current_actor
+        state[:frames].reverse_each.find { |entry| entry.type == :actor }
       end
 
       def current_event_id

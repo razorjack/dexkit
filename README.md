@@ -76,6 +76,38 @@ Order::Place.callable?(customer: customer, product: product, quantity: 1)
 # => true / false
 ```
 
+### Authorization & exposure
+
+Guards ask "can this run?"; authorization asks "may *this caller* do this?" Declare it, wire a policy bridge (Pundit, Action Policy, or your own), and denial raises `Dex::NotAuthorized` – never a pattern-matchable `Err`:
+
+```ruby
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order, scope: :authorized)   # resolves through the caller's scope
+
+  authorize subject: Order, to: :cancel          # may this caller cancel orders?
+  authorize :order                               # OrderPolicy#cancel?(this order)
+
+  def perform = order.update!(status: :cancelled)
+end
+
+Dex.with_actor(current_user) { Order::Cancel.call(order: 42) }
+```
+
+To hand operations and queries to an AI agent, MCP server, or public API, expose a **[Kiosk](https://dex.razorjack.net/tooling/kiosk)** – an actor-aware collection with per-item projections and exactly one `Ok`/`Err` return contract:
+
+```ruby
+class AgentKiosk < Dex::Kiosk
+  operation Order::Cancel, as: "cancel_order",
+    visible: :authorized, params: %i[order],
+    serialize: ->(o) { o.slice(:id, :status) },
+    errors: { out_of_stock: "Out of stock" }
+end
+
+chat.with_tools(*Dex::Tool.for(AgentKiosk))   # RubyLLM, MCP, HTTP – your choice
+```
+
+A kiosk scrubs every outcome: unprojected values, raw error messages, and denials never reach the caller.
+
 ### Prescriptive errors
 
 Every mistake tells you what went wrong, why, and what to do instead:
@@ -94,7 +126,7 @@ prop :email, 123
 
 ### And more
 
-[Ambient context](https://dex.razorjack.net/operation/context), [unified tracing](https://dex.razorjack.net/operation/tracing) with [Stripe-style IDs](https://dex.razorjack.net/utilities/prefixed-ids), [async execution](https://dex.razorjack.net/operation/async), [explain](https://dex.razorjack.net/operation/explain) for preflight checks, [callbacks](https://dex.razorjack.net/operation/callbacks), a [customizable pipeline](https://dex.razorjack.net/operation/pipeline) with [custom layers](https://dex.razorjack.net/operation/pipeline), [copy-ready recipes](https://dex.razorjack.net/operation/recipes/) for locking/idempotency/recording, [registry & export](https://dex.razorjack.net/tooling/registry), [notification hooks](https://dex.razorjack.net/tooling/instrumentation) and [integration primitives](https://dex.razorjack.net/tooling/integration) (including [Dex::Wire](https://dex.razorjack.net/tooling/wire-format) for outcome serialization), and [LLM tool integration](https://dex.razorjack.net/tool/) for operations and queries.
+[Ambient context](https://dex.razorjack.net/operation/context), [unified tracing](https://dex.razorjack.net/operation/tracing) with [Stripe-style IDs](https://dex.razorjack.net/utilities/prefixed-ids), [async execution](https://dex.razorjack.net/operation/async) with [identity transport](https://dex.razorjack.net/operation/authorization#async-identity-across-the-queue), [explain](https://dex.razorjack.net/operation/explain) for preflight checks, [callbacks](https://dex.razorjack.net/operation/callbacks), a [customizable pipeline](https://dex.razorjack.net/operation/pipeline) with [custom layers](https://dex.razorjack.net/operation/pipeline), [copy-ready recipes](https://dex.razorjack.net/operation/recipes/) for locking/idempotency/recording, [registry & export](https://dex.razorjack.net/tooling/registry), [notification hooks](https://dex.razorjack.net/tooling/instrumentation) and [integration primitives](https://dex.razorjack.net/tooling/integration) (including [Dex::Wire](https://dex.razorjack.net/tooling/wire-format) for outcome serialization and [strict projection](https://dex.razorjack.net/tooling/wire-strict)), and [kiosk-based LLM tool integration](https://dex.razorjack.net/tool/) for operations and queries.
 
 ## Events
 

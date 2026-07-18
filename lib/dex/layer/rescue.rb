@@ -22,6 +22,13 @@ module Dex
       # Shared by the Rescue layer, the Guard layer (guard blocks that raise),
       # and the Transaction layer (lock acquisition that raises).
       def self.handler_for(operation_class, exception)
+        # Denial can never be converted into a business error — a handler
+        # for StandardError (or any ancestor) must not catch it. A scoped
+        # ref that vanished from the principal's scope (revocation between
+        # evaluation and lock) is a denial too, not a business outcome.
+        return nil if exception.is_a?(Dex::NotAuthorized)
+        return nil if exception.is_a?(Dex::Authorize::ScopedRefNotFound)
+
         best = nil
         handlers(operation_class).each do |handler|
           next unless exception.is_a?(handler[:exception_class])
@@ -63,6 +70,18 @@ module Dex
             raise ArgumentError,
               "rescue_from cannot convert Dex::Error, got: #{dex_errors.map(&:inspect).join(", ")}. " \
               "Business errors are already results. Declare the code with `error` and use error! instead."
+          end
+
+          # Denial is not a business error. handler_for exempts these at
+          # runtime; a handler declared for them specifically is dead code.
+          denials = exception_classes.select do |k|
+            k <= Dex::NotAuthorized || k <= Dex::Authorize::ScopedRefNotFound
+          end
+          if denials.any?
+            raise ArgumentError,
+              "rescue_from cannot convert #{denials.map(&:inspect).join(", ")}. Authorization " \
+              "denials always propagate — handle them at the boundary (controller, Kiosk, " \
+              "worker), not inside the operation."
           end
 
           raise ArgumentError, "rescue_from :as must be a Symbol, got: #{as.inspect}" unless as.is_a?(Symbol)

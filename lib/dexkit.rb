@@ -12,6 +12,7 @@ require_relative "dex/support/props_setup"
 require_relative "dex/support/context_dsl"
 require_relative "dex/support/context_setup"
 require_relative "dex/error"
+require_relative "dex/invalid_input"
 require_relative "dex/operation_failed"
 require_relative "dex/timeout"
 require_relative "dex/halt"
@@ -28,6 +29,11 @@ require_relative "dex/support/props_export"
 require_relative "dex/support/contract_export"
 require_relative "dex/id"
 require_relative "dex/trace"
+require_relative "dex/identity"
+require_relative "dex/input"
+require_relative "dex/not_authorized"
+require_relative "dex/authorize"
+require_relative "dex/annotate"
 require_relative "dex/ok"
 require_relative "dex/err"
 require_relative "dex/match"
@@ -35,6 +41,7 @@ require_relative "dex/operation"
 require_relative "dex/func"
 require_relative "dex/wire"
 require_relative "dex/event"
+require_relative "dex/kiosk"
 require_relative "dex/tool"
 require_relative "dex/form"
 require_relative "dex/query"
@@ -42,7 +49,8 @@ require_relative "dex/query"
 module Dex
   class Configuration
     attr_accessor :event_store
-    attr_reader :transaction_adapter, :ticket_class, :event_handler_mode, :service_name
+    attr_reader :transaction_adapter, :ticket_class, :event_handler_mode, :service_name,
+      :authorize_with, :authorization_context, :principal_loader
 
     def initialize
       @ticket_class = nil
@@ -50,6 +58,38 @@ module Dex
       @event_store = nil
       @event_handler_mode = :inline
       @service_name = nil
+      @authorize_with = nil
+      @authorization_context = nil
+      @principal_loader = nil
+    end
+
+    # The global authorization bridge — an object implementing
+    # allowed?(check) and optionally scope(request). Overridable per
+    # hierarchy via the authorize_with class DSL.
+    def authorize_with=(bridge)
+      @authorize_with = bridge.nil? ? nil : Authorize.validate_bridge!(bridge, "config.authorize_with")
+    end
+
+    # A callable returning extra policy context (a Hash), snapshotted once
+    # per evaluation and passed to every check.
+    def authorization_context=(provider)
+      if !provider.nil? && !provider.respond_to?(:call)
+        raise ArgumentError,
+          "authorization_context must be a callable returning a Hash, got #{provider.inspect}."
+      end
+      @authorization_context = provider
+    end
+
+    # The identity codec for async transport: a callable taking a reduced
+    # descriptor ({type:, id:}) and returning the live principal (or nil
+    # to deny). Configuring it enables the identity envelope on enqueued
+    # operations and events.
+    def principal_loader=(loader)
+      if !loader.nil? && !loader.respond_to?(:call)
+        raise ArgumentError,
+          "principal_loader must be a callable taking a descriptor Hash, got #{loader.inspect}."
+      end
+      @principal_loader = loader
     end
 
     def service_name=(value)
@@ -120,20 +160,33 @@ module Dex
       configuration.transaction_adapter = adapter
     end
 
-    def actor
-      frame = Dex::Trace.actor
-      return nil unless frame
+    # Install an identity for the duration of the block. The principal is
+    # the live object (a user, an API key, a hash actor); its canonical
+    # descriptor is derived once, validated JSON-safe, and deep-frozen.
+    # Nesting pushes; the innermost entry is the current authority.
+    def with_actor(principal, **extra, &block)
+      Identity.with(principal, extra, &block)
+    end
 
-      payload = { type: frame.actor_type }
-      payload[:id] = frame.id if frame.id
-      payload.merge!(frame.extra) if frame.extra
-      payload
+    # The live principal installed by the innermost with_actor, or nil.
+    def principal
+      Identity.principal
+    end
+
+    # The canonical frozen descriptor of the innermost identity, or nil.
+    def actor
+      Identity.descriptor
     end
 
     def system(name = nil)
-      h = { type: :system }
-      h[:name] = name.to_s if name
-      h.freeze
+      return { type: "system" }.freeze if name.nil?
+
+      id = name.to_s
+      if id.strip.empty?
+        raise ArgumentError, "Dex.system requires a non-blank name, got #{name.inspect}."
+      end
+
+      { type: "system", id: id }.freeze
     end
 
     CONTEXT_KEY = :_dex_context

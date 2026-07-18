@@ -275,8 +275,8 @@ Default handler pipeline: `[:transaction, :callback]`.
 Events participate in the unified `Dex::Trace` used by operations and handlers. All events in a trace share the same `trace_id`.
 
 ```ruby
-# Start a trace at the request/job boundary
-Dex::Trace.start(actor: { type: :user, id: current_user.id }) do
+# Install identity at the request/job boundary (auto-mirrored into the trace)
+Dex.with_actor(current_user) do
   OrderPlaced.publish(order_id: 1, total: 99.99)
 end
 

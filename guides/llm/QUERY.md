@@ -361,6 +361,30 @@ Returning `nil` drops the filter (same as a failed built-in coercion, now under 
 
 ---
 
+## `from_serialized` – Strict Boundary
+
+Strict sibling of `from_params` for serialized boundaries (agents, APIs, MCP). Where `from_params` is lenient (drops what it can't use), `from_serialized` fails fast: nothing is silently dropped, and every failure is a `Dex::InvalidInput` (an `ArgumentError` subclass) carrying `path`/`expected` but never the offending value.
+
+```ruby
+UserSearch.from_serialized({ "role" => "admin", "sort" => "-name" })
+UserSearch.from_serialized({ role: "admin" }, scope: current_team.users)
+# => query instance; chain .resolve
+```
+
+Rules (contrast with `from_params`):
+
+- No `param_key` nesting, no direction folding, no blank-string leniency.
+- Accepts only query props + `sort`. Unknown keys, duplicate String/Symbol keys, and non-String/Symbol keys raise.
+- Ref-backed and context-mapped props are NOT external input – rejected as unknown keys. Ambient `Dex.with_context` still injects context-mapped props.
+- Values are strict-normalized (JSON primitives only) then coerced; `coerce:` hooks run, but an unparseable or wrong-shaped value raises instead of dropping to nil (value-blind – the message names the path, e.g. `$.min_age`, `$.ages[1]`).
+- Invalid sorts raise (listing valid sorts) instead of falling back to the default.
+- Explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure.
+- `scope:` injects a scope, same as `call`/`from_params`.
+
+`Dex::Kiosk` query items dispatch through `from_serialized` – see `TOOL.md`.
+
+---
+
 ## Form Binding
 
 Queries work with `form_with` for search forms:

@@ -18,6 +18,59 @@ module Dex
           .reduce({}, :merge)[code]
       end
 
+      # Canonical ordering for a code's sources in the catalog.
+      ERROR_SOURCE_ORDER = { declared: 0, guard: 1, rescue: 2 }.freeze
+
+      # Shared registration path for `error` (source :declared) and guard
+      # auto-declaration (source :guard). Keeps the fast error!-validation
+      # ivars and the source-tagged catalog entries in sync.
+      def self.register_error(klass, code, message, source:)
+        errors = klass.instance_variable_get(:@_declared_errors)
+        klass.instance_variable_set(:@_declared_errors, errors = []) unless errors
+        errors << code
+
+        if message
+          messages = klass.instance_variable_get(:@_declared_error_messages)
+          klass.instance_variable_set(:@_declared_error_messages, messages = {}) unless messages
+          messages[code] = message
+        end
+
+        definitions = klass.instance_variable_get(:@_error_definitions)
+        klass.instance_variable_set(:@_error_definitions, definitions = []) unless definitions
+        definitions << { code: code, message: message, source: source }
+      end
+
+      # The complete public error catalog: every code the class can
+      # produce, with its static message (nearest explicit `error code,
+      # "message"` winning) and the sources it is reachable from
+      # (:declared, :guard, :rescue). A code with conflicting static
+      # messages and no explicit declared message is flagged ambiguous.
+      def self.error_definitions(klass)
+        entries = inherited_list(klass, :@_error_definitions)
+        if defined?(Dex::Layer::Rescue)
+          entries += Dex::Layer::Rescue.handlers(klass).map do |handler|
+            { code: handler[:code], message: handler[:message], source: :rescue }
+          end
+        end
+
+        entries.group_by { |entry| entry[:code] }.map do |code, group|
+          sources = group.map { |entry| entry[:source] }.uniq.sort_by { |s| ERROR_SOURCE_ORDER.fetch(s, 99) }
+          declared = group.filter_map { |entry| entry[:message] if entry[:source] == :declared }
+
+          if declared.any?
+            { code: code, message: declared.last, sources: sources, ambiguous: false }
+          else
+            static = group.filter_map { |entry| entry[:message] }.uniq
+            {
+              code: code,
+              message: (static.size == 1) ? static.first : nil,
+              sources: sources,
+              ambiguous: static.size > 1
+            }
+          end
+        end
+      end
+
       # Human-readable class label for error messages; anonymous classes
       # fall back to their nearest named ancestor.
       def self.source_label(klass)
@@ -43,13 +96,7 @@ module Dex
               "Declare messages one code at a time."
           end
 
-          @_declared_errors ||= []
-          @_declared_errors.concat(codes)
-
-          if message
-            @_declared_error_messages ||= {}
-            @_declared_error_messages[codes.first] = message
-          end
+          codes.each { |code| Result.register_error(self, code, message, source: :declared) }
         end
       end
 

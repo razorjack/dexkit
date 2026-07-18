@@ -40,8 +40,10 @@ class TestTestLog < Minitest::Test
   def test_entry_contains_execution_id_trace_id_and_trace
     op = build_operation { def perform = 42 }
 
-    Dex::Trace.start(actor: { type: :user, id: 1 }) do
-      op.new.call!
+    Dex.with_actor({ type: :user, id: 1 }) do
+      Dex::Trace.start do
+        op.new.call!
+      end
     end
 
     entry = Dex::TestLog.calls.first

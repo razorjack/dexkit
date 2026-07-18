@@ -1,10 +1,10 @@
 ---
-description: "dexkit ships generic primitives – Dex::Wire, Dex::Instrumentation, Dex::Event.reconstruct, Dex::Event.dispatch_received, call_serialized, service_name, Frame::External – for integrating with systems beyond your Ruby process."
+description: "dexkit ships generic primitives – Dex::Kiosk, Dex::Wire, Dex::Wire::Strict, Dex::Input, Dex::Instrumentation, Query.from_serialized, call_serialized, Frame::External – for integrating with systems beyond your Ruby process."
 ---
 
 # Integration Primitives
 
-dexkit ships generic primitives for integrating with systems beyond your Ruby process – message queues, observability pipelines, event replay, and JSON dispatch.
+dexkit ships generic primitives for integrating with systems beyond your Ruby process – AI agents, message queues, observability pipelines, event replay, and JSON dispatch.
 
 Each primitive is independently useful. Pick the one that solves your problem. They compose freely when you need more.
 
@@ -12,13 +12,19 @@ Each primitive is independently useful. Pick the one that solves your problem. T
 
 | Primitive | What it does | Where to look |
 |---|---|---|
-| [Dex::Wire](/tooling/wire-format) | Canonical Ok/Err/failed codec – turn an outcome into a JSON-safe hash and back | Audit trails, async job results, cross-process replies |
-| [Dex::Instrumentation](/tooling/instrumentation) | Lightweight pub/sub for operation, event, and handler activity | Custom logs, metrics, OpenTelemetry bridges, debug overlays |
+| [Dex::Kiosk](/tooling/kiosk) | The exposure primitive – a declared, validated, actor-aware set of operations and queries with one return contract | AI agents, MCP servers, public APIs, CLIs |
+| [Dex::Wire](/tooling/wire-format) | Canonical Ok/Err/failed/denied codec – turn an outcome into a JSON-safe hash and back | Audit trails, async job results, cross-process replies |
+| [Dex::Wire::Strict](/tooling/wire-strict) | Strict JSON projection – refuses anything that isn't already primitive data | Output boundaries where coercion would hide a leak |
+| [Dex::Input](/tooling/input) | Strict input preparation – key normalization, unknown-key rejection, value-blind typed failures | Hand-rolled external endpoints, custom dispatch layers |
+| [Dex::Instrumentation](/tooling/instrumentation) | Lightweight pub/sub for operation, event, handler, denial, and kiosk dispatch activity | Custom logs, metrics, OpenTelemetry bridges, debug overlays |
+| [Query.from_serialized](/query/from-serialized) | Strict sibling of `from_params` – build a query from a serialized hash, nothing silently dropped | Agent-facing and API-facing query execution |
 | [Dex::Event.reconstruct](/event/custom-dispatch) | Rebuild a frozen event from serialized payload + metadata | Custom queue consumers, event replay, snapshot restore |
 | [Dex::Event.dispatch_received](/event/custom-dispatch) | Run handlers without triggering publish-side hooks | Custom consumers that ingest events from elsewhere |
 | [.call_serialized / .call_serialized!](/operation/calling-convention#call-serialized) | Execute Operation or Func from a string-keyed hash (safe or strict) | Webhook endpoints, generic admin tooling, replay-from-log |
 | [Dex.configuration.service_name](/guide/installation) | Service identity for log context and outcome enrichment | Multi-service log correlation, trace metadata |
 | [Frame::External](/operation/tracing#external-frames) | Generic trace frame for opaque external invocations | Webhooks, scheduled batches, third-party API calls |
+
+`Dex::Kiosk` sits with `Dex::Wire` and `Dex::Instrumentation` as the third pillar of the integration story – and it's the composition of the strict primitives: `Dex::Input` prepares the input, `Query.from_serialized` builds queries, and `Dex::Wire::Strict` protects the output. Use the assembled boundary, or use the parts to build your own.
 
 ## Example: forward events to a message queue
 
@@ -85,7 +91,7 @@ Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
 end
 ```
 
-`:operation_finished` fires after the run completes, so the span is emitted as a retroactive record of the finished execution. Adjust the API to whatever your OTEL/APM library expects — the point is a finished span, not an open one. The subscriber is invoked synchronously in registration order; keep the work light and let the library handle buffering.
+`:operation_finished` fires after the run completes, so the span is emitted as a retroactive record of the finished execution. Adjust the API to whatever your OTEL/APM library expects – the point is a finished span, not an open one. The subscriber is invoked synchronously in registration order; keep the work light and let the library handle buffering.
 
 ## Going further
 

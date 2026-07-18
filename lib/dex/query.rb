@@ -190,6 +190,54 @@ module Dex
 
         new(**kwargs)
       end
+
+      # Strict sibling of from_params for serialized boundaries (agents,
+      # APIs, MCP). Owns query props and sort only — no param_key nesting,
+      # no direction folding, no blank-string leniency, and nothing is
+      # silently dropped: unknown keys, duplicate String/Symbol keys,
+      # unparseable values, and invalid sorts raise Dex::InvalidInput.
+      # Ref-backed and context-mapped props are not external input and are
+      # rejected as unknown keys.
+      def from_serialized(hash, scope: nil)
+        projection = _serialized_projection
+        prepared = Dex::Input.prepare(self, hash, projection: projection + [:sort], values: :strict)
+
+        sort_value = prepared.delete(:sort)
+        if sort_value && !(sort_value.is_a?(String) && Sorting.valid?(self, sort_value))
+          raise Dex::InvalidInput.new(
+            "#{name || self} received an invalid sort. " \
+            "Valid sorts: #{_sort_registry.keys.map(&:inspect).join(", ")} " \
+            "(prefix with \"-\" for descending).",
+            path: "$.sort", expected: "sort name"
+          )
+        end
+
+        kwargs = {}
+        prepared.each do |pname, raw|
+          prop = literal_properties.find { |p| p.name == pname }
+          value = raw.nil? ? nil : _coerce_serialized_param(pname, prop.type, raw)
+          # Every type failure is a typed, value-blind InvalidInput —
+          # a wrong-shaped value must never escape as Literal's
+          # constructor error (which echoes the value).
+          _raise_invalid_query_value(pname, prop.type) unless prop.type === value
+          kwargs[pname] = value
+        end
+
+        kwargs[:sort] = sort_value if sort_value
+        kwargs[:scope] = scope if scope
+
+        new(**kwargs)
+      end
+
+      # External input projection: declared props minus ref-backed props
+      # (they hold model instances, not external data) and context-mapped
+      # props (ambient identity values external input must not override).
+      def _serialized_projection
+        context_props = context_mappings.keys
+        literal_properties
+          .reject { |prop| context_props.include?(prop.name) || RefType.ref?(prop.type) }
+          .map(&:name)
+      end
     end
 
     def resolve
@@ -251,6 +299,9 @@ module Dex
       instance_exec(&block)
     end
 
+    # Injected scopes intersect rather than AR-merge: an injected
+    # predicate can only narrow the result, never replace a conflicting
+    # base predicate. See Backend.intersect_scopes.
     def _merge_injected_scope(base)
       return base unless @_injected_scope
 
@@ -260,11 +311,7 @@ module Dex
         raise ArgumentError, "Injected scope must be a queryable scope (ActiveRecord relation or Mongoid criteria), got #{@_injected_scope.class}."
       end
 
-      unless base.klass == injected_scope.klass
-        raise ArgumentError, "Scope model mismatch: expected #{base.klass}, got #{injected_scope.klass}."
-      end
-
-      base.merge(injected_scope)
+      Query::Backend.intersect_scopes(base, injected_scope)
     end
   end
 end

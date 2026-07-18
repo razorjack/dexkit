@@ -299,7 +299,7 @@ class TestOperationAsync < Minitest::Test
       define_method(:perform) do
         seen = {
           trace_id: Dex::Trace.trace_id,
-          actor: Dex::Trace.actor,
+          actor: Dex::Trace.current_actor,
           classes: Dex::Trace.current.select { |f| f.type == :operation }.map(&:class_name)
         }
       end
@@ -314,8 +314,10 @@ class TestOperationAsync < Minitest::Test
     end
 
     perform_enqueued_jobs do
-      Dex::Trace.start(actor: { type: :user, id: 7 }) do
-        AsyncTraceParent.new(name: "Ada").call!
+      Dex.with_actor({ type: :user, id: 7 }) do
+        Dex::Trace.start do
+          AsyncTraceParent.new(name: "Ada").call!
+        end
       end
     end
 

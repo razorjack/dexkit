@@ -270,6 +270,7 @@ export default defineConfig({
           { text: 'Properties & Types', link: '/operation/properties' },
           { text: 'Call & Results', link: '/operation/calling-convention' },
           { text: 'Error Handling', link: '/operation/errors' },
+          { text: 'Authorization', link: '/operation/authorization' },
           { text: 'Callbacks', link: '/operation/callbacks' },
           { text: 'Async', link: '/operation/async' },
           { text: 'Testing', link: '/operation/testing' }
@@ -325,6 +326,7 @@ export default defineConfig({
           { text: 'Filtering', link: '/query/filtering' },
           { text: 'Sorting', link: '/query/sorting' },
           { text: 'Rails Integration', link: '/query/rails' },
+          { text: 'Serialized Input', link: '/query/from-serialized' },
           { text: 'Testing', link: '/query/testing' }
         ]
       },
@@ -352,10 +354,11 @@ export default defineConfig({
         ]
       },
       {
-        text: 'Tool',
+        text: 'AI & Exposure',
         collapsed: true,
         items: [
-          { text: 'Overview', link: '/tool/' }
+          { text: 'Kiosk', link: '/tooling/kiosk' },
+          { text: 'RubyLLM Tools', link: '/tool/' }
         ]
       },
       {
@@ -367,7 +370,9 @@ export default defineConfig({
           { text: 'Stripe-Style IDs', link: '/utilities/prefixed-ids' },
           { text: 'Integration Primitives', link: '/tooling/integration' },
           { text: 'Instrumentation', link: '/tooling/instrumentation' },
-          { text: 'Wire Format', link: '/tooling/wire-format' }
+          { text: 'Wire Format', link: '/tooling/wire-format' },
+          { text: 'Strict Wire Projection', link: '/tooling/wire-strict' },
+          { text: 'Strict Input', link: '/tooling/input' }
         ]
       }
     ],

@@ -12,15 +12,37 @@ module Dex
       false
     end
 
-    attr_reader :model_class, :lock
+    SCOPE_OPTION_KEYS = %i[action scope_name scope_type policy namespace].freeze
 
-    def initialize(model_class, lock: false)
+    attr_reader :model_class, :lock, :scope, :action, :scope_name, :scope_type, :policy, :namespace
+
+    def initialize(model_class, lock: false, scope: nil, to: nil, scope_name: nil,
+      scope_type: nil, with: nil, namespace: nil)
       if lock && !model_class.respond_to?(:lock)
         raise ArgumentError, "_Ref(lock: true) requires a model class that responds to .lock"
+      end
+      unless scope.nil? || scope == :authorized
+        raise ArgumentError,
+          "_Ref scope: must be :authorized, got #{scope.inspect}. " \
+          "Omit scope: for an unscoped ref."
       end
 
       @model_class = model_class
       @lock = lock
+      @scope = scope
+      @action = to.nil? ? nil : Dex::Authorize.normalize_action(to, "_Ref")
+      @scope_name = scope_name
+      @scope_type = scope_type
+      @policy = with
+      @namespace = namespace
+
+      return if scope
+
+      extras = SCOPE_OPTION_KEYS.select { |key| public_send(key) }
+      unless extras.empty?
+        raise ArgumentError,
+          "_Ref options #{extras.map(&:inspect).join(", ")} require scope: :authorized."
+      end
     end
 
     def ===(value)
@@ -42,7 +64,10 @@ module Dex
     end
 
     def inspect
-      @lock ? "_Ref(#{@model_class}, lock: true)" : "_Ref(#{@model_class})"
+      options = []
+      options << "lock: true" if @lock
+      options << "scope: :authorized" if @scope
+      options.empty? ? "_Ref(#{@model_class})" : "_Ref(#{@model_class}, #{options.join(", ")})"
     end
   end
 end

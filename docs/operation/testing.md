@@ -97,7 +97,39 @@ Pass several codes to assert that each of them fails: `refute_callable(:out_of_s
 
 Guard failures on the normal `call` path produce the same `Dex::Error` as `error!`, so `assert_err` works for testing that a guard blocks execution.
 
-## Stubbing
+## Authorization assertions
+
+For operations with [`authorize` declarations](/operation/authorization), install an explicit principal with `Dex.with_actor` and assert the verdict:
+
+```ruby
+def test_owner_can_cancel
+  Dex.with_actor(owner) do
+    assert_operation_authorized Order::Cancel, order: order.id
+  end
+end
+
+def test_stranger_is_denied
+  Dex.with_actor(stranger) do
+    assert_operation_denied Order::Cancel, order: order.id
+  end
+end
+```
+
+`assert_operation_authorized(klass, **params)` uses the `authorized?` preflight – no side effects. `assert_operation_denied(klass, **params)` calls the operation and asserts it raises `Dex::NotAuthorized`; it returns the exception so you can assert on its fields:
+
+```ruby
+denial = assert_operation_denied(Order::Cancel, order: order.id)
+assert_equal "user", denial.actor_descriptor[:type]
+```
+
+Both also take a block instead of a class – useful when the denial happens deeper than a single call:
+
+```ruby
+assert_operation_denied { Order::Cancel.call(order: order.id) }
+assert_operation_authorized { Order::Cancel.call!(order: order.id) }
+```
+
+Wrapping each test in `Dex.with_actor` keeps the authority explicit – tests read as "as this principal, this is allowed / denied". Without an installed identity, checks run with a `nil` principal – never an automatic pass – so a forgotten `with_actor` fails loudly rather than silently passing.
 
 Replace an operation entirely within a block:
 

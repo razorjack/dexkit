@@ -35,16 +35,15 @@ module Dex
       class Actor < Data.define(:actor_type, :id, :extra)
         def type = :actor
 
-        def self.from_user_hash(hash)
-          hash = Frame.symbolize_keys(hash)
-          actor_type = hash[:type]
-          raise ArgumentError, "actor must include :type" if actor_type.nil? || actor_type.to_s.strip.empty?
-
-          extra = hash.except(:type, :id)
+        # Mirrors a canonical identity descriptor (Dex::Identity) into
+        # trace history. The descriptor is already validated, stringified,
+        # and deep-frozen.
+        def self.from_descriptor(descriptor)
+          extra = descriptor.except(:type, :id)
 
           new(
-            actor_type: actor_type.to_s,
-            id: (hash.key?(:id) && !hash[:id].nil?) ? hash[:id].to_s : nil,
+            actor_type: descriptor[:type],
+            id: descriptor[:id],
             extra: extra.empty? ? nil : extra.freeze
           )
         end

@@ -31,7 +31,8 @@ class TestOperationExplain < Minitest::Test
   def test_all_keys_present
     op = build_operation { def perform = "ok" }
     info = op.explain
-    expected = %i[operation props context guards transaction rescue_from callbacks pipeline callable]
+    expected = %i[operation props context guards transaction rescue_from callbacks pipeline
+      authorization callable executable]
     assert_equal expected.sort, info.keys.sort
   end
 

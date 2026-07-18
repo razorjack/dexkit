@@ -116,6 +116,7 @@ If your class computes a value – no database writes, no external API calls –
 - [Ambient Context](/operation/context) – auto-fill props from `current_user`, `locale`, etc.
 - [Guards](/operation/guards) – inline precondition checks before `perform`
 - [Error Handling](/operation/errors) – `error!`, `success!`, `rescue_from`
+- [Authorization](/operation/authorization) – `authorize`, identity, policy bridges, and scoped references
 - [Call & Results](/operation/calling-convention) – `call` vs `call!`, pattern matching, fire-and-forget warning
 - [Callbacks](/operation/callbacks) – `before`, `after`, `around`
 - [Transactions](/operation/transactions) – automatic database transactions
@@ -126,5 +127,6 @@ If your class computes a value – no database writes, no external API calls –
 - [Contracts](/operation/contracts) – introspect declared props, errors, and guards
 - [Explain](/operation/explain) – preflight check: context, guards, keys, and settings in one call
 - [Registry & Export](/tooling/registry) – description DSL, class registry, contract export as hash or JSON Schema
-- [LLM Tools](/tool/) – turn operations and queries into LLM-callable tools via ruby-llm
+- [Kiosk](/tooling/kiosk) – expose operations and queries across an external boundary with one Ok/Err contract
+- [LLM Tools](/tool/) – render a kiosk's visible items as RubyLLM tools
 - [Testing](/operation/testing) – helpers, assertions, and stubbing

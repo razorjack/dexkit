@@ -1,5 +1,5 @@
 ---
-description: "Dex::Instrumentation – lightweight pub/sub notifications for operation, event, and handler activity. Zero cost when no one subscribes."
+description: "Dex::Instrumentation – lightweight pub/sub notifications for operation, event, handler, denial, and kiosk dispatch activity. Zero cost when no one subscribes."
 ---
 
 # Instrumentation
@@ -38,8 +38,12 @@ Subscribers run synchronously in registration order. A raising subscriber crashe
 | `:handler_started` | Before an event handler runs | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | After an event handler returns | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
 | `:handler_retrying` | When an async handler attempt fails and a retry is scheduled | `class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:` |
+| `:operation_denied` | When [authorization](/operation/authorization) denies an operation | `class:`, `phase:` (`:enqueue` or `:execute`), `execution_id:`, `trace_id:`, `action:`, `actor:` |
+| `:kiosk_dispatch_started` | Before a [Dex::Kiosk](/tooling/kiosk) dispatch runs | `dispatch_id:`, `kiosk:`, `item:`, `source:`, `trace_id:`, `actor:` |
+| `:kiosk_dispatch_finished` | After a kiosk dispatch returns its outcome | `dispatch_id:`, `kiosk:`, `item:`, `source:`, `outcome:`, `code:`, `duration:`, `trace_id:`, `actor:` |
+| `:kiosk_dispatch_failed` | When something breaks inside a kiosk dispatch (before it's scrubbed to `:dispatch_failed`) | `dispatch_id:`, `kiosk:`, `item:`, `error_class:`, `path:`, `trace_id:`, `actor:` |
 
-`outcome:` is a `Dex::Ok`, `Dex::Err`, or – when an uncaught exception propagated – the raw `Exception` object. Pattern-match to branch:
+On operation and handler events, `outcome:` is a `Dex::Ok`, `Dex::Err`, or – when an uncaught exception propagated – the raw `Exception` object. Pattern-match to branch:
 
 ```ruby
 Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
@@ -52,6 +56,21 @@ end
 ```
 
 `duration_ms` is computed with `Process::CLOCK_MONOTONIC` and rounded to 3 decimals.
+
+## Denial and kiosk events
+
+`:operation_denied` fires when the [authorization checkpoint](/operation/authorization) denies an operation – `phase:` tells you whether it happened at `.async` enqueue time or at execution. Workers reporting a scoped-ref miss emit the same event with an additional `target:` (`{ class: }`).
+
+The `:kiosk_dispatch_*` events cover every `Dex::Kiosk.call` – started and finished bracket each dispatch, and failed fires whenever an internal error was scrubbed into a `:dispatch_failed` outcome (the payload carries `error_class:` and, for input errors, the offending `path:` – this is the only place the real failure surfaces, so subscribe to it in production). On `:kiosk_dispatch_finished`, `outcome:` is a classification Symbol – `:ok`, `:unknown`, `:invalid`, `:denied`, `:failed`, or `:error` – `code:` is the `Err` code (or `nil` for `Ok`), and `duration:` is a Float in seconds.
+
+```ruby
+Dex::Instrumentation.subscribe(:kiosk_dispatch_finished) do |_name, payload|
+  StatsD.increment("kiosk.dispatch",
+    tags: ["item:#{payload[:item]}", "outcome:#{payload[:outcome]}"])
+end
+```
+
+These payloads sit in a stricter safety tier than the rest of the bus: `actor:` is always the reduced identity – `{ type:, id: }` – never the live principal or its full descriptor. No raw params, no serializer output, no error messages, no record data. They are safe to forward to logs and metrics pipelines as-is.
 
 ## Emitting your own notifications
 

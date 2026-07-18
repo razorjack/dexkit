@@ -2,12 +2,18 @@
 
 module Dex
   class Operation
-    Contract = Data.define(:params, :success, :errors, :guards) do
+    Contract = Data.define(:params, :success, :errors, :guards, :error_definitions,
+      :authorization, :annotations) do
       attr_reader :source_class
 
-      def initialize(params:, success:, errors:, guards:, source_class: nil)
+      def initialize(params:, success:, errors:, guards:, error_definitions: [],
+        authorization: :undeclared, annotations: {}, source_class: nil)
         @source_class = source_class
-        super(params: params, success: success, errors: errors, guards: guards)
+        super(
+          params: params, success: success, errors: errors, guards: guards,
+          error_definitions: error_definitions, authorization: authorization,
+          annotations: annotations
+        )
       end
 
       def to_h

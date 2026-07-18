@@ -76,10 +76,13 @@ Employee::Onboard.contract
 #      params={email: String},
 #      success=nil,
 #      errors=[:email_taken, :invalid_email],
-#      guards=[]>
+#      guards=[],
+#      error_definitions=[...],
+#      authorization=:undeclared,
+#      annotations={}>
 ```
 
-The contract has four fields:
+The contract fields:
 
 | Field | Type | Description |
 |---|---|---|
@@ -87,8 +90,26 @@ The contract has four fields:
 | `success` | Type or `nil` | Declared success type |
 | `errors` | `Array<Symbol>` | Declared error codes (includes guard codes) |
 | `guards` | `Array<Hash>` | Guard metadata (name, message, requires) |
+| `error_definitions` | `Array<Hash>` | The complete error catalog: `{ code:, message:, sources:, ambiguous: }` – see [Errors](/operation/errors#the-full-error-catalog) |
+| `authorization` | Symbol | Stance: `:undeclared`, `:protected`, or `:open` – see [Authorization](/operation/authorization) |
+| `annotations` | Hash | Merged `annotate` metadata (see below) |
 
 See [Guards](/operation/guards) for details on declaring and introspecting guards.
+
+## Annotations
+
+`annotate` attaches class-level metadata to the operation – JSON-safe, deep-frozen, merged across inheritance (child keys override parent keys):
+
+```ruby
+class Order::Refund < Dex::Operation
+  annotate destructive: true, category: "billing"
+end
+
+Order::Refund.annotations           # => { destructive: true, category: "billing" }
+Order::Refund.contract.annotations  # => same
+```
+
+Annotations flow into [authorization](/operation/authorization) checks and scope requests (so policies can branch on them) and into contract export. They never enter public manifests automatically – [Kiosk](/tooling/kiosk) items declare their own. Non-JSON-safe values raise `ArgumentError` at declaration.
 
 ## Pattern matching on contracts
 
@@ -107,6 +128,13 @@ Employee::Onboard.contract.to_h
 #   name: "Employee::Onboard",
 #   params: { email: { type: "String", required: true } },
 #   errors: [:email_taken, :invalid_email],
+#   error_definitions: [
+#     { code: :email_taken, message: nil,
+#       sources: [:declared], ambiguous: false },
+#     { code: :invalid_email, message: nil,
+#       sources: [:declared], ambiguous: false }
+#   ],
+#   authorization: :undeclared,
 #   pipeline: [:trace, :result, :guard, :transaction, :rescue, :callback],
 #   settings: { transaction: { enabled: true } }
 # }
@@ -115,7 +143,8 @@ Employee::Onboard.contract.to_h
 `to_h` is the export shape, not the raw `Data` fields: types are serialized to
 strings, props carry `required:`, and it adds `name:`, `pipeline:`, and
 `settings:`. `success:` appears only when a success type is declared (as a
-string), and `guards:` only when guards are declared. For the raw values –
+string), and `guards:`, `error_definitions:`, and `annotations:` only when
+non-empty; `authorization:` always appears. For the raw values –
 `params` as live type objects, `success` as the type, `guards` as definition
 hashes – read the `Contract` fields directly (`contract.params`,
 `contract.success`, `contract.guards`).

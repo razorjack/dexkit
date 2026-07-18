@@ -12,6 +12,7 @@ module Dex
         ensure_active_job_loaded!
         validate_named_class!
         validate_schedule_conflict!
+        authorize_enqueue!
         if Dex.ticket_class
           enqueue_with_ticket
         else
@@ -27,13 +28,30 @@ module Dex
 
       private
 
+      # The enqueue-time authorization check: evaluated fresh against the current
+      # identity, so a denied enqueue fails fast. Execution re-runs the
+      # evaluation in the worker regardless. A :protected operation without a
+      # principal_loader can never carry authority across the queue —
+      # reject at enqueue rather than fail closed later in the worker.
+      def authorize_enqueue!
+        Dex::Authorize::Evaluator.call!(@operation, phase: :enqueue)
+        return unless @operation.class.authorization == :protected
+        return if Dex.configuration.principal_loader
+
+        raise ArgumentError,
+          "#{operation_class_name} is :protected but no principal_loader is configured — " \
+          "identity cannot cross the queue, so the worker would always fail closed. " \
+          "Configure config.principal_loader to enable async identity transport."
+      end
+
       def enqueue_direct
         job = apply_options(Operation::DirectJob)
         payload = {
           class_name: operation_class_name,
           params: serialized_params,
           trace: Dex::Trace.dump,
-          meta: serialized_meta
+          meta: serialized_meta,
+          identity: Dex::Identity.envelope
         }
         job = job.perform_later(**payload.compact)
         notify_enqueued(execution_id: nil, ticketed: false)
@@ -55,7 +73,8 @@ module Dex
             class_name: operation_class_name,
             record_pk: record.id.to_s,
             trace: Dex::Trace.dump,
-            meta: serialized_meta
+            meta: serialized_meta,
+            identity: Dex::Identity.envelope
           }
           job = job.perform_later(**payload.compact)
           notify_enqueued(execution_id: ctx_id, ticketed: true)
@@ -71,7 +90,7 @@ module Dex
       end
 
       # Enqueuing is the only observable moment for fire-and-forget async
-      # (no ticket_class); this notification surfaces it. Payload is built
+      # (no ticket_class); this notification reports it. Payload is built
       # only when someone is listening.
       def notify_enqueued(execution_id:, ticketed:)
         return unless Dex::Instrumentation.interested?(:operation_enqueued)

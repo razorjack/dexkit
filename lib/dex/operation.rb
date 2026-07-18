@@ -17,19 +17,30 @@ require_relative "operation/async_wrapper"
 
 module Dex
   class Operation
-    RESERVED_PROP_NAMES = %i[call call! perform async meta initialize props_to_h after_commit].to_set.freeze
+    RESERVED_PROP_NAMES = %i[
+      call call! perform async meta initialize props_to_h after_commit
+      principal actor
+    ].to_set.freeze
 
     # Opts into _Ref(lock: true) props. Row locks are acquired when the
     # operation's transaction opens (see Layer::Transaction). Only Operation
     # has a transaction pipeline, so only Operation supports locked refs.
     SUPPORTS_LOCKED_REFS = true
 
+    # Opts into _Ref(scope: :authorized) props and resolver-based ref
+    # coercion. Scoped resolution runs through the authorization evaluator,
+    # which only Operation has.
+    SUPPORTS_SCOPED_REFS = true
+
     include Executable
     include PropsSetup
     include TypeCoercion
     include ContextSetup
+    include Dex::Authorize::InstanceMethods
 
     extend Registry
+    extend Dex::Authorize::DSL
+    extend Dex::Annotate
 
     class << self
       def contract
@@ -38,6 +49,9 @@ module Dex
           success: Layer::Result.success_type(self),
           errors: Layer::Result.declared_errors(self),
           guards: _contract_guards,
+          error_definitions: Layer::Result.error_definitions(self),
+          authorization: authorization,
+          annotations: annotations,
           source_class: self
         )
       end
@@ -77,6 +91,19 @@ module Dex
 
     def perform(*, **)
     end
+
+    # On whose authority this operation runs — the innermost identity
+    # installed via Dex.with_actor. principal is the live object; actor is
+    # its canonical frozen descriptor. Both nil without an identity.
+    def principal
+      Dex.principal
+    end
+    private :principal
+
+    def actor
+      Dex.actor
+    end
+    private :actor
 
     def self.method_added(method_name)
       super

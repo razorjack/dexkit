@@ -115,7 +115,7 @@ class TestEvent < Minitest::Test
 
     event = nil
 
-    Dex::Trace.start(actor: { type: :user, id: 7 }) do
+    Dex::Trace.start do
       trace_id = Dex::Trace.trace_id
       event = event_class.new(name: "test")
       assert_equal trace_id, event.trace_id

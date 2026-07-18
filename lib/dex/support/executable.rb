@@ -76,6 +76,12 @@ module Dex
       ticketed = defined?(@_dex_ticketed) && @_dex_ticketed
       ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: meta, ticketed: ticketed)
 
+      # Authorization evaluation is executor-owned, not a pipeline layer:
+      # the pipeline is user-composable (at: :outer wraps everything), so
+      # nothing inside it can be a security boundary. No entry to remove,
+      # reorder, shadow, or wrap. No-op for classes without authorization.
+      _authorize!(ctx)
+
       begin
         if self.class._emits_operation_lifecycle? &&
             Dex::Instrumentation.interested?(:operation_started, :operation_finished)
@@ -117,6 +123,9 @@ module Dex
     end
 
     private
+
+    def _authorize!(_ctx)
+    end
 
     # Snapshot of prop values for instrumentation. The outer hash is frozen
     # and mutable built-ins (Array, Hash, String) are recursively copied and

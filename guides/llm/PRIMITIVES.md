@@ -4,7 +4,7 @@ Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/too
 
 Install with `rake dex:guides` or copy manually where useful.
 
-These primitives are generic building blocks for integrations – observability, event replay, JSON dispatch, outcome serialization, custom queue consumers. Each is independently useful. None is tied to a specific transport or infrastructure.
+These primitives are generic building blocks for integrations – exposure to external callers, identity and authorization, observability, event replay, JSON dispatch, outcome serialization, custom queue consumers. Each is independently useful. None is tied to a specific transport or infrastructure.
 
 ---
 
@@ -21,6 +21,9 @@ end
 # => { status: "error", code: "out_of_stock", message: "...", details: {...} }
 # => { status: "failed", service: "orders", operation: "Order::Place",
 #      exception_class: "RuntimeError", exception_message: "...", trace_id: "tr_..." }
+# => { status: "denied", operation: "Order::Place", action: "place",
+#      actor: { type: "user", id: "7" }, target: { class: "Order", id: "42" },
+#      trace_id: "tr_..." }
 
 # Direct encode of a known Ok/Err.
 Dex::Wire.encode(result)
@@ -32,13 +35,56 @@ Dex::Wire.not_found(key: "orders.unknown")
 # Decode.
 Dex::Wire.decode(hash)                             # Dex::Ok | Dex::Err
 Dex::Wire.decode(status: "failed", ...)            # raises Dex::Wire::FailedOutcome
+Dex::Wire.decode(status: "denied", ...)            # raises reconstructed Dex::NotAuthorized
 Dex::Wire.decode(status: "not_found", key: "x")    # raises Dex::Wire::NotFound
 Dex::Wire.decode(status: "weird", ...)             # raises Dex::Wire::MalformedResponse
 ```
 
 `FailedOutcome` carries `service`, `operation`, `exception_class`, `exception_message`, `trace_id`. `NotFound` carries `key`. Both string and symbol keys decode. `service` and `operation` are nil-safe.
 
+`status: "denied"`: `execute` catches `Dex::NotAuthorized` before the generic failure capture – denial is a decision, not a crash. The payload carries only reduced descriptors (`actor` is `{ type, id }`), with absent fields omitted; there is no `Dex::Denied` result class. Contrast: `Dex::Kiosk.call` scrubs denial into `Err(:not_authorized)` at its own boundary, so an encoded kiosk outcome is a normal `{ status: "error", code: "not_authorized" }`.
+
 Use for: audit log outcomes, async job result storage, cross-process replies, replay-from-storage.
+
+---
+
+## Dex::Wire::Strict – strict JSON projection
+
+Where `Wire::Sanitizer` coerces anything into a JSON-safe shape (fine for telemetry), `Strict` *refuses* everything that isn't already primitive data. Symbols are the one deliberate normalization – they become Strings, keys and values alike.
+
+```ruby
+Dex::Wire::Strict.call({ code: :ok, "n" => 1.5 })
+# => { "code" => "ok", "n" => 1.5 }   (String keys throughout)
+
+Dex::Wire::Strict.call({ at: Time.now })
+# raises Dex::Wire::UnsafeValue – "Time values are not allowed. Convert it
+# to a String first (e.g. value.iso8601) (at $.at)"
+```
+
+Rejected: models and arbitrary objects, `Time`/`Date`/`BigDecimal`, NaN/Infinity floats, non-String/Symbol hash keys, duplicate keys after stringification, cycles, nesting deeper than 64 levels. `UnsafeValue` carries `#path` so callers can name the offender without echoing the value.
+
+Use for: output boundaries where coercion would hide a leak (Kiosk uses it on every value that leaves).
+
+---
+
+## Dex::Input – strict input preparation
+
+Defends an input boundary before anything executes: strict key normalization, String/Symbol duplicate detection, unknown-key rejection, typed value-blind failures. Record IDs stay IDs – nothing is loaded, nothing executes.
+
+```ruby
+Dex::Input.prepare(Order::Place, hash, projection: %i[product quantity], values: :strict)
+# => symbol-keyed hash with only the projected keys
+# values: :strict normalizes every value through Wire::Strict; :raw passes through
+
+Dex::Input.pagination(limit: raw_limit, offset: raw_offset,
+  default_limit: 25, max_offset: 10_000)
+# => { limit:, offset: } – bounds-checked; limit: is default AND max
+# (unless max_limit: raises it); accepts Integer or numeric String
+```
+
+All failures raise `Dex::InvalidInput` (an `ArgumentError` subclass) carrying `path` and `expected`, never the value – messages are safe to relay to external callers.
+
+Use for: hand-rolled external endpoints, custom dispatch layers (Kiosk dispatch is built on it).
 
 ---
 
@@ -72,12 +118,103 @@ Built-in notification events:
 | `:handler_started` | `class:`, `execution_id:`, `event_class:`, `event_id:` |
 | `:handler_finished` | `class:`, `execution_id:`, `event_class:`, `event_id:`, `outcome:`, `duration_ms:` |
 | `:handler_retrying` | `class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:` |
+| `:operation_denied` | `class:`, `phase:` (`:enqueue`/`:execute`), `execution_id:`, `trace_id:`, `action:`, `actor:` |
+| `:kiosk_dispatch_started` | `dispatch_id:`, `kiosk:`, `item:`, `source:`, `trace_id:`, `actor:` |
+| `:kiosk_dispatch_finished` | started payload + `outcome:` (Symbol: `:ok`/`:unknown`/`:invalid`/`:denied`/`:failed`/`:error`), `code:`, `duration:` (seconds) |
+| `:kiosk_dispatch_failed` | `dispatch_id:`, `kiosk:`, `item:`, `error_class:`, `path:`, `trace_id:`, `actor:` |
 
-`outcome:` is a `Dex::Ok`, `Dex::Err`, or raw `Exception`. Pattern-match to branch. `duration_ms` uses `CLOCK_MONOTONIC`.
+On operation/handler events, `outcome:` is a `Dex::Ok`, `Dex::Err`, or raw `Exception`. Pattern-match to branch. `duration_ms` uses `CLOCK_MONOTONIC`.
+
+Denial and kiosk payloads sit in a stricter safety tier: `actor:` is always the reduced identity `{ type:, id: }` – never the live principal, full descriptor, raw params, or serializer output. `:kiosk_dispatch_failed` is the only place a scrubbed dispatch failure surfaces (as `error_class:` + `path:`) – subscribe to it in production.
 
 Subscribers run synchronously in registration order. A raising subscriber crashes the triggering operation – deliberate, so observers are loud, not silent.
 
 Use for: custom logging, metrics, OpenTelemetry bridges, forwarding events to queues, `:event_published` → external systems.
+
+---
+
+## Identity – Dex.with_actor
+
+The trusted fiber-local identity stack: on whose authority are we acting now. Separate from `Dex.with_context` (ambient values) and from `Dex::Trace` (history) – `Trace.restore` never installs authority.
+
+```ruby
+Dex.with_actor(current_user) { Order::Cancel.call(order: 42) }
+Dex.with_actor({ type: :api_key, id: key.id }) { ... }   # hash actor
+Dex.with_actor(user, request_id: req.id) { ... }         # extra JSON-safe metadata
+
+Dex.principal        # live principal installed by the innermost with_actor, or nil
+Dex.actor            # canonical frozen descriptor { type:, id:, ... }, or nil
+Dex.system("cron")   # => { type: "system", id: "cron" } – descriptor for system actors
+```
+
+A principal is: an object with `#id` (descriptor derived as underscored class name + id), a Hash with at least `:type`, or an object implementing `#to_dex_actor`. Descriptors are validated JSON-safe and deep-frozen; extra metadata cannot override `type`/`id`. Nesting pushes; innermost wins. `Dex.with_actor(nil)` raises – to run without authority, don't wrap at all. No installed identity means a nil principal, which is NOT a pass: bridges and blocks see nil and decide.
+
+---
+
+## Authorization – the executor-owned checkpoint
+
+`authorize` declarations on operations, enforced before the pipeline runs – no custom layer can precede or swallow the checkpoint. Dex owns when checks run; a *bridge* decides.
+
+```ruby
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order, scope: :authorized)  # IDs resolve via the principal's scope
+  authorize :order, to: :cancel                 # record-level bridge check
+end
+
+authorize                              # targetless; subject = class, derived action
+authorize subject: Order, to: :cancel  # targetless, explicit subject
+authorize { principal&.admin? }        # block – exactly true/false, no bridge needed
+authorize false                        # explicit opt-out → stance :open
+```
+
+- Stances: `:undeclared` (no stance – internal calls work, kiosks refuse, preflight false), `:protected`, `:open`.
+- Bridges: `config.authorize_with = Dex::Authorize::Pundit.new` / `Dex::Authorize::ActionPolicy.new` / any object with `allowed?(check)` (+ `scope(request)` for scoped refs); per-hierarchy `authorize_with` class DSL.
+- Denial raises `Dex::NotAuthorized` from both `.call` and `.call!` – never an `Err`, not convertible by `rescue_from`. Carries `operation`, `action`, reduced `actor_descriptor`, `target_descriptor`.
+- Misconfiguration (non-boolean bridge/block result, missing bridge, broken context provider) raises `Dex::Authorize::EvaluationError` – a failure to decide, distinct from denial.
+- Scoped refs: unauthorized ID == nonexistent ID, publicly indistinguishable.
+- Preflight: `Op.authorized?(**props)`, `Op.executable?(**props)` (stance + authorization + guards).
+
+See OPERATION.md for the full section.
+
+---
+
+## Dex::Kiosk – the exposure boundary
+
+A declared, validated, actor-aware set of operations and queries for an external caller population (AI agents, MCP servers, public APIs, CLIs). One return contract: `Kiosk.call` ALWAYS returns `Dex::Ok`/`Dex::Err`; everything unprojected collapses into four reserved codes (`:unknown_item`, `:invalid_params`, `:not_authorized`, `:dispatch_failed`).
+
+```ruby
+class AgentKiosk < Dex::Kiosk
+  description "Customer support tools"
+
+  operation Order::Place, as: "place_order", visible: true, params: :all,
+    serialize: ->(o) { { "id" => o.id } }, errors: { out_of_stock: "Out of stock" }
+
+  query Order::Query, as: "search_orders", visible: true, params: %i[status],
+    scope: :authorized, subject: Order, serialize: ->(o) { { "id" => o.id } }
+
+  explain true   # preflight item for agents
+end
+
+Dex.with_actor(user) do
+  AgentKiosk.call("place_order", params: { "product" => 7, "quantity" => 2 })
+  AgentKiosk.manifest   # actor-specific, visible items only, JSON Schema params
+end
+```
+
+Every item declares visibility, input projection, output projection, and error projection explicitly – no defaults, all validated at declaration. Operations need an authorization stance. Rendering for RubyLLM: `Dex::Tool.for(AgentKiosk)` / `Dex::Tool.from(klass, **projection)`. Full DSL reference (items, `around_dispatch` interceptors, inheritance, concurrency contract): TOOL.md.
+
+---
+
+## Query.from_serialized – strict query boundary
+
+Strict sibling of `from_params` for serialized boundaries (agents, APIs, MCP). Nothing is silently dropped: unknown keys, duplicate String/Symbol keys, unparseable values, and invalid sorts raise `Dex::InvalidInput` (path-carrying, value-blind). No `param_key` nesting, no blank-string leniency. Ref-backed and context-mapped props are rejected as unknown keys.
+
+```ruby
+UserSearch.from_serialized({ "role" => "admin", "sort" => "-name" }).resolve
+UserSearch.from_serialized({ role: "admin" }, scope: current_team.users)
+```
+
+See QUERY.md for details. Kiosk query items dispatch through it.
 
 ---
 

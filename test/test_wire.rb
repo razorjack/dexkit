@@ -253,6 +253,68 @@ class TestWire < Minitest::Test
     end
   end
 
+  # --- denied: denial is a decision, not a crash ---
+
+  def test_execute_catches_denial_before_generic_failure_capture
+    result = Dex::Wire.execute do
+      raise Dex::NotAuthorized.new(
+        operation: "Order::Cancel",
+        action: :cancel,
+        actor_descriptor: { type: "user", id: "7" },
+        target_descriptor: { class: "Order", id: "42" }
+      )
+    end
+
+    assert_equal "denied", result[:status]
+    assert_equal "Order::Cancel", result[:operation]
+    assert_equal "cancel", result[:action]
+    assert_equal({ type: "user", id: "7" }, result[:actor])
+    assert_equal({ class: "Order", id: "42" }, result[:target])
+    refute result.key?(:exception_class)
+  end
+
+  def test_denied_payload_omits_absent_fields
+    result = Dex::Wire.execute do
+      raise Dex::NotAuthorized.new(operation: "Order::Cancel")
+    end
+
+    assert_equal "denied", result[:status]
+    refute result.key?(:actor)
+    refute result.key?(:target)
+  end
+
+  def test_decode_denied_raises_reconstructed_not_authorized
+    wire = {
+      "status" => "denied", "operation" => "Order::Cancel", "action" => "cancel",
+      "actor" => { "type" => "user", "id" => "7" }, "target" => { "class" => "Order" }
+    }
+
+    error = assert_raises(Dex::NotAuthorized) { Dex::Wire.decode(wire) }
+    assert_equal "Order::Cancel", error.operation
+    assert_equal :cancel, error.action
+    assert_equal({ type: "user", id: "7" }, error.actor_descriptor)
+    assert_equal({ class: "Order" }, error.target_descriptor)
+  end
+
+  def test_decode_denied_without_operation_is_malformed
+    assert_raises(Dex::Wire::MalformedResponse) do
+      Dex::Wire.decode("status" => "denied")
+    end
+  end
+
+  def test_round_trip_denied
+    denial = Dex::NotAuthorized.new(operation: "Order::Cancel", action: :cancel,
+      actor_descriptor: { type: "user", id: "7" })
+
+    reconstructed = assert_raises(Dex::NotAuthorized) do
+      Dex::Wire.decode(Dex::Wire.execute { raise denial })
+    end
+
+    assert_equal denial.operation, reconstructed.operation
+    assert_equal denial.action, reconstructed.action
+    assert_equal denial.actor_descriptor, reconstructed.actor_descriptor
+  end
+
   # --- FailedOutcome message formatting ---
 
   def test_failed_outcome_message_with_unknown_location

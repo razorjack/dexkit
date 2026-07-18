@@ -70,9 +70,36 @@ You don't need to change your prop types for async – the same operation works 
 
 ## Trace propagation
 
-Async operations serialize the current `Dex::Trace` and restore it when the job runs. The background execution keeps the same `trace_id`, actor, and parent ancestry – async is transparent to the trace.
+Async operations serialize the current `Dex::Trace` and restore it when the job runs. The background execution keeps the same `trace_id`, actor history, and parent ancestry – async is transparent to the trace.
 
 If no trace exists when the job runs, a fresh one starts automatically.
+
+Restored trace frames are history only – they never install an identity in the worker. Authority crosses the queue through the separate identity envelope below.
+
+## Identity transport
+
+By default, the identity installed with `Dex.with_actor` does not cross the queue – the worker runs with no principal. To carry identity across, configure a `principal_loader`:
+
+```ruby
+Dex.configure do |config|
+  config.principal_loader = ->(descriptor) {
+    case descriptor[:type]
+    when "user"    then User.find_by(id: descriptor[:id])
+    when "api_key" then ApiKey.active.find_by(id: descriptor[:id])
+    end
+  }
+end
+```
+
+With a loader configured, enqueues made under `Dex.with_actor` attach a **reduced identity envelope** to the job payload – `{ type:, id: }` only, lookup data, never claims. When the job runs, the worker resolves the envelope through the loader to get a fresh principal, installs it, and re-runs authorization under current policy state. Queued claims never become authority directly:
+
+- The loader returning `nil` is a denial – `Dex::NotAuthorized`, job discarded, never retried (the principal was deleted or revoked).
+- A mismatch between the loaded principal's derived descriptor and the queued one is a denial too.
+- A loader **exception** propagates raw – an infrastructure failure, retried by ActiveJob like any other error. Revocation and outages never blur.
+
+A `:protected` operation (one with `authorize` declarations) refuses to enqueue when no `principal_loader` is configured – the worker would always fail closed, so the `.async(...).call` raises `ArgumentError` with instructions instead. Enqueue also runs the authorization evaluation up front, so a caller who isn't allowed is denied at enqueue time, before anything hits the queue.
+
+See [Authorization](/operation/authorization) for the full identity and authorization story.
 
 ## Enqueue notification
 
@@ -95,6 +122,7 @@ With `ticket_class`, the ticket tracks the operation's full lifecycle:
 pending > running > completed
                   > error
                   > failed
+                  > denied
 ```
 
 ```ruby
@@ -105,6 +133,7 @@ Order::SendReport.new(order_id: 123).async.call
 # → success  → status: "completed"
 # → error!   → status: "error"
 # → crash    → status: "failed"
+# → denial   → status: "denied"
 ```
 
 See [Installation](/guide/installation#ticket-tracking-optional) for setting up `ticket_class`.
@@ -134,7 +163,8 @@ ticket.running?    # status == "running"
 ticket.completed?  # status == "completed"
 ticket.error?      # status == "error"
 ticket.failed?     # status == "failed"
-ticket.terminal?   # completed? || error? || failed?
+ticket.denied?     # status == "denied"
+ticket.terminal?   # completed? || error? || failed? || denied?
 ```
 
 ### Reload
@@ -209,9 +239,10 @@ end
 | `completed` | `Ok(result)` | Success – result with symbolized keys |
 | `error` | `Err(Dex::Error)` | Business error with symbolized code and details |
 | `failed` | `nil` | Infrastructure crash – no business outcome |
+| `denied` | raises `Dex::NotAuthorized` | Denial is never a business result |
 | `pending` / `running` | `nil` | Not yet resolved |
 
-`outcome` never raises, never reloads. Call `reload` first if you need fresh data.
+`outcome` never reloads – call `reload` first if you need fresh data. For a `denied` ticket, `outcome` raises the reconstructed `Dex::NotAuthorized` (operation name, action, reduced actor identity, target descriptor) rather than returning an `Err` – denials never become pattern-matchable business errors. `wait` and `wait!` raise it the same way when they observe a denial. `as_json` for a `denied` ticket exposes nothing beyond the base fields.
 
 ## Speculative sync (wait / wait!)
 
@@ -275,6 +306,7 @@ If the job fails, the exception propagates normally through ActiveJob's retry me
 
 - Business errors (`error!`) set status to `"error"` with `error_code`, `error_message`, and `error_details`
 - Unhandled exceptions set status to `"failed"` with `error_code` (exception class) and `error_message`
+- Authorization denials set status to `"denied"` with safe reconstruction data only – see [Identity transport](#identity-transport)
 
 Three exception types cover async error handling:
 

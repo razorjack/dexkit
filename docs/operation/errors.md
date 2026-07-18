@@ -118,6 +118,37 @@ end
 
 An explicit message at the call site (`error!(:not_found, "…")`) still wins. A subclass redeclaring the code with a new message overrides the inherited one. Messages are declared one code at a time – `error :a, :b, "msg"` raises `ArgumentError`. The multi-code form `error :a, :b` (no message) is unchanged.
 
+### The full error catalog
+
+`contract.error_definitions` is the complete public error catalog: every code the operation can produce, whatever declared it – `error`, a guard, or a `rescue_from` mapping:
+
+```ruby
+class Order::Refund < Dex::Operation
+  error :not_found, "No such order"
+
+  guard :already_refunded, "This order was already refunded" do
+    order.refunded?
+  end
+
+  rescue_from Stripe::APIError,
+    as: :provider_error, message: "Stripe is unavailable"
+end
+
+Order::Refund.contract.error_definitions
+# => [
+#   { code: :not_found, message: "No such order",
+#     sources: [:declared], ambiguous: false },
+#   { code: :already_refunded, message: "This order was already refunded",
+#     sources: [:guard], ambiguous: false },
+#   { code: :provider_error, message: "Stripe is unavailable",
+#     sources: [:rescue], ambiguous: false }
+# ]
+```
+
+Each entry carries the code, its static message, and every source it's reachable from (`:declared`, `:guard`, `:rescue`). When a code appears in several places, the sources merge into one entry; an explicit `error code, "message"` declaration wins the message, nearest declaration first. A code with conflicting static messages and no explicit declared message gets `message: nil` and `ambiguous: true` – declare the message explicitly to resolve it.
+
+The catalog is what [Kiosk](/tooling/kiosk) error projections are built from – the declarative answer to "what can this operation say when it fails".
+
 See also [Contracts](/operation/contracts) for introspecting declared errors.
 
 ## rescue_from
@@ -155,6 +186,7 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 - The original exception is available in `details[:original]`
 - Only `StandardError` descendants can be registered. The layer rescues `StandardError`, so signals and other non-`StandardError` exceptions can never be caught – declaring them raises `ArgumentError`. `Dex::Error` (and subclasses) also raise: business errors are already results, so declare the code with `error` and use `error!` instead
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
+- `Dex::NotAuthorized` can never be caught – denials always propagate, from `call` and `call!` alike, and declaring a handler for it raises `ArgumentError`. Handle denials at the boundary (controller, Kiosk, worker), not inside the operation. See [Authorization](/operation/authorization)
 - Unregistered exceptions propagate normally
 - Works naturally with `call` and transactions
 - Handlers inherit from parent classes; the most specific matching handler wins, regardless of declaration order. Re-declaring the same exception class overrides the earlier handler, so subclasses can replace inherited mappings

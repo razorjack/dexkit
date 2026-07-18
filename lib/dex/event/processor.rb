@@ -7,13 +7,24 @@ module Dex
       return super unless name == :Processor && defined?(ActiveJob::Base)
 
       const_set(:Processor, Class.new(ActiveJob::Base) do
-        def perform(handler_class:, event_class:, payload:, metadata:, trace: nil, attempt_number: 1)
+        # Denials are discarded, never retried. The rescue-and-reraise
+        # below must let NotAuthorized escape the handler's own retry loop
+        # before this job-level discard can apply.
+        discard_on Dex::NotAuthorized
+
+        def perform(handler_class:, event_class:, payload:, metadata:, trace: nil,
+          attempt_number: 1, identity: nil)
           handler = Object.const_get(handler_class)
           retry_config = handler._event_handler_retry_config
 
           Dex::Trace.restore(trace) do
-            handler._event_handle_from_payload(event_class, payload, metadata)
+            Dex::Identity.with_restored(identity, operation: handler_class) do
+              handler._event_handle_from_payload(event_class, payload, metadata)
+            end
           end
+        rescue Dex::NotAuthorized
+          # Never retried: a denial is a decision, not a transient failure.
+          raise
         rescue => e
           if retry_config && attempt_number <= retry_config[:count]
             delay = compute_delay(retry_config, attempt_number)
@@ -29,14 +40,17 @@ module Dex
               delay: delay,
               error: e
             )
-            self.class.set(wait: delay).perform_later(
+            # The identity envelope is forwarded into every retry payload —
+            # retries re-enqueue, and authority must survive the chain.
+            self.class.set(wait: delay).perform_later(**{
               handler_class: handler_class,
               event_class: event_class,
               payload: payload,
               metadata: metadata,
               trace: trace,
-              attempt_number: attempt_number + 1
-            )
+              attempt_number: attempt_number + 1,
+              identity: identity
+            }.compact)
           else
             raise
           end

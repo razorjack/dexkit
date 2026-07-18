@@ -171,6 +171,32 @@ class TestQueryMongoidBackend < Minitest::Test
     assert_equal ["Bob"], result.map(&:name)
   end
 
+  def test_intersect_scopes_conflicting_predicates_intersect_to_empty
+    base = MongoQueryUser.where(role: "admin")
+    scoped = MongoQueryUser.where(role: "user")
+
+    result = Dex::Query::Backend.intersect_scopes(base, scoped)
+    assert_equal 0, result.count
+  end
+
+  def test_intersect_scopes_narrows_with_explicit_and
+    base = MongoQueryUser.where(status: "active")
+    scoped = MongoQueryUser.where(role: "user")
+
+    result = Dex::Query::Backend.intersect_scopes(base, scoped)
+    assert_equal ["Bob"], result.map(&:name)
+  end
+
+  def test_injected_scope_cannot_override_base_predicate
+    query_class = build_query do
+      scope { MongoQueryUser.where(role: "admin") }
+    end
+
+    result = query_class.call(scope: MongoQueryUser.where(role: "user"))
+
+    assert_equal 0, result.count
+  end
+
   def test_scope_injection_validates_queryable_scope
     query_class = build_query do
       scope { MongoQueryUser.all }

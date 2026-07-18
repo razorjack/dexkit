@@ -134,4 +134,85 @@ class TestOperationContract < Minitest::Test
     c = Dex::Operation::Contract.new(params: {}, success: nil, errors: [], guards: [])
     assert_nil c.source_class
   end
+
+  # --- error_definitions: the complete public error catalog ---
+
+  def test_error_definitions_for_declared_codes
+    op = build_operation do
+      error :not_found, "Record not found"
+      error :conflict
+    end
+
+    defs = op.contract.error_definitions
+    assert_equal(
+      { code: :not_found, message: "Record not found", sources: [:declared], ambiguous: false },
+      defs.find { |d| d[:code] == :not_found }
+    )
+    assert_equal(
+      { code: :conflict, message: nil, sources: [:declared], ambiguous: false },
+      defs.find { |d| d[:code] == :conflict }
+    )
+  end
+
+  def test_error_definitions_for_guard_codes
+    op = build_operation do
+      guard(:out_of_stock, "Out of stock") { false }
+    end
+
+    defs = op.contract.error_definitions
+    assert_equal(
+      { code: :out_of_stock, message: "Out of stock", sources: [:guard], ambiguous: false },
+      defs.first
+    )
+  end
+
+  def test_error_definitions_merges_declared_and_guard_sources
+    op = build_operation do
+      error :out_of_stock, "Out of stock"
+      guard(:out_of_stock, "Product must be in stock") { false }
+    end
+
+    defn = op.contract.error_definitions.find { |d| d[:code] == :out_of_stock }
+    assert_equal %i[declared guard], defn[:sources]
+    # The explicit `error` declaration wins over the guard's message.
+    assert_equal "Out of stock", defn[:message]
+    refute defn[:ambiguous]
+  end
+
+  def test_error_definitions_includes_rescue_codes
+    op = build_operation do
+      rescue_from KeyError, as: :missing_key, message: "Key missing"
+    end
+
+    defn = op.contract.error_definitions.find { |d| d[:code] == :missing_key }
+    assert_equal(
+      { code: :missing_key, message: "Key missing", sources: [:rescue], ambiguous: false },
+      defn
+    )
+  end
+
+  def test_error_definitions_flags_conflicting_static_messages_as_ambiguous
+    op = build_operation do
+      guard(:busy, "System is busy") { false }
+      rescue_from IOError, as: :busy, message: "Try again later"
+    end
+
+    defn = op.contract.error_definitions.find { |d| d[:code] == :busy }
+    assert defn[:ambiguous]
+    assert_nil defn[:message]
+    assert_equal %i[guard rescue], defn[:sources]
+  end
+
+  def test_error_definitions_nearest_declared_message_wins_across_inheritance
+    parent = build_operation do
+      error :denied, "Parent message"
+    end
+    child = Class.new(parent) do
+      error :denied, "Child message"
+    end
+
+    defn = child.contract.error_definitions.find { |d| d[:code] == :denied }
+    assert_equal "Child message", defn[:message]
+    refute defn[:ambiguous]
+  end
 end

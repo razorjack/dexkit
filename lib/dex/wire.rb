@@ -2,6 +2,7 @@
 
 require_relative "wire/failed_outcome"
 require_relative "wire/sanitizer"
+require_relative "wire/strict"
 
 module Dex
   # Canonical wire-format codec for Ok/Err/failed outcomes.
@@ -39,6 +40,18 @@ module Dex
           yield
         rescue Dex::Error => e
           return encode(Dex::Err.new(e))
+        rescue Dex::NotAuthorized => e
+          # Denial is caught before the generic failure capture: it is a
+          # decision, not a crash, and it crosses the wire as its own
+          # canonical status carrying only the reduced descriptor fields.
+          return {
+            status: "denied",
+            operation: e.operation,
+            action: e.action&.to_s,
+            actor: e.actor_descriptor,
+            target: e.target_descriptor,
+            trace_id: Dex::Trace.trace_id
+          }.compact
         rescue => e
           return {
             status: "failed",
@@ -100,6 +113,15 @@ module Dex
           require_fields!(hash, "failed",
             exception_class: exception_class, exception_message: exception_message)
           raise FailedOutcome.from_hash(hash)
+        when "denied"
+          operation = HashAccess.fetch(hash, :operation)
+          require_fields!(hash, "denied", operation: operation)
+          raise Dex::NotAuthorized.new(
+            operation: operation,
+            action: HashAccess.fetch(hash, :action)&.to_sym,
+            actor_descriptor: symbolize_descriptor(HashAccess.fetch(hash, :actor)),
+            target_descriptor: symbolize_descriptor(HashAccess.fetch(hash, :target))
+          )
         when "not_found"
           key = HashAccess.fetch(hash, :key)
           require_fields!(hash, "not_found", key: key)
@@ -110,6 +132,12 @@ module Dex
       end
 
       private
+
+      def symbolize_descriptor(value)
+        return nil unless value.is_a?(Hash)
+
+        value.each_with_object({}) { |(k, v), h| h[k.to_sym] = v }
+      end
 
       # Only nil values count as "missing" here. An encoded Err with an
       # intentionally empty message is allowed to round-trip; decode is

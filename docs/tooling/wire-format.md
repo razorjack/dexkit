@@ -18,7 +18,7 @@ end
 Dex::Wire.encode(result)
 ```
 
-The three outcome shapes:
+The common outcome shapes:
 
 ```ruby
 # Success
@@ -52,15 +52,36 @@ in Dex::Err[error] then puts "err: #{error.code} – #{error.message}"
 end
 ```
 
-Decode raises three exception classes for non-Ok/Err shapes:
+Decode raises for non-Ok/Err shapes:
 
 | Wire hash | Raises |
 |---|---|
 | `status: "failed"` | `Dex::Wire::FailedOutcome` – carries service, operation, exception_class, exception_message, trace_id |
+| `status: "denied"` | `Dex::NotAuthorized` – reconstructed with operation, action, actor, target |
 | `status: "not_found"` | `Dex::Wire::NotFound` – carries key |
 | unrecognized shape | `Dex::Wire::MalformedResponse` |
 
 Both string-keyed and symbol-keyed hashes decode. Round-trip through JSON is safe.
+
+## Denied
+
+An [authorization](/operation/authorization) denial is a decision, not a crash. `execute` catches `Dex::NotAuthorized` before the generic failure capture and encodes it as its own canonical status:
+
+```ruby
+Dex::Wire.execute { Order::Cancel.call!(order: 42) }
+# => {
+#   status: "denied",
+#   operation: "Order::Cancel",
+#   action: "cancel",
+#   actor: { type: "user", id: "7" },
+#   target: { class: "Order", id: "42" },
+#   trace_id: "tr_abc"
+# }
+```
+
+Absent fields are omitted. The payload carries only safe reconstruction data – the reduced actor identity (`{ type:, id: }`) and a target descriptor, never the live principal or the record. Decoding a denied hash raises a reconstructed `Dex::NotAuthorized` with the same fields.
+
+There is no `Dex::Denied` result class – denial never becomes a pattern-matchable result at this boundary. Note the contrast with [Dex::Kiosk](/tooling/kiosk): `Wire.execute` wraps a raw call, so a denial crosses the wire as `status: "denied"`; `Kiosk.call` scrubs denial into `Err(:not_authorized)` at its own boundary, so encoding a kiosk outcome yields a normal `{ status: "error", code: "not_authorized" }`.
 
 ## Not found
 
@@ -86,3 +107,7 @@ end
 ```
 
 Store `Dex::Wire.execute { ... }` output in any JSON column; decode later when you need to branch on the outcome without re-running the operation.
+
+## Strict projection
+
+`Dex::Wire` coerces values into JSON-safe shapes – fine for telemetry and storage. When a boundary must *refuse* anything that isn't already primitive data (models, `Time`, `BigDecimal`, cycles), use [Dex::Wire::Strict](/tooling/wire-strict) instead.

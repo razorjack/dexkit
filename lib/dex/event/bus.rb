@@ -131,14 +131,19 @@ module Dex
               "The job payload carries the class name; assign the event class to a constant."
           end
 
+          # The identity envelope is captured at publish time — an
+          # after_commit deferral must not read whatever identity happens
+          # to be ambient when the transaction commits.
+          identity = Dex::Identity.envelope
           enqueue_after_commit do
-            Dex::Event::Processor.perform_later(
+            Dex::Event::Processor.perform_later(**{
               handler_class: handler_class.name,
               event_class: event.class.name,
               payload: event._props_as_json,
               metadata: event.metadata.as_json,
-              trace: trace_data
-            )
+              trace: trace_data,
+              identity: identity
+            }.compact)
           end
         end
 
@@ -162,7 +167,9 @@ module Dex
         def trace_data_for(event)
           ambient = Dex::Trace.dump
           frames = if ambient.nil?
-            []
+            # No trace, but possibly an installed identity: record who
+            # published, exactly as a trace start would have captured it.
+            Dex::Identity.actor_frames.map(&:to_h)
           elsif ambient[:trace_id] == event.trace_id.to_s
             ambient[:frames]
           else
@@ -179,8 +186,11 @@ module Dex
           }
         end
 
+        # The innermost actor frame — on whose authority the event was
+        # published. Under nested with_actor the initiator would wrongly
+        # be persisted as if it acted.
         def actor_from_trace(frames)
-          frames.find { |frame| frame[:type] == :actor }
+          frames.reverse_each.find { |frame| frame[:type] == :actor }
         end
 
         def event_context_for(event)

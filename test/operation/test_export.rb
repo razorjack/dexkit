@@ -212,6 +212,32 @@ class TestOperationExport < Minitest::Test
     refute h.key?(:errors)
   end
 
+  def test_to_h_includes_authorization_annotations_and_error_definitions
+    op = build_operation do
+      authorize { true }
+      annotate destructive: true
+      error :out_of_stock, "Out of stock"
+      def perform = "ok"
+    end
+
+    h = op.contract.to_h
+    assert_equal :protected, h[:authorization]
+    assert_equal({ destructive: true }, h[:annotations])
+    assert_equal(
+      [{ code: :out_of_stock, message: "Out of stock", sources: [:declared], ambiguous: false }],
+      h[:error_definitions]
+    )
+  end
+
+  def test_to_h_omits_empty_annotations_and_error_definitions
+    op = build_operation { def perform = "ok" }
+    h = op.contract.to_h
+
+    assert_equal :undeclared, h[:authorization]
+    refute h.key?(:annotations)
+    refute h.key?(:error_definitions)
+  end
+
   def test_to_h_includes_guards
     op = build_operation do
       guard(:check, "Must be valid") { true }

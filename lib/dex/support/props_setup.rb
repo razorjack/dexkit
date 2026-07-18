@@ -30,8 +30,13 @@ module Dex
         end
         _validate_prop_type!(name, type)
         _reject_unsupported_lock_ref!(name, type)
+        _validate_scoped_ref!(name, type, block)
         options[:reader] = :public unless options.key?(:reader)
-        if type.is_a?(Dex::RefType) && !block
+        if Dex::RefType.ref?(type) && !block && _resolver_coerced_refs?
+          prop_name = name
+          prop_type = type
+          block = ->(v) { Dex::Authorize::RefResolver.coerce(self, prop_name, prop_type, v) }
+        elsif type.is_a?(Dex::RefType) && !block
           ref = type
           block = ->(v) { ref.coerce(v) }
         end
@@ -44,7 +49,7 @@ module Dex
         _validate_prop_type!(name, type)
         _reject_unsupported_lock_ref!(name, type)
         options[:default] = nil unless options.key?(:default)
-        if type.is_a?(Dex::RefType) && !block
+        if type.is_a?(Dex::RefType) && !block && !_resolver_coerced_refs?
           ref = type
           block = ->(v) { v.nil? ? v : ref.coerce(v) }
         end
@@ -59,8 +64,8 @@ module Dex
         parent.merge(_prop_desc_own).compact
       end
 
-      def _Ref(model_class, lock: false) # rubocop:disable Naming/MethodName
-        Dex::RefType.new(model_class, lock: lock)
+      def _Ref(model_class, **options) # rubocop:disable Naming/MethodName
+        Dex::RefType.new(model_class, **options)
       end
 
       private
@@ -118,6 +123,47 @@ module Dex
         return _locked_ref_type?(type.type) if type.respond_to?(:type)
 
         false
+      end
+
+      # Classes with resolver-coerced refs (Operation) route every ref
+      # prop — direct, nilable, or array-wrapped — through
+      # Dex::Authorize::RefResolver so scoped resolution and call-time
+      # replacement have one code path.
+      def _resolver_coerced_refs?
+        const_defined?(:SUPPORTS_SCOPED_REFS) && self::SUPPORTS_SCOPED_REFS
+      end
+
+      def _scoped_ref_type(type)
+        return type if type.is_a?(Dex::RefType) && type.scope
+        return _scoped_ref_type(type.type) if type.respond_to?(:type)
+
+        nil
+      end
+
+      def _validate_scoped_ref!(name, type, block)
+        scoped = _scoped_ref_type(type)
+        return unless scoped
+
+        unless _resolver_coerced_refs?
+          raise ArgumentError,
+            "Property :#{name} uses _Ref(scope: :authorized), which is only supported on " \
+            "Dex::Operation props — scoped resolution runs through the authorization evaluator, " \
+            "and #{self.name || self} has no evaluator."
+        end
+
+        if block
+          raise ArgumentError,
+            "Property :#{name} declares both scope: :authorized and a custom coercion block. " \
+            "A custom block replaces scoped resolution entirely, silently bypassing the " \
+            "principal's scope — remove the block or the scope."
+        end
+
+        if self.name.nil? && scoped.action.nil?
+          raise ArgumentError,
+            "Property :#{name} uses _Ref(scope: :authorized) on an anonymous class, so no " \
+            "action can be derived. Pass to: on the ref (e.g. _Ref(#{scoped.model_class}, " \
+            "scope: :authorized, to: :show))."
+        end
       end
 
       def _prop_optional?(name)

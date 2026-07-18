@@ -41,7 +41,16 @@ Order::Place.call_serialized("customer" => 42, "product" => 7, "quantity" => 2)
 # => Ok / Err, same as .call
 ```
 
-Symbol keys work too, and keys not in the input are left to fall through to ambient context or prop defaults. Invalid values raise `Literal::TypeError`, the same failure mode as passing bad kwargs to `.call`. Useful for generic "execute by name from JSON" dispatch – admin tooling, replay-from-log, webhook endpoints.
+Symbol keys work too, and keys not in the input are left to fall through to ambient context or prop defaults. Useful for generic "execute by name from JSON" dispatch – admin tooling, replay-from-log, webhook endpoints.
+
+The boundary is hardened for untrusted input. `Dex::InvalidInput` is raised for:
+
+- **Unknown keys** – `"typo" => 2` raises with the allowed key list and a `path` (`$.typo`)
+- **Duplicate String/Symbol keys** – `"count" => 1, :count => 2` is rejected, never silently merged
+- **Non-String/Symbol keys** – `42 => 1` raises
+- **Unparseable values** – `"date" => "not-a-date"` raises naming the prop and the expected type
+
+All of these are value-blind: the error message never echoes the input value, so hostile payloads can't reflect content into logs or responses. A value that parses but doesn't match the declared type raises `Literal::TypeError`, the same failure mode as passing bad kwargs to `.call`.
 
 `call_serialized!` is the strict twin: it returns the raw value or raises `Dex::Error`, mirroring the `call` / `call!` duality (same coercion and unknown-key rules):
 

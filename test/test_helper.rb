@@ -36,6 +36,7 @@ require_relative "support/event_helpers"
 require_relative "support/form_helpers"
 require_relative "support/query_helpers"
 require_relative "support/func_helpers"
+require_relative "support/kiosk_helpers"
 require_relative "support/mongoid_helpers"
 
 # Include helpers in all test cases
@@ -46,10 +47,12 @@ class Minitest::Test
   include FormHelpers
   include QueryHelpers
   include FuncHelpers
+  include KioskHelpers
   include MongoidHelpers
 
   def before_setup
     Dex::Trace.clear!
+    Fiber[Dex::Identity::FIBER_KEY] = nil
     super
   end
 end

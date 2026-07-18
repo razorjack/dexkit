@@ -98,48 +98,58 @@ module Dex
         literal_properties.each do |prop|
           name = prop.name
           raw = hash.key?(name) ? hash[name] : hash[name.to_s]
-          result[name] = _coerce_value(prop.type, raw)
+          result[name] = _input_ref?(prop.type) ? raw : _coerce_value(prop.type, raw)
         end
         result
       end
 
-      # Variant of _coerce_serialized_hash that skips keys not present in the
-      # input (so ambient context injection and prop defaults still apply)
-      # and raises on keys that do not match any declared prop. Used by the
-      # public call_serialized entry point. Malformed input fails loudly
-      # rather than silently dropping typos or stale fields.
+      # On classes with resolver-coerced refs (Operation), input ref
+      # values stay raw IDs here — the prop coercion block resolves them
+      # (scoped refs through the principal's scope). Coercing at this
+      # layer would be a context-free global find: an unscoped load and
+      # an existence oracle. Result decoding (ResultCoder) still coerces
+      # refs via _coerce_value — outcomes are not input.
+      def _input_ref?(type)
+        Dex::RefType.ref?(type) &&
+          respond_to?(:_resolver_coerced_refs?, true) && _resolver_coerced_refs?
+      end
+
+      # Strict variant of _coerce_serialized_hash used by the public
+      # call_serialized entry point. Keys not present in the input are
+      # skipped (so ambient context injection and prop defaults still
+      # apply); everything else is defended through Dex::Input: unknown
+      # keys, duplicate String/Symbol keys, and non-String/Symbol key
+      # objects raise Dex::InvalidInput, as do values the declared type
+      # cannot parse (value-blind — the input value is never echoed).
       def _coerce_present_serialized(hash)
-        unless hash.is_a?(Hash)
-          raise ArgumentError,
-            "#{name || self}.call_serialized expects a Hash, got #{hash.inspect} (#{hash.class})"
+        unless respond_to?(:literal_properties)
+          return Dex::Input.prepare(self, hash, projection: [], values: :raw)
         end
 
-        return hash.transform_keys(&:to_sym) unless respond_to?(:literal_properties)
-
-        declared = literal_properties.map(&:name)
-        declared_set = declared.to_set
-
-        unknown = hash.each_key.reject do |key|
-          declared_set.include?(key.is_a?(Symbol) ? key : key.to_sym)
-        end
-
-        unless unknown.empty?
-          raise ArgumentError,
-            "#{name || self} call_serialized received unknown keys: " \
-            "#{unknown.map(&:inspect).join(", ")}. " \
-            "Declared props: #{declared.map(&:inspect).join(", ")}."
-        end
+        projection = literal_properties.map(&:name)
+        prepared = Dex::Input.prepare(self, hash, projection: projection, values: :raw)
 
         result = {}
         literal_properties.each do |prop|
-          pname = prop.name
-          if hash.key?(pname)
-            result[pname] = _coerce_value(prop.type, hash[pname])
-          elsif hash.key?(pname.to_s)
-            result[pname] = _coerce_value(prop.type, hash[pname.to_s])
-          end
+          next unless prepared.key?(prop.name)
+
+          result[prop.name] = _coerce_serialized_input(prop, prepared[prop.name])
         end
         result
+      end
+
+      def _coerce_serialized_input(prop, raw)
+        return raw if _input_ref?(prop.type)
+
+        _coerce_value(prop.type, raw)
+      rescue Dex::InvalidInput
+        raise
+      rescue ArgumentError, TypeError
+        expected = Dex::TypeSerializer.to_string(prop.type)
+        raise Dex::InvalidInput.new(
+          "#{name || self} received an invalid value for :#{prop.name}. Expected #{expected}.",
+          path: "$.#{prop.name}", expected: expected
+        )
       end
     end
 

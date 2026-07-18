@@ -67,9 +67,9 @@ module Dex
 
           # Auto-declare the error code, carrying the guard's message so
           # error!(:guard_code) from perform inherits the guard's copy.
-          if respond_to?(:error)
-            message ? error(code, message) : error(code)
-          end
+          # Registered with source :guard so the error catalog can tell
+          # guard-backed codes from explicit `error` declarations.
+          Layer::Result.register_error(self, code, message, source: :guard) if respond_to?(:error)
         end
 
         def callable(**kwargs)

@@ -8,6 +8,9 @@ module Dex
       def build_hash(source, contract) # rubocop:disable Metrics/MethodLength
         h = ContractExport.base_hash(source, contract)
         h[:guards] = contract.guards unless contract.guards.empty?
+        h[:error_definitions] = contract.error_definitions unless contract.error_definitions.empty?
+        h[:authorization] = contract.authorization
+        h[:annotations] = contract.annotations unless contract.annotations.empty?
         h[:pipeline] = source.pipeline.layers.map(&:name) if source
         h[:settings] = serialize_settings(source) if source
         h

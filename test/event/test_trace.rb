@@ -98,9 +98,11 @@ class TestEventTrace < Minitest::Test
     original = event_class.new(n: 1)
     original_trace_id = original.trace_id
 
-    Dex::Trace.start(actor: { type: :user, id: 7 }, trace_id: Dex::Id.generate("tr_")) do
-      refute_equal original_trace_id, Dex::Trace.trace_id
-      original.publish
+    Dex.with_actor({ type: :user, id: 7 }) do
+      Dex::Trace.start(trace_id: Dex::Id.generate("tr_")) do
+        refute_equal original_trace_id, Dex::Trace.trace_id
+        original.publish
+      end
     end
 
     assert_equal original_trace_id, seen_trace_id
@@ -220,10 +222,12 @@ class TestEventTrace < Minitest::Test
     actor = nil
     child2 = nil
 
-    Dex::Trace.start(actor: { type: :user, id: 7 }) do
-      Dex::Trace.restore_event_context(event_id: parent.id, trace_id: parent.trace_id) do
-        actor = Dex::Trace.actor
-        child2 = event_class.new(name: "child2")
+    Dex.with_actor({ type: :user, id: 7 }) do
+      Dex::Trace.start do
+        Dex::Trace.restore_event_context(event_id: parent.id, trace_id: parent.trace_id) do
+          actor = Dex::Trace.current_actor
+          child2 = event_class.new(name: "child2")
+        end
       end
     end
 

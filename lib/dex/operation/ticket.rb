@@ -69,6 +69,10 @@ module Dex
         status == "failed"
       end
 
+      def denied?
+        status == "denied"
+      end
+
       def pending?
         status == "pending"
       end
@@ -78,7 +82,7 @@ module Dex
       end
 
       def terminal?
-        completed? || error? || failed?
+        completed? || error? || failed? || denied?
       end
 
       def recorded?
@@ -101,6 +105,8 @@ module Dex
         klass = record.name&.safe_constantize
 
         case status
+        when "denied"
+          raise reconstruct_denial
         when "completed"
           value = begin
             ResultCoder.decode(record.result, klass)
@@ -184,6 +190,8 @@ module Dex
             "details" => record.error_details
           }.compact
         end
+        # "denied" deliberately exposes nothing beyond the redacted base
+        # fields — no denial detail leaves the ticket through as_json.
 
         data
       end
@@ -220,6 +228,25 @@ module Dex
         if !interval.respond_to?(:call) && !(valid_duration?(interval) && interval.to_f > 0)
           raise ArgumentError, "interval must be a positive number or a callable, got: #{interval.inspect}"
         end
+      end
+
+      # Rebuilds the Dex::NotAuthorized a denied worker recorded, from the
+      # safe reconstruction data (reduced identity and target descriptor
+      # only). Columns may be absent or sparse — degrade gracefully.
+      def reconstruct_denial
+        details = record.respond_to?(:error_details) ? record.error_details : nil
+        details = {} unless details.is_a?(Hash)
+
+        actor = HashAccess.fetch(details, :actor)
+        target = HashAccess.fetch(details, :target)
+        action = HashAccess.fetch(details, :action)
+
+        Dex::NotAuthorized.new(
+          operation: HashAccess.fetch(details, :operation) || record.name,
+          action: action&.to_sym,
+          actor_descriptor: symbolize_keys(actor),
+          target_descriptor: symbolize_keys(target)
+        )
       end
 
       def build_operation_failed

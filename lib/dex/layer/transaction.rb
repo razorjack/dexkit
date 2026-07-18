@@ -124,19 +124,42 @@ module Dex
         operation = ctx.operation
         return unless operation.class.respond_to?(:literal_properties)
 
+        rechecked_props = []
         operation.class.literal_properties.each do |prop|
           descriptor = lock_ref_in(prop.type)
           next unless descriptor
 
-          value = operation.public_send(prop.name)
-          next if value.nil?
-
-          if descriptor[:array]
-            Array(value).each { |record| record&.lock! }
+          if descriptor[:ref].scope
+            reacquire_scoped_locked_ref(operation, prop, descriptor)
+            rechecked_props << prop.name
           else
-            value.lock!
+            value = operation.public_send(prop.name)
+            next if value.nil?
+
+            if descriptor[:array]
+              Array(value).each { |record| record&.lock! }
+            else
+              value.lock!
+            end
           end
         end
+
+        # Record checks re-run under the lock — this can only tighten: it
+        # may deny after the initial evaluation passed, never authorize.
+        unless rechecked_props.empty?
+          Dex::Authorize::Evaluator.recheck_records!(operation, props: rechecked_props,
+            phase: :execute, execution_id: ctx.id)
+        end
+      end
+
+      # Scoped locked refs are reacquired inside the open transaction via
+      # a fresh scope request: an intersect-scoped relation with the lock
+      # applied, found by the recorded source IDs. The prop value is
+      # replaced with the freshly locked record — never merely verified.
+      # A miss here (revocation between evaluation and lock) raises
+      # ScopedRefNotFound and rolls the transaction back.
+      def reacquire_scoped_locked_ref(operation, prop, descriptor)
+        Dex::Authorize::RefResolver.relock!(operation, prop, array: descriptor[:array])
       end
 
       def declares_ref_locks?(operation_class)
@@ -145,10 +168,11 @@ module Dex
         operation_class.literal_properties.any? { |prop| lock_ref_in(prop.type) }
       end
 
-      # Returns { array: bool } when the type carries a lock-flagged RefType,
-      # unwrapping Nilable and Array wrappers; nil otherwise.
+      # Returns { array: bool, ref: RefType } when the type carries a
+      # lock-flagged RefType, unwrapping Nilable and Array wrappers; nil
+      # otherwise.
       def lock_ref_in(type, array: false)
-        return { array: array } if type.is_a?(Dex::RefType) && type.lock
+        return { array: array, ref: type } if type.is_a?(Dex::RefType) && type.lock
 
         case type
         when Literal::Types::NilableType then lock_ref_in(type.type, array: array)

@@ -19,7 +19,7 @@ module Dex
           error = nil
           instance = begin
             klass.new(**kwargs)
-          rescue Literal::TypeError, ArgumentError => e
+          rescue Literal::TypeError, ArgumentError, Dex::Authorize::ScopedRefNotFound => e
             error = e
             nil
           end
@@ -44,13 +44,50 @@ module Dex
           custom_layers(klass, ctx, info)
 
           info[:pipeline] = klass.pipeline.layers.map(&:name)
+          info[:authorization] = authorization_info(klass, instance)
           info[:callable] = instance ? callable?(info) : false
+          info[:executable] = info[:authorization][:stance] != :undeclared &&
+            info[:authorization][:authorized] && info[:callable]
           info.freeze
         end
 
         private
 
         def callable?(info) = info[:guards][:passed]
+
+        # Stance, declarations (including block names), per-check results,
+        # and the preflight answer — sharing the one instance explain
+        # already built, so scoped lookups and policy calls run once.
+        def authorization_info(klass, instance)
+          stance = klass.respond_to?(:authorization) ? klass.authorization : :undeclared
+
+          declarations = if klass.respond_to?(:_authorize_declarations)
+            klass._authorize_declarations.map do |declaration|
+              { kind: declaration.kind, prop: declaration.prop, action: declaration.action,
+                subject: declaration.subject, name: declaration.name }.compact
+            end
+          else
+            []
+          end
+
+          checks = if instance && stance == :protected
+            Dex::Authorize::Evaluator.check_results(instance).map do |result|
+              declaration = result[:declaration]
+              { kind: declaration.kind, prop: declaration.prop, name: declaration.name,
+                allowed: result[:allowed] }.compact
+            end
+          else
+            []
+          end
+
+          authorized = case stance
+          when :undeclared then false
+          when :open then true
+          else instance ? checks.all? { |check| check[:allowed] } : false
+          end
+
+          { stance: stance, declarations: declarations, checks: checks, authorized: authorized }
+        end
 
         def props(klass, instance)
           return {} unless klass.respond_to?(:literal_properties)

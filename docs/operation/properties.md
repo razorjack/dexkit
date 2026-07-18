@@ -96,6 +96,14 @@ Order::Cancel.new(order: 1, customer: 42).call
 
 Inside `perform`, the property is always a model instance – the lookup happens during initialization.
 
+On Operations, every ref shape coerces IDs: `_Ref(Model)`, `_Nilable(_Ref(Model))` (and `prop?`), and `_Array(_Ref(Model))` all accept instances or IDs – arrays element-wise:
+
+```ruby
+prop :orders, _Array(_Ref(Order))
+
+Order::BulkCancel.new(orders: [1, 2, 3]).call   # IDs resolved per element
+```
+
 ### Optional refs
 
 ```ruby
@@ -155,6 +163,38 @@ raises `ArgumentError` at call time: row locks require a transaction.
 models). Mongoid documents do not support row locks and raise `ArgumentError`
 at declaration time.
 
+### Scoped refs
+
+Pass `scope: :authorized` to resolve the ID through the current principal's
+authorized scope instead of a global `Model.find`:
+
+```ruby
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order, scope: :authorized, to: :cancel)
+
+  def perform
+    order.update!(cancelled: true)
+  end
+end
+```
+
+The configured authorization bridge provides the scope; an ID outside it is
+publicly indistinguishable from a nonexistent one – the same not-found either
+way, so scoped refs never leak record existence. Options (all require
+`scope: :authorized`):
+
+| Option | Meaning |
+|---|---|
+| `to:` | Action for the scope request (defaults to the derived operation action) |
+| `with:` | Explicit policy class |
+| `namespace:` | Policy namespace module |
+| `scope_name:` / `scope_type:` | Named/typed scope selection for bridges that support them |
+
+Scoped refs combine with `lock: true` – the record is reacquired under the row
+lock inside the transaction, still through the principal's scope. See
+[Authorization](/operation/authorization) for the full scoped-ref story:
+bridges, re-resolution under the current principal, and locking semantics.
+
 ## Serialization
 
 Properties serialize cleanly for async jobs. Ref types serialize as IDs, everything else uses `.as_json`:
@@ -213,4 +253,4 @@ end
 
 ## Reserved names
 
-A few names are reserved and can't be used as property names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`. Using them raises `ArgumentError` at class definition time.
+A few names are reserved and can't be used as property names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`, `after_commit`, `principal`, `actor`. Using them raises `ArgumentError` at class definition time.

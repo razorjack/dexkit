@@ -57,7 +57,15 @@ Order::Place.explain(
 #     :transaction, :rescue, :callback
 #   ],
 #
-#   callable: true
+#   authorization: {
+#     stance: :protected,
+#     declarations: [{ kind: :record, prop: :customer }],
+#     checks: [{ kind: :record, prop: :customer, allowed: true }],
+#     authorized: true
+#   },
+#
+#   callable: true,
+#   executable: true
 # }
 ```
 
@@ -75,7 +83,9 @@ Order::Place.explain(
 | `rescue_from` | Layer::Rescue | Exception-to-code mappings |
 | `callbacks` | Layer::Callback | Callback counts by type |
 | `pipeline` | Core | Ordered list of active step names |
+| `authorization` | Authorize | Stance, declarations, per-check results, `authorized` verdict |
 | `callable` | Core | Boolean: all guards pass |
+| `executable` | Core | Boolean: declared stance AND authorized AND all guards pass |
 
 ## Context resolution
 
@@ -116,6 +126,30 @@ info[:guards][:results]
 ```
 
 Failed guards include a `:message` with the reason. Skipped guards have `skipped: true` – their dependency failed, so they were never evaluated.
+
+## Authorization section
+
+The `:authorization` key reports the operation's [authorization](/operation/authorization) posture and – for `:protected` operations – how each check evaluated for the current principal:
+
+```ruby
+info[:authorization]
+# => {
+#   stance: :protected,     # :undeclared | :protected | :open
+#   declarations: [
+#     { kind: :record, prop: :order, action: :cancel },
+#     { kind: :block, name: :staff_only }
+#   ],
+#   checks: [
+#     { kind: :record, prop: :order, allowed: true },
+#     { kind: :block, name: :staff_only, allowed: false }
+#   ],
+#   authorized: false
+# }
+```
+
+`declarations` lists the class's effective `authorize` declarations; `checks` carries per-check results (populated only when the stance is `:protected` and the instance is valid). `authorized` is the verdict: `true` for `:open`, `false` for `:undeclared`, and "every check allowed" for `:protected`.
+
+`executable` combines everything external callability needs: a declared stance (`:protected` or `:open`), an authorized principal, and passing guards. `callable` remains the guards-only answer.
 
 ## Pipeline awareness
 
@@ -199,8 +233,19 @@ unless info[:callable]
 end
 ```
 
-## Relationship to callable / callable?
+## Relationship to the preflight methods
 
-`callable` and `callable?` evaluate guards only and return `Ok`/`Err` or `true`/`false`. They're optimized for the "should I show this button?" use case.
+Four preflight class methods answer narrower questions than `explain`, all side-effect-free:
 
-`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?` for guard evaluation, plus it includes the full context, pipeline settings, and all other introspection data in a single call.
+```ruby
+Order::Cancel.callable?(order: order)     # guards only
+Order::Cancel.authorized?(order: order.id) # authorization only
+Order::Cancel.executable?(order: order.id) # stance + authorization + guards
+Order::Cancel.callable(order: order)      # guards, as Ok/Err with details
+```
+
+`callable` and `callable?` evaluate guards only. They're optimized for the "should I show this button?" use case.
+
+`authorized?` asks whether the current principal (installed with `Dex.with_actor`) may run the operation: `false` for an `:undeclared` stance, `true` for `:open`, and the evaluated check results for `:protected`. A scoped ref that doesn't resolve under the principal's scope means `false`, not an exception. `executable?` is the full external answer: declared stance AND authorized AND guards pass. See [Authorization](/operation/authorization).
+
+`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?`, `explain[:authorization][:authorized]` matches `authorized?`, and `explain[:executable]` matches `executable?` – plus the full context, pipeline settings, and all other introspection data in a single call.

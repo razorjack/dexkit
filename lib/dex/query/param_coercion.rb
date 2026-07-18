@@ -73,6 +73,15 @@ module Dex
       end
 
       def _coerce_single(type, value, coercion = nil)
+        _coerce_single!(type, value, coercion)
+      rescue ArgumentError, TypeError
+        nil
+      end
+
+      # Raising twin of _coerce_single: parse failures propagate so strict
+      # boundaries (from_serialized) can convert them into typed
+      # Dex::InvalidInput instead of silently dropping the value.
+      def _coerce_single!(type, value, coercion = nil)
         return value unless value.is_a?(String)
         return coercion.call(value) if coercion
 
@@ -84,6 +93,8 @@ module Dex
           Integer(value, 10)
         when "Float"
           Float(value)
+        when "Symbol"
+          value.to_sym
         when "Date"
           Date.parse(value)
         when "Time"
@@ -95,8 +106,6 @@ module Dex
         else
           value
         end
-      rescue ArgumentError, TypeError
-        nil
       end
 
       def _resolve_coercion_class(type)
@@ -104,6 +113,40 @@ module Dex
         return _resolve_coercion_class(type.type) if type.respond_to?(:type)
 
         nil
+      end
+
+      # Strict coercion for from_serialized: no Rails index-keyed array
+      # normalization, no blank-string dropping, and parse failures raise
+      # Dex::InvalidInput (path and expected type, never the value).
+      def _coerce_serialized_param(name, type, raw)
+        coercion = _coercion_for(name)
+        inner = type.is_a?(Literal::Types::NilableType) ? type.type : type
+
+        if inner.is_a?(Literal::Types::ArrayType)
+          unless raw.is_a?(Array)
+            _raise_invalid_query_value(name, type)
+          end
+
+          raw.each_with_index.map do |value, index|
+            _coerce_serialized_single(name, inner.type, type, value, coercion, "$.#{name}[#{index}]")
+          end
+        else
+          _coerce_serialized_single(name, inner, type, raw, coercion, "$.#{name}")
+        end
+      end
+
+      def _coerce_serialized_single(name, type, declared_type, value, coercion, path)
+        _coerce_single!(type, value, coercion)
+      rescue ArgumentError, TypeError
+        _raise_invalid_query_value(name, declared_type, path: path)
+      end
+
+      def _raise_invalid_query_value(name, declared_type, path: "$.#{name}")
+        expected = Dex::TypeSerializer.to_string(declared_type)
+        raise Dex::InvalidInput.new(
+          "#{self.name || self} received an invalid value for :#{name}. Expected #{expected}.",
+          path: path, expected: expected
+        )
       end
     end
   end
