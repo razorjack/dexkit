@@ -1,10 +1,10 @@
 ---
-description: dexkit registry — browse all registered operations, events, forms, and queries, add descriptions, and export contracts as JSON Schema.
+description: "dexkit registry – browse all registered operations, events, handlers, and webhooks, add descriptions, and export contracts as JSON Schema."
 ---
 
 # Registry & Export
 
-dexkit tracks every named `Dex::Operation`, `Dex::Event`, and `Dex::Event::Handler` subclass in a registry. Combined with the `description` DSL and export methods, this gives you programmatic access to your entire API surface – useful for admin panels, documentation generators, and LLM tooling.
+dexkit tracks every named `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, and concrete `Dex::Webhook` subclass in a registry. Combined with the `description` DSL and export methods, this gives you programmatic access to your entire API surface – useful for admin panels, documentation generators, and LLM tooling.
 
 ## Description
 
@@ -60,7 +60,12 @@ Dex::Event.registry
 
 Dex::Event::Handler.registry
 # => #<Set: {NotifyWarehouse, SendConfirmation, ...}>
+
+Dex::Webhook.registry
+# => #<Set: {Stripe::ChargeSucceeded, Stripe::ChargeRefunded, ...}>
 ```
+
+`Dex::Webhook.registry` lists **concrete webhook classes only** – dispatchers and `abstract` bases are excluded by explicit role filtering. See [Webhook contracts](/webhook/contracts).
 
 Each call returns a frozen Set. Anonymous classes (created with `Class.new`) are excluded. Stale classes that are no longer reachable after code reload are also filtered out automatically.
 
@@ -239,9 +244,15 @@ Dex::Event.export(format: :hash)
 
 Dex::Event::Handler.export(format: :hash)
 # => [{ name: "NotifyWarehouse", ... }, ...]
+
+Dex::Webhook.export(format: :hash)
+# => [{ name: "Stripe::ChargeSucceeded", source: :stripe, ... }, ...]
+
+Dex::Webhook.export(format: :json_schema)
+# => [{ "$schema": "...", title: "Stripe::ChargeSucceeded", ... }, ...]
 ```
 
-Results are sorted by class name.
+Results are sorted by class name. Webhook exports carry each prop's payload path – `at:` in the hash form, `x-dex-at` in JSON Schema. See [Webhook Contracts & Export](/webhook/contracts) for the full shape.
 
 ## Rake task
 
@@ -260,6 +271,9 @@ rake dex:export SECTION=events
 # Export handlers
 rake dex:export SECTION=handlers
 
+# Export webhooks – every external event the app consumes
+rake dex:export SECTION=webhooks
+
 # Write to file
 rake dex:export FILE=tmp/operations.json
 ```
@@ -267,7 +281,7 @@ rake dex:export FILE=tmp/operations.json
 | Env var | Values | Default |
 |---|---|---|
 | `FORMAT` | `hash`, `json_schema` | `hash` |
-| `SECTION` | `operations`, `events`, `handlers` | `operations` |
+| `SECTION` | `operations`, `funcs`, `events`, `handlers`, `webhooks` | `operations` |
 | `FILE` | File path | stdout |
 
 The task calls `Rails.application.eager_load!` before exporting, so all classes are registered regardless of autoloading state.

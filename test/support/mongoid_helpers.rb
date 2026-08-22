@@ -23,6 +23,13 @@ module MongoidHelpers
     _clear_mongoid_collections(MongoEventStoreRecord)
   end
 
+  def setup_mongoid_webhook_database
+    _setup_mongoid!
+    _ensure_mongoid_webhook_models
+    _ensure_mongoid_indexes(MongoWebhookDelivery)
+    _clear_mongoid_collections(MongoWebhookDelivery)
+  end
+
   private
 
   def _setup_mongoid!
@@ -107,6 +114,41 @@ module MongoidHelpers
         field :role, type: String
         field :age, type: Integer
         field :status, type: String
+      end)
+    end
+  end
+
+  def _ensure_mongoid_webhook_models
+    return if defined?(MongoWebhookDelivery)
+
+    _silence_mongoid_warnings do
+      Object.const_set(:MongoWebhookDelivery, Class.new do
+        include Mongoid::Document
+        include Mongoid::Timestamps
+
+        store_in collection: "mongo_webhook_deliveries"
+
+        field :key, type: String
+        field :external_id, type: String
+        field :source, type: String
+        field :webhook_class, type: String
+        field :route_value, type: String
+        field :status, type: String
+        field :claim_token, type: String
+        field :lease_until, type: Time
+        field :attempts, type: Integer, default: 0
+        field :next_retry_at, type: Time
+        field :snapshot, type: Hash
+        field :code, type: String
+        field :error_class, type: String
+        field :error_message, type: String
+        field :received_at, type: Time
+        field :terminal_at, type: Time
+
+        index({ key: 1 }, { unique: true })
+        index({ status: 1, lease_until: 1 })
+        index({ status: 1, next_retry_at: 1 })
+        index({ status: 1, terminal_at: 1 })
       end)
     end
   end

@@ -1,5 +1,5 @@
 ---
-description: "Dex::Id — generate Stripe-style prefixed IDs that are k-sortable, human-readable, and collision-resistant."
+description: "Dex::Id – generate Stripe-style prefixed IDs that are k-sortable, human-readable, and collision-resistant."
 ---
 
 # Stripe-Style IDs
@@ -11,7 +11,7 @@ Dex::Id.generate("ord_")
 # => "ord_2GvZx8KpaBcDeFgHjKmN"
 ```
 
-dexkit uses `Dex::Id` internally for operation IDs (`op_`), event IDs (`ev_`), trace IDs (`tr_`), and handler execution IDs (`hd_`). The generator is a general-purpose utility available for your own models and domain objects.
+dexkit uses `Dex::Id` internally for operation IDs (`op_`), func IDs (`fn_`), event IDs (`ev_`), trace IDs (`tr_`), handler execution IDs (`hd_`), kiosk dispatch IDs (`dsp_`), webhook execution IDs (`wh_`), and webhook claim tokens (`whc_`). The generator is a general-purpose utility available for your own models and domain objects.
 
 ## Generate
 

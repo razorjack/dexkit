@@ -86,6 +86,8 @@ lib/
       transaction.rb     # Dex::Layer::Transaction (DB transactions + after_commit)
       rescue.rb          # Dex::Layer::Rescue (exception → Dex::Error conversion)
       callback.rb        # Dex::Layer::Callback (before/after/around)
+      webhook_disposition.rb # Dex::Layer::WebhookDisposition (webhook discard!/fail!/reply! channel)
+      webhook_rescue.rb  # Dex::Layer::WebhookRescue (rescue_from → fail! dispositions)
     halt.rb              # Dex::Halt (flow-control throw primitive)
     halt_interceptor.rb  # Dex::HaltInterceptor (catch wrapper for halt flow-control)
     operation.rb         # Operation class orchestrator (requires all parts)
@@ -130,6 +132,28 @@ lib/
       export.rb          # Dex::Form::Export (to_h, to_json_schema)
       nesting.rb         # Dex::Form::Nesting (nested_one, nested_many DSL)
       uniqueness_validator.rb # Dex::Form::UniquenessValidator (validates :x, uniqueness: true)
+    webhook.rb           # Webhook class orchestrator (requires all parts, extends DSL + Roles)
+    webhook/
+      dsl.rb             # Dex::Webhook::DSL (class-level declaration DSL + validation)
+      roles.rb           # Dex::Webhook::Roles (role resolution, ancestry readers, receive/endpoint/recover/prune)
+      halt.rb            # Dex::Webhook::Halt (tagged disposition halt: discard/fail/reply)
+      request.rb         # Dex::Webhook::Request (request contract: body/headers/url/query/payload)
+      extraction.rb      # Dex::Webhook::Extraction (prop at:/coerce: extraction)
+      routing.rb         # Dex::Webhook::Routing (dispatcher tables + validation)
+      receipt.rb         # Dex::Webhook::Receipt (frozen outcome value object, predicate per status)
+      response.rb        # Dex::Webhook::Response (constrained respond surface)
+      snapshot.rb        # Dex::Webhook::Snapshot (immutable delivery snapshot codec, payload-only)
+      store.rb           # Dex::Webhook::Store (AR + Mongoid delivery store adapters)
+      store/
+        memory.rb        # Dex::Webhook::Store::Memory (in-memory test store, its own adapter)
+      delivery.rb        # Dex::Webhook::Delivery (leased/fenced claims, singleton Heartbeat, recover, prune)
+      receiver.rb        # Dex::Webhook::Receiver (fixed receive phases + finalization)
+      endpoint.rb        # Dex::Webhook::Endpoint (Rack callable for routes)
+      contract.rb        # Dex::Webhook::Contract (to_h + normalized-props JSON Schema)
+      job.rb             # const_missing + lazy Dex::Webhook::Job (async worker)
+      test_helpers.rb    # Dex::Webhook::TestHelpers (deliver_webhook, deliver_verified)
+      test_helpers/
+        assertions.rb    # assert_handled, assert_discarded, assert_rejected, etc.
     query.rb             # Query class orchestrator (requires all parts)
     query/
       backend.rb         # Dex::Query::Backend (AR + Mongoid adapters, strategy implementations)
@@ -198,8 +222,12 @@ test/
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
     func_helpers.rb      # define_func(), build_func()
+    webhook_helpers.rb   # define_webhook(), webhook_env(), setup_webhook_database()
+    webhook_store_conformance.rb # shared WebhookDelivery store conformance suite
     mongoid_helpers.rb   # setup_mongoid_*_database() (gated by DEX_MONGOID_TESTS)
     temporary_constants.rb # tracked Object constants with automatic cleanup
+  fixtures/
+    webhooks/            # raw-byte webhook delivery fixtures (*.raw)
   operation/
     test_*.rb            # Per-feature test files
   event/
@@ -208,6 +236,8 @@ test/
     test_*.rb            # Per-feature form test files
   query/
     test_*.rb            # Per-feature query test files
+  webhook/
+    test_*.rb            # Per-feature webhook test files (incl. store conformance hosts)
   func/
     test_*.rb            # Per-feature func test files
   tool/
@@ -248,7 +278,7 @@ Pipeline behaviors are implemented as `Dex::Layer` subclasses under `lib/dex/lay
 
 When you're done adding a new feature or significantly modifying existing one:
 1. Update `README.md` accordingly.
-2. Update the corresponding file in `guides/llm/` — these are LLM-optimized docs copied into apps that use dexkit. They must be thorough, compact, accurate, and in sync with implementation. Current files: `guides/llm/OPERATION.md` (includes testing), `guides/llm/FUNC.md` (includes testing), `guides/llm/EVENT.md` (includes testing), `guides/llm/FORM.md` (includes testing), `guides/llm/QUERY.md` (includes testing), `guides/llm/TOOL.md` (Operation + Query tool integration).
+2. Update the corresponding file in `guides/llm/` — these are LLM-optimized docs copied into apps that use dexkit. They must be thorough, compact, accurate, and in sync with implementation. Current files: `guides/llm/OPERATION.md` (includes testing), `guides/llm/FUNC.md` (includes testing), `guides/llm/EVENT.md` (includes testing), `guides/llm/FORM.md` (includes testing), `guides/llm/QUERY.md` (includes testing), `guides/llm/WEBHOOK.md` (includes testing), `guides/llm/TOOL.md` (Operation + Query tool integration).
 3. Update `CHANGELOG.md` for any behavior change or new feature. The `[Unreleased]` section must be **consolidated** — it represents the delta from the last release, not a list of commits. If change A is added, then later invalidated by change C, remove A from the changelog entirely. The reader should see only the final state of what changed. **Breaking changes require extra care.** A change is breaking if existing user code, without modification, would behave differently after upgrading — e.g., a callback that previously fired immediately now fires later, a method that returned a value now returns `nil`, or a default that changed. Label these under `### Breaking` (not just `### Changed`) and explain the before/after behavior so users know what to adjust.
 4. Update the documentation site in `docs/`. New features must be documented in the appropriate section (`docs/operation/`, `docs/func/`, `docs/event/`, `docs/form/`, `docs/query/`, `docs/tool/`). New patterns or concepts should also be added to the Introduction page (`docs/guide/introduction.md`). For behavior changes, scan existing documentation pages and update any affected content. Keeping documentation in sync with implementation is critical.
 
@@ -286,7 +316,7 @@ Run only Mongoid-focused tests:
 
 ```bash
 DEX_MONGOID_TESTS=1 \
-bundle exec ruby -Itest -e 'Dir["test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+bundle exec ruby -Itest -e 'Dir["test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
 ```
 
 If needed, run the full suite including Mongoid tests:

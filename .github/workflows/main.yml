@@ -122,4 +122,4 @@ jobs:
       - name: Run Mongoid test suite
         run: >
           bundle exec ruby -Itest -e
-          'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+          'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'

@@ -37,6 +37,7 @@ require_relative "support/form_helpers"
 require_relative "support/query_helpers"
 require_relative "support/func_helpers"
 require_relative "support/kiosk_helpers"
+require_relative "support/webhook_helpers"
 require_relative "support/mongoid_helpers"
 
 # Include helpers in all test cases
@@ -48,6 +49,7 @@ class Minitest::Test
   include QueryHelpers
   include FuncHelpers
   include KioskHelpers
+  include WebhookHelpers
   include MongoidHelpers
 
   def before_setup

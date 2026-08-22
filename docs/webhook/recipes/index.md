@@ -1,0 +1,35 @@
+---
+description: "Dex::Webhook recipes – copy-ready provider bases with real signature verification for Stripe, GitHub, Shopify, Slack, and Twilio."
+---
+
+# Recipes
+
+dexkit deliberately ships [no built-in signature schemes](/webhook/verification#why-no-built-in-signature-schemes) – the verify block owns the wiring, the provider gem owns the crypto. These recipes are the wiring: a complete, copy-ready provider base per provider, a sample webhook class, a raw fixture, and a verifier test.
+
+Copy the base into `app/webhooks/`, adjust the credentials lookup to your setup, and go. Each recipe uses the provider's documented signature scheme as of this writing – when a provider revs its scheme, your verify block is one greppable place to update.
+
+## Available recipes
+
+- [Stripe](/webhook/recipes/stripe) – `Stripe-Signature` via the stripe gem's verifier
+- [GitHub](/webhook/recipes/github) – `X-Hub-Signature-256` HMAC, `secure_compare`
+- [Shopify](/webhook/recipes/shopify) – Base64 HMAC in `X-Shopify-Hmac-Sha256`
+- [Slack](/webhook/recipes/slack) – v0 signing with a staleness window, plus the `url_verification` handshake
+- [Twilio](/webhook/recipes/twilio) – form-encoded bodies, URL-inclusive signatures, and why `external_url` exists
+
+## Redelivery behavior varies
+
+The [status table](/webhook/receiving#status-http-rendering) is Dex's classification with default rendering – what a provider *does* with a 500 differs wildly, and each recipe notes it:
+
+| Provider | On non-2xx |
+|---|---|
+| Stripe | retries with backoff for up to 3 days |
+| GitHub | **does not auto-retry** – redeliver manually from the webhook UI |
+| Shopify | retries 8 times over ~4 hours, then may remove the subscription |
+| Slack | retries 3 times, honors `X-Slack-No-Retry: 1` |
+| Twilio | retry behavior is configurable per webhook |
+
+`fail!` is only as good as the provider's redelivery (or your own [`retries`](/webhook/async) in async mode) – for GitHub especially, prefer `mode :async` with `retries` over leaning on redelivery.
+
+## Capturing fixtures
+
+Every provider dashboard shows recent deliveries with their exact headers and body. Copy one into `test/fixtures/webhooks/<provider>/<event>.raw` in the [raw fixture format](/webhook/testing#raw-fixtures) – header lines, a blank line, exact body bytes – and the verifier test in each recipe runs the real verification against it. Use a test-mode secret, or rotate the secret after committing the fixture.

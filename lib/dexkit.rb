@@ -45,12 +45,18 @@ require_relative "dex/kiosk"
 require_relative "dex/tool"
 require_relative "dex/form"
 require_relative "dex/query"
+require_relative "dex/webhook"
 
 module Dex
   class Configuration
     attr_accessor :event_store
     attr_reader :transaction_adapter, :ticket_class, :event_handler_mode, :service_name,
-      :authorize_with, :authorization_context, :principal_loader
+      :authorize_with, :authorization_context, :principal_loader,
+      :webhook_store, :webhook_queue, :webhook_max_body_size, :webhook_lease,
+      :webhook_completed_retention, :webhook_abandoned_retention
+
+    DAY = 86_400
+    private_constant :DAY
 
     def initialize
       @ticket_class = nil
@@ -61,6 +67,72 @@ module Dex
       @authorize_with = nil
       @authorization_context = nil
       @principal_loader = nil
+      @webhook_store = nil
+      @webhook_queue = nil
+      @webhook_max_body_size = 1_048_576
+      @webhook_lease = 300
+      @webhook_completed_retention = 30 * DAY
+      @webhook_abandoned_retention = 90 * DAY
+    end
+
+    # The WebhookDelivery model class backing the delivery claim protocol
+    # (ActiveRecord or Mongoid). Required whenever a webhook declares a
+    # dedup block or mode :async.
+    def webhook_store=(klass)
+      # Dex::Webhook::Store::Memory is the in-memory test store — it is its
+      # own adapter and does not implement the ActiveRecord/Mongoid model
+      # surface, so it bypasses the create!/where duck-check.
+      if klass && !klass.is_a?(Webhook::Store::Memory)
+        missing = %i[create! where].reject { |m| klass.respond_to?(m) }
+        unless missing.empty?
+          raise ArgumentError,
+            "webhook_store #{klass} must be an ActiveRecord or Mongoid model class " \
+            "responding to create! and where (or a Dex::Webhook::Store::Memory for tests). " \
+            "Missing: #{missing.join(", ")}. " \
+            "Generate one with `bin/rails generate dex:webhook <provider>`."
+        end
+      end
+      @webhook_store = klass
+    end
+
+    def webhook_queue=(name)
+      if name.nil?
+        @webhook_queue = nil
+      elsif (name.is_a?(String) || name.is_a?(Symbol)) && !name.to_s.strip.empty?
+        @webhook_queue = name.to_s
+      else
+        raise ArgumentError, "webhook_queue must be a non-blank String or Symbol, got #{name.inspect}"
+      end
+    end
+
+    def webhook_max_body_size=(bytes)
+      unless bytes.is_a?(Integer) && bytes.positive?
+        raise ArgumentError, "webhook_max_body_size must be a positive Integer of bytes, got #{bytes.inspect}"
+      end
+      @webhook_max_body_size = bytes
+    end
+
+    def webhook_lease=(seconds)
+      unless seconds.is_a?(Numeric) && seconds.positive?
+        raise ArgumentError, "webhook_lease must be a positive number of seconds, got #{seconds.inspect}"
+      end
+      @webhook_lease = seconds
+    end
+
+    def webhook_completed_retention=(seconds)
+      unless seconds.is_a?(Numeric) && seconds.positive?
+        raise ArgumentError,
+          "webhook_completed_retention must be a positive number of seconds, got #{seconds.inspect}"
+      end
+      @webhook_completed_retention = seconds
+    end
+
+    def webhook_abandoned_retention=(seconds)
+      unless seconds.is_a?(Numeric) && seconds.positive?
+        raise ArgumentError,
+          "webhook_abandoned_retention must be a positive number of seconds, got #{seconds.inspect}"
+      end
+      @webhook_abandoned_retention = seconds
     end
 
     # The global authorization bridge — an object implementing

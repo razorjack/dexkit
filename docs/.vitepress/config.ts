@@ -12,6 +12,7 @@ const SECTION_TITLES: Record<string, string> = {
   operation: 'Dex::Operation',
   func: 'Dex::Func',
   form: 'Dex::Form',
+  webhook: 'Dex::Webhook',
   event: 'Dex::Event',
   query: 'Dex::Query',
   tool: 'Dex::Tool',
@@ -24,6 +25,7 @@ const SECTION_ENTRY_PATHS: Record<string, string> = {
   operation: '/operation/',
   func: '/func/',
   form: '/form/',
+  webhook: '/webhook/',
   event: '/event/',
   query: '/query/',
   tool: '/tool/',
@@ -249,7 +251,8 @@ export default defineConfig({
       { text: 'Operation', link: '/operation/' },
       { text: 'Event', link: '/event/' },
       { text: 'Query', link: '/query/' },
-      { text: 'Form', link: '/form/' }
+      { text: 'Form', link: '/form/' },
+      { text: 'Webhook', link: '/webhook/' }
     ],
     sidebar: [
       {
@@ -351,6 +354,33 @@ export default defineConfig({
           { text: 'Nested Forms', link: '/form/nesting' },
           { text: 'Rails Integration', link: '/form/rails' },
           { text: 'Conventions', link: '/form/conventions' }
+        ]
+      },
+      {
+        text: 'Webhook',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/webhook/' },
+          { text: 'Verification', link: '/webhook/verification' },
+          { text: 'Typed Extraction', link: '/webhook/props' },
+          { text: 'Dispositions', link: '/webhook/dispositions' },
+          { text: 'Deduplication', link: '/webhook/dedup' },
+          { text: 'Async', link: '/webhook/async' },
+          { text: 'Receiving', link: '/webhook/receiving' },
+          { text: 'Testing', link: '/webhook/testing' },
+          { text: 'Contracts & Export', link: '/webhook/contracts' }
+        ]
+      },
+      {
+        text: 'Webhook (Recipes)',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/webhook/recipes/' },
+          { text: 'Stripe', link: '/webhook/recipes/stripe' },
+          { text: 'GitHub', link: '/webhook/recipes/github' },
+          { text: 'Shopify', link: '/webhook/recipes/shopify' },
+          { text: 'Slack', link: '/webhook/recipes/slack' },
+          { text: 'Twilio', link: '/webhook/recipes/twilio' }
         ]
       },
       {

@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+class <%= class_name %>Webhook < Dex::Webhook
+  source :<%= file_name %>
+
+  # TODO: wire your provider's signature verification. The contract is
+  # strictly boolean — return true to proceed, false to reject (401);
+  # rescue known signature exceptions into false yourself. Anything else
+  # is treated as a verifier bug and answered 500.
+  #
+  # Copy-ready blocks for Stripe, GitHub, Shopify, Slack, and Twilio live
+  # in the dexkit docs under Webhook → Recipes.
+  verify do
+    raise NotImplementedError,
+      "Wire <%= class_name %>Webhook verification (or declare `verify false` " \
+      "if this endpoint is secured elsewhere)."
+  end
+
+  route { payload["type"] } # TODO: your provider's event discriminator
+  dedup { payload["id"] }   # TODO: your provider's delivery id
+end

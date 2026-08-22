@@ -59,7 +59,7 @@ module Dex
           if non_standard.any?
             raise ArgumentError,
               "rescue_from expects StandardError subclasses, got: #{non_standard.map(&:inspect).join(", ")}. " \
-              "Dex::Operation only rescues StandardError - exceptions outside it (signals, exits) " \
+              "The rescue layer only rescues StandardError - exceptions outside it (signals, exits) " \
               "cannot be converted to business errors."
           end
 

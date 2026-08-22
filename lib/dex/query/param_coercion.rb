@@ -88,24 +88,7 @@ module Dex
         base = _resolve_coercion_class(type)
         return value unless base
 
-        case base.name
-        when "Integer"
-          Integer(value, 10)
-        when "Float"
-          Float(value)
-        when "Symbol"
-          value.to_sym
-        when "Date"
-          Date.parse(value)
-        when "Time"
-          Time.parse(value)
-        when "DateTime"
-          DateTime.parse(value)
-        when "BigDecimal"
-          BigDecimal(value)
-        else
-          value
-        end
+        Dex::TypeCoercion.parse_scalar(base, value)
       end
 
       def _resolve_coercion_class(type)

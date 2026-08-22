@@ -183,6 +183,51 @@ class Order::Form < Dex::Form
 end
 ```
 
+## Webhooks
+
+```ruby
+# app/webhooks/stripe_webhook.rb – the provider base owns the envelope
+class StripeWebhook < Dex::Webhook
+  source :stripe
+
+  verify do
+    Stripe::Webhook::Signature.verify_header(
+      raw_body, headers["Stripe-Signature"],
+      Rails.application.credentials.stripe_webhook_secret
+    )
+  rescue Stripe::SignatureVerificationError
+    false
+  end
+
+  route { payload["type"] }
+  dedup { payload["id"] }
+end
+
+# app/webhooks/stripe/charge_succeeded.rb – one class per provider event
+class Stripe::ChargeSucceeded < StripeWebhook
+  on "charge.succeeded"
+
+  prop :charge_id, String, at: "data.object.id"
+  prop :amount, Integer, at: "data.object.amount"
+
+  discard :unknown_order, "No order references this charge"
+
+  def perform
+    order = Order.find_by(stripe_charge_id: charge_id)
+    discard!(:unknown_order) unless order
+    Order::MarkPaid.new(order: order).call!
+  end
+end
+
+# config/routes.rb
+post "webhooks/stripe", to: StripeWebhook.endpoint
+```
+
+Verification is required and strictly boolean, deliveries are deduplicated
+through leased, fenced claims, `mode :async` acks 202 only after the
+snapshot is durably persisted, and `Dex::Webhook.recover` re-drives
+anything a crash left behind.
+
 ## Testing
 
 ```ruby

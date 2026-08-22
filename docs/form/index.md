@@ -1,5 +1,5 @@
 ---
-description: Dex::Form — form objects with typed fields, validation, nested forms, and normalization that work with Rails form builders and export to JSON Schema.
+description: "Dex::Form – form objects with typed fields, validation, nested forms, and normalization that work with Rails form builders and export to JSON Schema."
 ---
 
 # Dex::Form
@@ -20,7 +20,7 @@ class Employee::Form < Dex::Form
 
   context :locale
 
-  normalizes :email, with: -> { it&.strip&.downcase.presence }
+  normalizes :email, with: ->(email) { email&.strip&.downcase.presence }
 
   nested_one :address do
     field :street, :string
@@ -58,6 +58,8 @@ Forms are different. A form's job is to accept garbage. A user types `"abc"` int
 That's why Form uses `field` backed by ActiveModel's attribute API instead of Literal props. ActiveModel coerces `"abc"` to `nil` for an integer field and lets validations explain the problem. Literal would raise a `TypeError` before you ever got the chance to show a helpful error message.
 
 Same family, different job. Operations enforce. Forms forgive.
+
+Form owns the human side of the boundary. Its machine sibling is [`Dex::Webhook`](/webhook/) – the same translate-before-trusting discipline for input that arrives from external systems instead of browsers.
 
 ## Why form objects?
 
@@ -111,3 +113,4 @@ end
 - [Nested Forms](/form/nesting) – `nested_one`, `nested_many`, `_destroy`, error propagation
 - [Rails Integration](/form/rails) – `form_with`, `fields_for`, controllers
 - [Conventions](/form/conventions) – `.for`, `#save`, and working with `Dex::Operation`
+- [Webhook](/webhook/) – Form's machine sibling, for input from external systems

@@ -1,0 +1,33 @@
+# frozen_string_literal: true
+
+# The WebhookDelivery store: one document per delivery, carrying the
+# leased, fenced claim and the immutable snapshot. Dexkit owns every
+# transition — treat this model as read-only in application code.
+# Run `WebhookDelivery.create_indexes` (or rake db:mongoid:create_indexes)
+# after deploying.
+class WebhookDelivery
+  include Mongoid::Document
+  include Mongoid::Timestamps
+
+  field :key, type: String
+  field :external_id, type: String
+  field :source, type: String
+  field :webhook_class, type: String
+  field :route_value, type: String
+  field :status, type: String
+  field :claim_token, type: String
+  field :lease_until, type: Time
+  field :attempts, type: Integer, default: 0
+  field :next_retry_at, type: Time
+  field :snapshot, type: Hash
+  field :code, type: String
+  field :error_class, type: String
+  field :error_message, type: String
+  field :received_at, type: Time
+  field :terminal_at, type: Time
+
+  index({ key: 1 }, { unique: true })
+  index({ status: 1, lease_until: 1 })
+  index({ status: 1, next_retry_at: 1 })
+  index({ status: 1, terminal_at: 1 })
+end

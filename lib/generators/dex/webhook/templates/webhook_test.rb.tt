@@ -1,0 +1,18 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class <%= class_name %>WebhookTest < ActiveSupport::TestCase
+  include Dex::Webhook::TestHelpers
+  testing <%= class_name %>Webhook
+
+  test "verifies a real delivery" do
+    # Copy a raw delivery (header block, blank line, exact body bytes)
+    # from the provider dashboard into
+    # test/fixtures/webhooks/<%= file_name %>/example.raw, then:
+    #
+    #   receipt = deliver_webhook(fixture_request("<%= file_name %>/example.raw"))
+    #   assert_handled receipt
+    skip "Add a raw fixture for <%= class_name %>Webhook"
+  end
+end

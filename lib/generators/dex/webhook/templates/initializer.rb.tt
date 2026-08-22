@@ -1,0 +1,11 @@
+# frozen_string_literal: true
+
+# Webhook classes live in app/webhooks/. Routing tables are rebuilt
+# against the freshly loaded class set on every reload — without the
+# eager load, development would report valid deliveries as unmatched
+# after each reload.
+Rails.application.config.to_prepare do
+  Dex.configure { |config| config.webhook_store = WebhookDelivery }
+  Dex::Webhook.reset_routing!
+  Rails.autoloaders.main.eager_load_dir(Rails.root.join("app/webhooks"))
+end

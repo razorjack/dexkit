@@ -1,5 +1,5 @@
 ---
-description: "Add dexkit to a Rails app — gem setup, configuration options, and enabling features like async ticket tracking, events, and test helpers."
+description: "Add dexkit to a Rails app – gem setup, configuration options, and enabling features like async ticket tracking, events, webhooks, and test helpers."
 ---
 
 # Installation
@@ -176,6 +176,31 @@ end
 
 See [Publishing](/event/publishing) for the publish flow and context capture.
 
+## Webhooks
+
+Webhooks are the most setup-heavy feature – store table, initializer, base class, route – so one generator does the ceremony:
+
+```bash
+bin/rails generate dex:webhook stripe
+```
+
+The first run creates the `WebhookDelivery` migration + model (ActiveRecord or Mongoid, detected from your app) and the webhooks initializer; every run creates `app/webhooks/stripe_webhook.rb` with a TODO verify block, adds the route line, and writes a first verifier test.
+
+The generated initializer configures the store and keeps routing reload-safe:
+
+```ruby
+# config/initializers/webhooks.rb
+Rails.application.config.to_prepare do
+  Dex.configure { |config| config.webhook_store = WebhookDelivery }
+  Dex::Webhook.reset_routing!
+  Rails.autoloaders.main.eager_load_dir(Rails.root.join("app/webhooks"))
+end
+```
+
+Same medicine as event handlers: referencing `StripeWebhook` in routes doesn't make Zeitwerk load the `Stripe::*` leaf classes, and without the eager load, development would report valid deliveries as unmatched after every reload.
+
+Inline webhooks with `dedup false` need none of this – just the gem. The store is required for delivery deduplication and async mode. See [Webhook](/webhook/) for the full feature.
+
 ## LLM tools
 
 `Dex::Tool` turns operations into tools that LLMs can call directly. It requires the [`ruby-llm`](https://github.com/crmne/ruby-llm) gem:
@@ -239,7 +264,7 @@ Install LLM-optimized guides as `AGENTS.md` files in your app directories:
 rake dex:guides
 ```
 
-This copies reference docs into `app/operations/`, `app/events/`, `app/event_handlers/`, `app/forms/`, and `app/queries/` (only directories that exist). Re-run after upgrading dexkit. See [LLM Guides](/tooling/llm-guides) for details.
+This copies reference docs into `app/operations/`, `app/events/`, `app/event_handlers/`, `app/forms/`, `app/queries/`, and `app/webhooks/` (only directories that exist). Re-run after upgrading dexkit. See [LLM Guides](/tooling/llm-guides) for details.
 
 ## Setup checklist
 
@@ -253,6 +278,7 @@ A quick reference for what each feature needs:
 | Async operations | ActiveJob + queue backend | Only if you use `.async.call` |
 | Event handlers | Initializer to load handler files | Yes, if using events |
 | Event persistence | Migration + model + `config.event_store` | Only if you want event history |
+| Webhooks | `bin/rails generate dex:webhook <provider>` | Only if you receive webhooks; store needed for dedup/async |
 | LLM tools | `gem "ruby_llm"` | Only if you use `Dex::Tool` |
 | Test helpers | `include Dex::Operation::TestHelpers`, `Dex::Event::TestHelpers`, or both via `Dex::TestHelpers` | Recommended |
 | AI coding agents | `rake dex:guides` | Optional |

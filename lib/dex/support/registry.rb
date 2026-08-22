@@ -12,9 +12,14 @@ module Dex
     end
 
     def registry
-      live = _dex_registry.select { |k| k.name && _dex_reachable?(k) }
-      _dex_registry.replace(live)
-      live.to_set.freeze
+      # Snapshot before filtering: the reachability check resolves each
+      # class name, which can autoload (Zeitwerk) a class whose body
+      # registers itself — mutating the set mid-iteration. Prune only the
+      # dead entries so a class registered during the sweep survives.
+      snapshot = _dex_registry.to_a
+      dead = snapshot.reject { |k| k.name && _dex_reachable?(k) }
+      dead.each { |k| _dex_registry.delete(k) }
+      (snapshot - dead).to_set.freeze
     end
 
     def deregister(klass)

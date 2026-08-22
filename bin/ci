@@ -87,7 +87,7 @@ mongoid_job() {
   export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_ci}"
   mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
   mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest -e \
-    'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+    'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
 }
 
 mongo_port_open() {

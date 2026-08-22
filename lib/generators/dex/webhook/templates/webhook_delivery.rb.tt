@@ -1,0 +1,7 @@
+# frozen_string_literal: true
+
+# The WebhookDelivery store: one row per delivery, carrying the leased,
+# fenced claim and the immutable snapshot. Dexkit owns every transition —
+# treat this model as read-only in application code.
+class WebhookDelivery < ApplicationRecord
+end

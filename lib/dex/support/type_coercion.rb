@@ -4,6 +4,24 @@ module Dex
   module TypeCoercion
     extend Dex::Concern
 
+    # The one shared String → scalar boundary parser. Query's from_params /
+    # from_serialized and Webhook prop extraction all coerce serialized
+    # string values through this table, so "4999" becomes an Integer the
+    # same way everywhere. Parse failures raise (ArgumentError/TypeError);
+    # the caller classifies them for its own boundary.
+    def self.parse_scalar(base_class, value)
+      case base_class&.name
+      when "Integer" then Integer(value, 10)
+      when "Float" then Float(value)
+      when "Symbol" then value.to_sym
+      when "Date" then Date.parse(value)
+      when "Time" then Time.parse(value)
+      when "DateTime" then DateTime.parse(value)
+      when "BigDecimal" then BigDecimal(value)
+      else value
+      end
+    end
+
     module ClassMethods
       def _serialized_coercions
         @_serialized_coercions ||= {

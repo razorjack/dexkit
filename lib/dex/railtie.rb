@@ -4,7 +4,7 @@ module Dex
   class Railtie < Rails::Railtie
     rake_tasks do
       namespace :dex do
-        desc "Export contracts (FORMAT=hash|json_schema SECTION=operations|funcs|events|handlers FILE=path)"
+        desc "Export contracts (FORMAT=hash|json_schema SECTION=operations|funcs|events|handlers|webhooks FILE=path)"
         task export: :environment do
           Rails.application.eager_load!
 
@@ -22,8 +22,9 @@ module Dex
             end
 
             Dex::Event::Handler.export(format: format)
+          when "webhooks" then Dex::Webhook.export(format: format)
           else
-            raise "Unknown SECTION=#{section}. Known: operations, funcs, events, handlers"
+            raise "Unknown SECTION=#{section}. Known: operations, funcs, events, handlers, webhooks"
           end
 
           json = JSON.pretty_generate(data)
@@ -33,6 +34,21 @@ module Dex
             puts "Wrote #{data.size} #{section} to #{file}"
           else
             puts json
+          end
+        end
+
+        namespace :webhooks do
+          desc "Re-drive abandoned webhook deliveries (expired leases, due retries)"
+          task recover: :environment do
+            stats = Dex::Webhook.recover
+            puts "webhooks:recover re-enqueued=#{stats[:reenqueued]} rerun=#{stats[:rerun]} " \
+              "abandoned=#{stats[:abandoned]} skipped=#{stats[:skipped]}"
+          end
+
+          desc "Prune terminal webhook deliveries past their retention windows"
+          task prune: :environment do
+            stats = Dex::Webhook.prune
+            puts "webhooks:prune completed=#{stats[:completed]} abandoned=#{stats[:abandoned]}"
           end
         end
 
@@ -50,7 +66,8 @@ module Dex
             ["EVENT.md", "EVENTS_PATH", "app/events"],
             ["EVENT.md", "EVENT_HANDLERS_PATH", "app/event_handlers"],
             ["FORM.md", "FORMS_PATH", "app/forms"],
-            ["QUERY.md", "QUERIES_PATH", "app/queries"]
+            ["QUERY.md", "QUERIES_PATH", "app/queries"],
+            ["WEBHOOK.md", "WEBHOOKS_PATH", "app/webhooks"]
           ]
 
           mapping.each do |source_file, env_var, default_path|

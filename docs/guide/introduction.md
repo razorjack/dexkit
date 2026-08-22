@@ -4,15 +4,16 @@ description: "An overview of dexkit's building blocks – operations, funcs, eve
 
 # Introduction
 
-dexkit gives your Rails app typed base classes for operations, funcs, events, forms, queries, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
+dexkit gives your Rails app typed base classes for operations, funcs, events, forms, webhooks, queries, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
 
-Six building blocks, each independent – use one or all:
+Seven building blocks, each independent – use one or all:
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
 - **[Dex::Func](/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
 - **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
 - **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
+- **[Dex::Webhook](/webhook/)** – the inbound machine boundary: verified, deduplicated, typed translation of provider webhooks
 - **[Dex::Tool](/tool/)** – render a kiosk as LLM-callable tools via ruby-llm, typed params and security boundaries included
 
 For exposing your app to the outside world, [Dex::Kiosk](/tooling/kiosk) sits alongside [Dex::Wire](/tooling/wire-format) and [Dex::Instrumentation](/tooling/instrumentation) as an [integration primitive](/tooling/integration) – a declared, actor-aware set of operations and queries for AI agents, MCP servers, and public APIs, backed by operation-level [authorization](/operation/authorization). Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, and notification hooks.
@@ -146,6 +147,26 @@ form = Order::Form.new(params.require(:order))
 
 `field` declares required fields with auto-presence validation. `field?` declares optional ones. Type casting, `_destroy` support, and `form_with` / `fields_for` compatibility – no `accepts_nested_attributes_for` needed.
 
+### Webhooks
+
+Form's machine sibling – the boundary for input from external systems instead of humans. Provider bases declare verification and routing; webhook classes declare typed extraction and handling:
+
+```ruby
+class Stripe::ChargeSucceeded < StripeWebhook
+  on "charge.succeeded"
+
+  prop :charge_id, String, at: "data.object.id"
+  prop :amount, Integer, at: "data.object.amount"
+
+  def perform
+    order = Order.find_by(stripe_charge_id: charge_id)
+    Order::MarkPaid.new(order: order).call!
+  end
+end
+```
+
+Signature verification, delivery deduplication backed by leased claims, durable async execution, and per-event testability – the whole `WebhooksController` mess, replaced by one class per provider event. See [Webhook](/webhook/) for the full story.
+
 ### Testing
 
 First-class test helpers keep tests short:
@@ -189,6 +210,7 @@ dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model referenc
 - [Event Overview](/event/) – domain events and handlers
 - [Query Overview](/query/) – declarative filtering and sorting
 - [Form Overview](/form/) – form objects with typed fields
+- [Webhook Overview](/webhook/) – the inbound machine boundary
 - [Tool Overview](/tool/) – operations and queries as LLM-callable tools
 - [Authorization](/operation/authorization) – who may run what, enforced by the executor
 - [Kiosk](/tooling/kiosk) – expose operations and queries to AI agents and external callers

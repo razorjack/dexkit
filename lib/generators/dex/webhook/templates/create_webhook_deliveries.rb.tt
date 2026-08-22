@@ -1,0 +1,28 @@
+class CreateWebhookDeliveries < ActiveRecord::Migration<%= migration_version %>
+  def change
+    create_table :webhook_deliveries do |t|
+      t.string :key, null: false
+      t.string :external_id
+      t.string :source
+      t.string :webhook_class
+      t.string :route_value
+      t.string :status, null: false
+      t.string :claim_token, null: false
+      t.datetime :lease_until, precision: 6
+      t.integer :attempts, null: false, default: 0
+      t.datetime :next_retry_at, precision: 6
+      t.json :snapshot
+      t.string :code
+      t.string :error_class
+      t.text :error_message
+      t.datetime :received_at, precision: 6
+      t.datetime :terminal_at, precision: 6
+      t.timestamps
+
+      t.index :key, unique: true
+      t.index [:status, :lease_until]
+      t.index [:status, :next_retry_at]
+      t.index [:status, :terminal_at]
+    end
+  end
+end

@@ -16,10 +16,11 @@ rake dex:guides
   app/operations/AGENTS.md      ← OPERATION.md
   app/events/AGENTS.md          ← EVENT.md
   app/event_handlers/AGENTS.md  ← EVENT.md
-  app/forms/AGENTS.md            (skipped — directory not found)
+  app/forms/AGENTS.md            (skipped – directory not found)
   app/queries/AGENTS.md         ← QUERY.md
+  app/webhooks/AGENTS.md        ← WEBHOOK.md
 
-3 guide(s) installed.
+4 guide(s) installed.
 ```
 
 The task only writes to directories that already exist and stamps each file with the installed dexkit version. The event guide (covering both events and handlers) is installed to `app/events/` and `app/event_handlers/` when either exists.
@@ -43,3 +44,4 @@ rake dex:guides OPERATIONS_PATH=app/services
 | `EVENT_HANDLERS_PATH` | `app/event_handlers` |
 | `FORMS_PATH` | `app/forms` |
 | `QUERIES_PATH` | `app/queries` |
+| `WEBHOOKS_PATH` | `app/webhooks` |
