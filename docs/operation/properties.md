@@ -104,7 +104,7 @@ prop :orders, _Array(_Ref(Order))
 Order::BulkCancel.new(orders: [1, 2, 3]).call   # IDs resolved per element
 ```
 
-A `_Ref` nested in any other wrapper (`_Set(_Ref(Order))`, `_Array(_Array(_Ref(Order)))`) raises `ArgumentError` at declaration.
+A `_Ref` nested in any other type (`_Set(_Ref(Order))`, `_Array(_Array(_Ref(Order)))`, `_Union(_Ref(Order), String)`, `_Hash(String, _Ref(Order))`) raises `ArgumentError` at declaration.
 
 ### Optional refs
 

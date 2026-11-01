@@ -24,18 +24,25 @@ module Dex
     end
 
     # True when a _Ref sits inside a type unwrap does not support, such as
-    # _Set(_Ref(M)) or _Array(_Array(_Ref(M))).
+    # _Set(_Ref(M)), _Array(_Array(_Ref(M))), or _Union(_Ref(M), String).
     def self.unsupported_nesting?(type)
       ref?(type) ? false : contains_ref?(type)
     end
 
+    # True when a _Ref appears anywhere in type. Literal's composite types
+    # keep their member types in instance variables under different names
+    # (@type, @types, @key_type, @shape, ...), so this walks every one. A
+    # _Deferred type stays opaque: its block is not evaluated.
     def self.contains_ref?(type)
-      return true if type.is_a?(RefType)
-
-      type.respond_to?(:type) && contains_ref?(type.type)
+      case type
+      when RefType then true
+      when Array, Set then type.any? { |member| contains_ref?(member) }
+      when Hash then type.any? { |key, member| contains_ref?(key) || contains_ref?(member) }
+      when Literal::Type
+        type.instance_variables.any? { |ivar| contains_ref?(type.instance_variable_get(ivar)) }
+      else false
+      end
     end
-
-    private_class_method :contains_ref?
 
     SCOPE_OPTION_KEYS = %i[action scope_name scope_type policy namespace].freeze
 

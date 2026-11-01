@@ -298,12 +298,19 @@ class TestTypesRef < Minitest::Test
   end
 
   def test_unsupported_ref_nesting_raises_at_declaration
-    %i[set nested_array].each do |shape|
+    shapes = {
+      set: ->(ref) { _Set(ref) },
+      nested_array: ->(ref) { _Array(_Array(ref)) },
+      union: ->(ref) { _Union(ref, String) },
+      nilable_union: ->(ref) { _Nilable(_Union(ref, String)) },
+      hash_value: ->(ref) { _Hash(String, ref) },
+      map: ->(ref) { _Map(order: ref) }
+    }
+    shapes.each_value do |shape|
       [Dex::Operation, Dex::Event].each do |base|
         error = assert_raises(ArgumentError) do
           Class.new(base) do
-            ref = _Ref(TestModel)
-            prop :records, (shape == :set) ? _Set(ref) : _Array(_Array(ref))
+            prop :records, instance_exec(_Ref(TestModel), &shape)
           end
         end
         assert_match(/Property :records nests _Ref inside/, error.message)

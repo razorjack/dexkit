@@ -261,7 +261,7 @@ module Dex
       # === Props ========================================================
 
       def prop(name, type, kind = :keyword, at: nil, coerce: nil, **options, &block)
-        if Dex::RefType.ref?(type)
+        if Dex::RefType.contains_ref?(type)
           raise ArgumentError,
             "Property :#{name} uses _Ref, which is rejected on webhook props. Webhook " \
             "payloads carry the provider's identifiers — auto-fetching records from " \

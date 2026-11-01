@@ -96,12 +96,14 @@ class WebhookPropsTest < Minitest::Test
   end
 
   def test_ref_props_are_rejected_at_declaration
-    error = assert_raises(ArgumentError) do
-      build_webhook { prop :order, _Ref(Class.new) }
+    [->(ref) { ref }, ->(ref) { _Union(ref, String) }].each do |shape|
+      error = assert_raises(ArgumentError) do
+        build_webhook { prop :order, instance_exec(_Ref(Class.new), &shape) }
+      end
+      assert_match(/uses _Ref, which is rejected on webhook props/, error.message)
+      assert_match(/forged payload/, error.message)
+      assert_match(/authorized operation/, error.message)
     end
-    assert_match(/uses _Ref, which is rejected on webhook props/, error.message)
-    assert_match(/forged payload/, error.message)
-    assert_match(/authorized operation/, error.message)
   end
 
   def test_reserved_prop_names_are_rejected
