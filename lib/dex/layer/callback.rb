@@ -4,20 +4,17 @@ module Dex
   class Layer
     class Callback < Layer
       def self.list(klass, type)
-        inherited_list(klass, :@_callbacks) { |callbacks| callbacks[type] }
+        inherited_list(klass, :@_callbacks).filter_map { |t, entry| entry if t == type }
       end
 
       def self.any?(klass)
-        %i[before after around].any? { |type| list(klass, type).any? }
+        inherited_list(klass, :@_callbacks).any?
       end
 
-      def self.register(klass, type, entry)
-        callbacks = klass.instance_variable_get(:@_callbacks)
-        unless callbacks
-          callbacks = { before: [], after: [], around: [] }
-          klass.instance_variable_set(:@_callbacks, callbacks)
-        end
-        callbacks[type] << entry
+      def self.declare(klass, type, callable, block)
+        validate!(callable, block)
+        entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
+        own_list(klass, :@_callbacks) << [type, entry]
       end
 
       def self.validate!(callable, block)
@@ -32,25 +29,19 @@ module Dex
         end
       end
 
-      private_class_method :register, :validate!
+      private_class_method :declare, :validate!
 
       module DSL
         def before(callable = nil, &block)
-          Callback.send(:validate!, callable, block)
-          entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          Callback.send(:register, self, :before, entry)
+          Callback.send(:declare, self, :before, callable, block)
         end
 
         def after(callable = nil, &block)
-          Callback.send(:validate!, callable, block)
-          entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          Callback.send(:register, self, :after, entry)
+          Callback.send(:declare, self, :after, callable, block)
         end
 
         def around(callable = nil, &block)
-          Callback.send(:validate!, callable, block)
-          entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-          Callback.send(:register, self, :around, entry)
+          Callback.send(:declare, self, :around, callable, block)
         end
       end
 

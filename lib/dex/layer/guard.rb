@@ -16,20 +16,16 @@ module Dex
       end
 
       def self.register(klass, definition)
-        list = klass.instance_variable_get(:@_guards)
-        unless list
-          list = []
-          klass.instance_variable_set(:@_guards, list)
-        end
-        list << definition
+        own_list(klass, :@_guards) << definition
       end
 
       # Only rejects duplicates within a single class. A subclass may
       # redeclare an inherited guard to override it (consistent with
       # rescue_from, settings, and Query filters/sorts).
       def self.validate_unique!(klass, code)
-        own_names = (klass.instance_variable_get(:@_guards) || []).map(&:name)
-        raise ArgumentError, "duplicate guard name :#{code}" if own_names.include?(code)
+        if own_list(klass, :@_guards).any? { |g| g.name == code }
+          raise ArgumentError, "duplicate guard name :#{code}"
+        end
       end
 
       def self.normalize_requires!(klass, code, requires) # rubocop:disable Metrics/MethodLength

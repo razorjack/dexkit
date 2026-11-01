@@ -3,9 +3,16 @@
 module Dex
   class Layer
     # Layer DSL modules store declarations in ivars on the user's class
-    # (@_guards, @_declared_errors, ...). Subclasses must see parent
-    # declarations, so reads walk the superclass chain. These two walkers
-    # are the canonical implementations, shared by all layer state readers.
+    # (@_guards, @_error_definitions, ...). Subclasses must see parent
+    # declarations, so reads walk the superclass chain. own_list is the
+    # write side; the two walkers are the read side, shared by all layer
+    # state readers.
+
+    # Returns klass's own ivar array, creating it on first write. Never
+    # returns an inherited array, so appending cannot leak into a parent.
+    def self.own_list(klass, ivar)
+      klass.instance_variable_get(ivar) || klass.instance_variable_set(ivar, [])
+    end
 
     # Concatenates per-class ivar arrays along the ancestry, parent entries
     # first. An optional block extracts the list from each class's stored
@@ -34,7 +41,7 @@ module Dex
       nil
     end
 
-    private_class_method :inherited_list, :inherited_value
+    private_class_method :own_list, :inherited_list, :inherited_value
 
     def call(ctx, &next_step)
       next_step.call

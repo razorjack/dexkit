@@ -8,12 +8,7 @@ module Dex
       end
 
       def self.register(klass, entry)
-        list = klass.instance_variable_get(:@_rescue_handlers)
-        unless list
-          list = []
-          klass.instance_variable_set(:@_rescue_handlers, list)
-        end
-        list << entry
+        own_list(klass, :@_rescue_handlers) << entry
       end
 
       # The most specific matching handler wins, regardless of declaration
