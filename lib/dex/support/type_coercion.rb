@@ -55,16 +55,6 @@ module Dex
 
       private
 
-      def _find_ref_type(type)
-        return type if type.is_a?(Dex::RefType)
-
-        if type.respond_to?(:type)
-          inner = type.type
-          return inner if inner.is_a?(Dex::RefType)
-        end
-        nil
-      end
-
       def _resolve_base_class(type)
         return type.model_class if type.is_a?(Dex::RefType)
         return _resolve_base_class(type.type) if type.respond_to?(:type)
@@ -83,8 +73,7 @@ module Dex
 
         return _coerce_value(type.type, value) if type.is_a?(Literal::Types::NilableType)
 
-        ref = _find_ref_type(type)
-        return ref.coerce(value) if ref
+        return type.coerce(value) if type.is_a?(Dex::RefType)
 
         base = _resolve_base_class(type)
         coercion = _serialized_coercions[base]
@@ -100,8 +89,7 @@ module Dex
 
         return _serialize_value(type.type, value) if type.is_a?(Literal::Types::NilableType)
 
-        ref = _find_ref_type(type)
-        if ref
+        if type.is_a?(Dex::RefType)
           serialized_id = value.id
           return serialized_id.respond_to?(:as_json) ? serialized_id.as_json : serialized_id
         end

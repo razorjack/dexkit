@@ -265,6 +265,53 @@ class TestTypesRef < Minitest::Test
     assert_equal({ "model" => nil }, json)
   end
 
+  # === Wrapped ref shapes ===
+
+  def test_wrapped_refs_coerce_ids_on_every_primitive
+    model = TestModel.create!(name: "Test")
+
+    [Dex::Operation, Dex::Func, Dex::Event].each do |base|
+      klass = Class.new(base) do
+        prop :one, _Nilable(_Ref(TestModel))
+        prop :many, _Array(_Ref(TestModel))
+        prop :maybe_many, _Nilable(_Array(_Ref(TestModel)))
+      end
+
+      instance = klass.new(one: model.id, many: [model.id], maybe_many: [model.id.to_s])
+
+      assert_equal model, instance.one, base.name
+      assert_equal [model], instance.many, base.name
+      assert_equal [model], instance.maybe_many, base.name
+    end
+  end
+
+  def test_wrapped_refs_keep_nil
+    event = Class.new(Dex::Event) do
+      prop :one, _Nilable(_Ref(TestModel))
+      prop :many, _Array(_Nilable(_Ref(TestModel)))
+    end
+
+    instance = event.new(one: nil, many: [nil])
+
+    assert_nil instance.one
+    assert_equal [nil], instance.many
+  end
+
+  def test_unsupported_ref_nesting_raises_at_declaration
+    %i[set nested_array].each do |shape|
+      [Dex::Operation, Dex::Event].each do |base|
+        error = assert_raises(ArgumentError) do
+          Class.new(base) do
+            ref = _Ref(TestModel)
+            prop :records, (shape == :set) ? _Set(ref) : _Array(_Array(ref))
+          end
+        end
+        assert_match(/Property :records nests _Ref inside/, error.message)
+        assert_match(/optionally wrapped in _Nilable and\/or one _Array/, error.message)
+      end
+    end
+  end
+
   # === Case equality (===) ===
 
   def test_ref_type_matches_model_instance

@@ -217,10 +217,8 @@ module Dex
 
         source.literal_properties.each do |prop|
           next unless projection.include?(prop.name)
-          next unless Dex::RefType.ref?(prop.type)
-
-          ref = Dex::Authorize::RefResolver.unwrap_ref(prop.type)
-          next if ref.scope
+          ref = Dex::RefType.unwrap(prop.type)&.ref
+          next if ref.nil? || ref.scope
 
           raise ArgumentError,
             "#{Dex.label(kiosk)} item #{name.inspect} projects unscoped ref prop " \

@@ -4,13 +4,38 @@ module Dex
   class RefType
     include Literal::Type
 
-    # True when the type is a RefType, possibly wrapped (e.g. _Nilable(_Ref(...))).
-    def self.ref?(type)
-      return true if type.is_a?(RefType)
-      return ref?(type.type) if type.respond_to?(:type)
+    # A ref prop's RefType, and whether the prop holds an Array of them.
+    Shape = Data.define(:ref, :array)
 
-      false
+    # The supported ref prop shapes: _Ref(M), _Nilable(_Ref(M)),
+    # _Array(_Ref(M)), _Nilable(_Array(_Ref(M))), and
+    # _Array(_Nilable(_Ref(M))). Returns a Shape for those and nil for any
+    # other type. PropsSetup rejects a _Ref nested in anything else.
+    def self.unwrap(type, array: false)
+      case type
+      when RefType then Shape.new(ref: type, array: array)
+      when Literal::Types::NilableType then unwrap(type.type, array: array)
+      when Literal::Types::ArrayType then unwrap(type.type, array: true) unless array
+      end
     end
+
+    def self.ref?(type)
+      !unwrap(type).nil?
+    end
+
+    # True when a _Ref sits inside a type unwrap does not support, such as
+    # _Set(_Ref(M)) or _Array(_Array(_Ref(M))).
+    def self.unsupported_nesting?(type)
+      ref?(type) ? false : contains_ref?(type)
+    end
+
+    def self.contains_ref?(type)
+      return true if type.is_a?(RefType)
+
+      type.respond_to?(:type) && contains_ref?(type.type)
+    end
+
+    private_class_method :contains_ref?
 
     SCOPE_OPTION_KEYS = %i[action scope_name scope_type policy namespace].freeze
 

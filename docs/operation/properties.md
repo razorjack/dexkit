@@ -96,13 +96,15 @@ Order::Cancel.new(order: 1, customer: 42).call
 
 Inside `perform`, the property is always a model instance – the lookup happens during initialization.
 
-On Operations, every ref shape coerces IDs: `_Ref(Model)`, `_Nilable(_Ref(Model))` (and `prop?`), and `_Array(_Ref(Model))` all accept instances or IDs – arrays element-wise:
+Every ref shape coerces IDs: `_Ref(Model)`, `_Nilable(_Ref(Model))` (and `prop?`), `_Array(_Ref(Model))`, and their combinations `_Nilable(_Array(...))` and `_Array(_Nilable(...))` all accept instances or IDs – arrays element-wise. The same applies to Func, Event, and Query props:
 
 ```ruby
 prop :orders, _Array(_Ref(Order))
 
 Order::BulkCancel.new(orders: [1, 2, 3]).call   # IDs resolved per element
 ```
+
+A `_Ref` nested in any other wrapper (`_Set(_Ref(Order))`, `_Array(_Array(_Ref(Order)))`) raises `ArgumentError` at declaration.
 
 ### Optional refs
 

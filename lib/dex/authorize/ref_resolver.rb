@@ -24,9 +24,9 @@ module Dex
       # Entry point for the prop coercion block (instance_exec'd, so
       # `instance` is the operation being constructed).
       def coerce(instance, prop_name, type, value)
-        shape = shape_of(type)
+        shape = Dex::RefType.unwrap(type)
         resolved = resolve_shaped(instance.class, prop_name, shape, value)
-        record_sources(instance, prop_name, shape, resolved) if shape[:ref].scope
+        record_sources(instance, prop_name, shape, resolved) if shape.ref.scope
         resolved
       end
 
@@ -36,7 +36,7 @@ module Dex
       def rescope!(instance)
         klass = instance.class
         scoped_ref_props(klass).each do |prop|
-          shape = shape_of(prop.type)
+          shape = Dex::RefType.unwrap(prop.type)
           sources = sources_for(instance, prop, shape)
           fresh = resolve_shaped(klass, prop.name, shape, sources)
           instance.instance_variable_set(:"@#{prop.name}", fresh)
@@ -46,13 +46,11 @@ module Dex
       end
 
       def scoped_ref_props(klass)
-        klass.literal_properties.select do |prop|
-          Dex::RefType.ref?(prop.type) && unwrap_ref(prop.type).scope
-        end
+        klass.literal_properties.select { |prop| Dex::RefType.unwrap(prop.type)&.ref&.scope }
       end
 
       def scoped_locked_props?(klass)
-        scoped_ref_props(klass).any? { |prop| unwrap_ref(prop.type).lock }
+        scoped_ref_props(klass).any? { |prop| Dex::RefType.unwrap(prop.type).ref.lock }
       end
 
       # Under-lock reacquisition (Layer::Transaction): a fresh scope
@@ -62,11 +60,11 @@ module Dex
       # ScopedRefNotFound, rolling the transaction back.
       def relock!(instance, prop, array: false)
         klass = instance.class
-        shape = shape_of(prop.type)
+        shape = Dex::RefType.unwrap(prop.type)
         sources = sources_for(instance, prop, shape)
         return if sources.nil?
 
-        relation = scoped_relation(klass, prop.name, shape[:ref]).lock
+        relation = scoped_relation(klass, prop.name, shape.ref).lock
         finder = lambda do |id|
           relation.find(id)
         rescue Dex::NotAuthorized, EvaluationError
@@ -75,7 +73,7 @@ module Dex
           raise e unless not_found_error?(e)
 
           raise ScopedRefNotFound.new(
-            operation: Dex.label(klass), prop: prop.name, model: shape[:ref].model_class
+            operation: Dex.label(klass), prop: prop.name, model: shape.ref.model_class
           )
         end
 
@@ -90,41 +88,18 @@ module Dex
         nil
       end
 
-      # --- shape handling: direct | nilable | array | nilable(array) ---
-
-      def shape_of(type)
-        if type.is_a?(Dex::RefType)
-          { kind: :direct, ref: type }
-        elsif type.is_a?(Literal::Types::NilableType)
-          inner = shape_of(type.type)
-          inner.merge(nilable: true)
-        elsif type.is_a?(Literal::Types::ArrayType) && Dex::RefType.ref?(type.type)
-          { kind: :array, ref: unwrap_ref(type.type) }
-        else
-          raise ArgumentError, "unsupported ref type shape: #{type.inspect}"
-        end
-      end
-
-      def unwrap_ref(type)
-        return type if type.is_a?(Dex::RefType)
-
-        unwrap_ref(type.type)
-      end
+      # --- shape handling: direct | array (see Dex::RefType.unwrap) ---
 
       def resolve_shaped(klass, prop_name, shape, value)
         return nil if value.nil?
+        return resolve_one(klass, prop_name, shape.ref, value) unless shape.array
 
-        case shape[:kind]
-        when :direct
-          resolve_one(klass, prop_name, shape[:ref], value)
-        when :array
-          unless value.is_a?(Array)
-            raise ArgumentError,
-              "#{Dex.label(klass)} prop :#{prop_name} expects an Array of " \
-              "#{shape[:ref].model_class} records or IDs, got #{value.class}."
-          end
-          value.map { |element| resolve_one(klass, prop_name, shape[:ref], element) }
+        unless value.is_a?(Array)
+          raise ArgumentError,
+            "#{Dex.label(klass)} prop :#{prop_name} expects an Array of " \
+            "#{shape.ref.model_class} records or IDs, got #{value.class}."
         end
+        value.map { |element| resolve_one(klass, prop_name, shape.ref, element) }
       end
 
       def resolve_one(klass, prop_name, ref, value)
@@ -262,7 +237,7 @@ module Dex
           instance.instance_variable_get(:"@#{prop.name}") : nil
         return nil if current.nil?
 
-        if shape[:kind] == :array
+        if shape.array
           current.map { |record| record && serialize_id(record.id) }
         else
           serialize_id(current.id)
@@ -272,7 +247,7 @@ module Dex
       def record_sources(instance, prop_name, shape, resolved)
         sources = if resolved.nil?
           nil
-        elsif shape[:kind] == :array
+        elsif shape.array
           resolved.map { |record| record && serialize_id(record.id) }
         else
           serialize_id(resolved.id)

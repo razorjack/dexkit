@@ -29,30 +29,18 @@ module Dex
           _prop_desc_own[name] = nil
         end
         _validate_prop_type!(name, type)
+        _validate_ref_shape!(name, type)
         _reject_unsupported_lock_ref!(name, type)
         _validate_scoped_ref!(name, type, block)
         options[:reader] = :public unless options.key?(:reader)
-        if Dex::RefType.ref?(type) && !block && _resolver_coerced_refs?
-          prop_name = name
-          prop_type = type
-          block = ->(v) { Dex::Authorize::RefResolver.coerce(self, prop_name, prop_type, v) }
-        elsif type.is_a?(Dex::RefType) && !block
-          ref = type
-          block = ->(v) { ref.coerce(v) }
-        end
+        block ||= _ref_coercion(name, type)
         super(name, type, kind, **options, &block)
       end
 
       def prop?(name, type, kind = :keyword, desc: nil, **options, &block)
-        # Validate the raw type before _Nilable wrapping hides a bad value
-        # or the RefType.
+        # Validate the raw type before _Nilable wrapping hides a bad value.
         _validate_prop_type!(name, type)
-        _reject_unsupported_lock_ref!(name, type)
         options[:default] = nil unless options.key?(:default)
-        if type.is_a?(Dex::RefType) && !block && !_resolver_coerced_refs?
-          ref = type
-          block = ->(v) { v.nil? ? v : ref.coerce(v) }
-        end
         # desc passes through so prop applies its validation and inheritance
         # rules exactly once — handling it here too clobbered the stored desc
         # when the prop overrode an inherited one.
@@ -105,11 +93,38 @@ module Dex
         end
       end
 
+      def _validate_ref_shape!(name, type)
+        return unless Dex::RefType.unsupported_nesting?(type)
+
+        raise ArgumentError,
+          "Property :#{name} nests _Ref inside #{type.inspect}. A _Ref prop is _Ref(Model), " \
+          "optionally wrapped in _Nilable and/or one _Array."
+      end
+
+      # Ref props coerce IDs to records in every supported shape. Classes
+      # with resolver-coerced refs (Operation) route them through
+      # Dex::Authorize::RefResolver so scoped resolution and call-time
+      # replacement have one code path; the rest find by ID directly.
+      def _ref_coercion(name, type)
+        shape = Dex::RefType.unwrap(type)
+        return unless shape
+
+        if _resolver_coerced_refs?
+          ->(v) { Dex::Authorize::RefResolver.coerce(self, name, type, v) }
+        elsif shape.array
+          ref = shape.ref
+          ->(v) { v.is_a?(Array) ? v.map { |element| ref.coerce(element) } : v }
+        else
+          ref = shape.ref
+          ->(v) { ref.coerce(v) }
+        end
+      end
+
       # Row locks are acquired when the operation's transaction opens, so
       # lock-flagged refs only make sense on classes with a transaction
       # pipeline. Only Dex::Operation opts in via SUPPORTS_LOCKED_REFS.
       def _reject_unsupported_lock_ref!(name, type)
-        return unless _locked_ref_type?(type)
+        return unless Dex::RefType.unwrap(type)&.ref&.lock
         return if const_defined?(:SUPPORTS_LOCKED_REFS) && self::SUPPORTS_LOCKED_REFS
 
         raise ArgumentError,
@@ -118,31 +133,13 @@ module Dex
           "transaction opens, and #{Dex.label(self)} has no transaction pipeline."
       end
 
-      def _locked_ref_type?(type)
-        return type.lock if type.is_a?(Dex::RefType)
-        return _locked_ref_type?(type.type) if type.respond_to?(:type)
-
-        false
-      end
-
-      # Classes with resolver-coerced refs (Operation) route every ref
-      # prop — direct, nilable, or array-wrapped — through
-      # Dex::Authorize::RefResolver so scoped resolution and call-time
-      # replacement have one code path.
       def _resolver_coerced_refs?
         const_defined?(:SUPPORTS_SCOPED_REFS) && self::SUPPORTS_SCOPED_REFS
       end
 
-      def _scoped_ref_type(type)
-        return type if type.is_a?(Dex::RefType) && type.scope
-        return _scoped_ref_type(type.type) if type.respond_to?(:type)
-
-        nil
-      end
-
       def _validate_scoped_ref!(name, type, block)
-        scoped = _scoped_ref_type(type)
-        return unless scoped
+        scoped = Dex::RefType.unwrap(type)&.ref
+        return unless scoped&.scope
 
         unless _resolver_coerced_refs?
           raise ArgumentError,

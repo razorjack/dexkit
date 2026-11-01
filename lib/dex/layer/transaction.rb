@@ -118,15 +118,15 @@ module Dex
       def lock_refs(ctx, locked_refs)
         operation = ctx.operation
         rechecked_props = []
-        locked_refs.each do |prop, descriptor|
-          if descriptor[:ref].scope
-            reacquire_scoped_locked_ref(operation, prop, descriptor)
+        locked_refs.each do |prop, shape|
+          if shape.ref.scope
+            reacquire_scoped_locked_ref(operation, prop, shape)
             rechecked_props << prop.name
           else
             value = operation.public_send(prop.name)
             next if value.nil?
 
-            if descriptor[:array]
+            if shape.array
               Array(value).each { |record| record&.lock! }
             else
               value.lock!
@@ -148,31 +148,19 @@ module Dex
       # replaced with the freshly locked record — never merely verified.
       # A miss here (revocation between evaluation and lock) raises
       # ScopedRefNotFound and rolls the transaction back.
-      def reacquire_scoped_locked_ref(operation, prop, descriptor)
-        Dex::Authorize::RefResolver.relock!(operation, prop, array: descriptor[:array])
+      def reacquire_scoped_locked_ref(operation, prop, shape)
+        Dex::Authorize::RefResolver.relock!(operation, prop, array: shape.array)
       end
 
-      # [prop, descriptor] pairs for every lock-flagged _Ref prop, in
+      # [prop, RefType::Shape] pairs for every lock-flagged _Ref prop, in
       # declaration order. Event::Handler also uses this layer and has no
       # props.
       def locked_ref_props(operation_class)
         return [] unless operation_class.respond_to?(:literal_properties)
 
         operation_class.literal_properties.filter_map do |prop|
-          descriptor = lock_ref_in(prop.type)
-          [prop, descriptor] if descriptor
-        end
-      end
-
-      # Returns { array: bool, ref: RefType } when the type carries a
-      # lock-flagged RefType, unwrapping Nilable and Array wrappers; nil
-      # otherwise.
-      def lock_ref_in(type, array: false)
-        return { array: array, ref: type } if type.is_a?(Dex::RefType) && type.lock
-
-        case type
-        when Literal::Types::NilableType then lock_ref_in(type.type, array: array)
-        when Literal::Types::ArrayType then lock_ref_in(type.type, array: true)
+          shape = Dex::RefType.unwrap(prop.type)
+          [prop, shape] if shape&.ref&.lock
         end
       end
 
