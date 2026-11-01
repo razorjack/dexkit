@@ -67,10 +67,17 @@ module Dex
     end
 
     def call!
-      execution_id = defined?(@_dex_execution_id) ? @_dex_execution_id : nil
-      meta = defined?(@_dex_meta) ? @_dex_meta : nil
-      ticketed = defined?(@_dex_ticketed) && @_dex_ticketed
-      ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: meta, ticketed: ticketed)
+      _call_with
+    end
+
+    private
+
+    # The entry point for framework runners that assign the execution ID
+    # (TicketJob, Event::Handler, Webhook) or restore meta from a job
+    # payload. call! is the same entry without either.
+    def _call_with(execution_id: nil, meta: nil)
+      @_dex_meta = meta if meta
+      ctx = Execution.new(self, id: execution_id, id_prefix: _id_prefix, meta: @_dex_meta)
 
       # Authorization evaluation is executor-owned, not a pipeline layer:
       # the pipeline is user-composable (at: :outer wraps everything), so
@@ -78,47 +85,36 @@ module Dex
       # reorder, shadow, or wrap. No-op for classes without authorization.
       _authorize!(ctx)
 
-      begin
-        if self.class._emits_operation_lifecycle? &&
-            Dex::Instrumentation.interested?(:operation_started, :operation_finished)
-          params_snapshot = _params_for_instrumentation
-          Dex::Instrumentation.lifecycle(
-            start_event: :operation_started,
-            finish_event: :operation_finished,
-            source: self.class,
-            # trace_id is still nil at start (Layer::Trace hasn't pushed
-            # our frame yet), but any ambient outer trace is visible.
-            start_payload: {
+      if self.class._emits_operation_lifecycle? &&
+          Dex::Instrumentation.interested?(:operation_started, :operation_finished)
+        params_snapshot = _params_for_instrumentation
+        Dex::Instrumentation.lifecycle(
+          start_event: :operation_started,
+          finish_event: :operation_finished,
+          source: self.class,
+          # trace_id is still nil at start (Layer::Trace hasn't pushed
+          # our frame yet), but any ambient outer trace is visible.
+          start_payload: {
+            class: self.class,
+            execution_id: ctx.id,
+            trace_id: Dex::Trace.trace_id,
+            params: params_snapshot
+          },
+          # Evaluated lazily so ctx.trace_id reflects what Layer::Trace
+          # populated inside the pipeline.
+          finish_payload: -> {
+            {
               class: self.class,
               execution_id: ctx.id,
-              trace_id: Dex::Trace.trace_id,
+              trace_id: ctx.trace_id,
               params: params_snapshot
-            },
-            # Evaluated lazily so ctx.trace_id reflects what Layer::Trace
-            # populated inside the pipeline.
-            finish_payload: -> {
-              {
-                class: self.class,
-                execution_id: ctx.id,
-                trace_id: ctx.trace_id,
-                params: params_snapshot
-              }
             }
-          ) { self.class.pipeline.execute(ctx) { perform } }
-        else
-          self.class.pipeline.execute(ctx) { perform }
-        end
-      ensure
-        # Execution identity (set by TicketJob / Event::Handler before call!)
-        # is consume-once: clear it so a repeat call on the same instance gets
-        # a fresh execution id. Meta is NOT cleared - user-attached meta
-        # persists across calls, and perform can read it via `meta`.
-        @_dex_execution_id = nil
-        @_dex_ticketed = false
+          }
+        ) { self.class.pipeline.execute(ctx) { perform } }
+      else
+        self.class.pipeline.execute(ctx) { perform }
       end
     end
-
-    private
 
     def _authorize!(_ctx)
     end

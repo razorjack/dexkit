@@ -273,7 +273,7 @@ module Dex
             )
             Dex::Trace.with_frame(frame) do
               @trace_id = Dex::Trace.trace_id
-              instance.send(:call!)
+              instance.send(:_call_with, execution_id: @execution_id)
             end
           end
         rescue StandardError, NotImplementedError => e
@@ -293,7 +293,6 @@ module Dex
         instance = @target.new(**@props)
         instance.instance_variable_set(:@payload, @payload)
         instance.instance_variable_set(:@metadata, metadata)
-        instance.instance_variable_set(:@_dex_execution_id, @execution_id)
         instance
       end
 

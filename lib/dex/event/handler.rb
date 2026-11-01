@@ -151,8 +151,7 @@ module Dex
           ) do
             instance = new
             instance.instance_variable_set(:@event, event)
-            instance.instance_variable_set(:@_dex_execution_id, execution_id)
-            instance.send(:call!)
+            instance.send(:_call_with, execution_id: execution_id)
           end
         end
       end

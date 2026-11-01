@@ -206,7 +206,7 @@ class TestLayer < Minitest::Test
     op = Class.new(Dex::Operation) { def perform = nil }.new
     op.meta(a: 1).meta(b: 2)
 
-    ctx = Dex::Execution.new(op, meta: op.instance_variable_get(:@_dex_meta))
+    ctx = Dex::Execution.new(op, meta: op.meta)
     assert_equal({ a: 1, b: 2 }, ctx.meta)
   end
 
@@ -231,26 +231,6 @@ class TestLayer < Minitest::Test
     op = Class.new(Dex::Operation) { def perform = nil }.new
     op.meta[:key] = "value"
     assert_equal "value", op.meta[:key]
-  end
-
-  # --- ctx.ticketed? ---
-
-  def test_ticketed_false_for_sync
-    op = Class.new(Dex::Operation) { def perform = nil }.new
-    ctx = Dex::Execution.new(op)
-    refute ctx.ticketed?
-  end
-
-  def test_ticketed_false_for_pre_assigned_id_without_flag
-    op = Class.new(Dex::Operation) { def perform = nil }.new
-    ctx = Dex::Execution.new(op, id: "op_preassigned123456789")
-    refute ctx.ticketed?
-  end
-
-  def test_ticketed_true_only_with_explicit_flag
-    op = Class.new(Dex::Operation) { def perform = nil }.new
-    ctx = Dex::Execution.new(op, ticketed: true)
-    assert ctx.ticketed?
   end
 
   # --- props_to_h ---

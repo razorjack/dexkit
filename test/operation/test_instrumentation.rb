@@ -194,18 +194,16 @@ class TestOperationInstrumentation < Minitest::Test
       ":operation_finished must not fire when :operation_started aborts"
   end
 
-  def test_instance_state_is_cleared_even_if_finished_subscriber_raises
-    Dex::Instrumentation.subscribe(:operation_finished) { |_, _| raise "bad observer" }
+  def test_repeat_call_after_raising_finished_subscriber_gets_fresh_execution_id
+    ids = []
+    Dex::Instrumentation.subscribe(:operation_finished) do |_, payload|
+      ids << payload[:execution_id]
+      raise "bad observer"
+    end
 
-    op = operation { 42 }
-    instance = op.new
-    assert_raises(RuntimeError) { instance.call }
+    instance = operation { 42 }.new
+    2.times { assert_raises(RuntimeError) { instance.call } }
 
-    # State must be cleared so a second call on the same instance doesn't
-    # inherit stale execution id / meta / ticketed flag.
-    refute instance.instance_variable_defined?(:@_dex_meta) && instance.instance_variable_get(:@_dex_meta),
-      "@_dex_meta must be reset after call even when finished subscriber raises"
-    refute instance.instance_variable_get(:@_dex_ticketed),
-      "@_dex_ticketed must be reset after call even when finished subscriber raises"
+    assert_equal 2, ids.uniq.size
   end
 end

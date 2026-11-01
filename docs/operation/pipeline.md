@@ -211,7 +211,6 @@ The `ctx` object (`Dex::Execution`) provides:
 - `ctx.id` – the execution ID (`op_...`)
 - `ctx.trace_id` – the current trace ID
 - `ctx.meta` – a frozen hash of call-site metadata set via `op.meta(key: value)`, survives async serialization
-- `ctx.ticketed?` – `true` when the execution was enqueued with a ticket (pre-assigned `ctx.id`)
 
 `ctx.meta` carries call-site metadata into layers. Set it before calling: `MyOp.new(...).meta(idempotency_key: "wh-123").call`. Both `DirectJob` and `TicketJob` serialize and restore meta across the job boundary. Layers read `ctx.meta` for user-defined concerns – idempotency keys, correlation IDs, priority hints.
 

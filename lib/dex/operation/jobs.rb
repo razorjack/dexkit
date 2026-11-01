@@ -27,8 +27,7 @@ module Dex
             Dex::Trace.restore(trace) do
               Dex::Identity.with_restored(identity, operation: class_name) do
                 op = klass.new(**klass.send(:_coerce_serialized_hash, params))
-                op.instance_variable_set(:@_dex_meta, meta) if meta
-                op.call!
+                op.send(:_call_with, meta: meta)
               end
             end
           rescue Dex::Authorize::ScopedRefNotFound => e
@@ -50,13 +49,10 @@ module Dex
                 params = klass.send(:_coerce_serialized_hash, record.params || {})
 
                 op = klass.new(**params)
-                op.instance_variable_set(:@_dex_execution_id, record.execution_id)
-                op.instance_variable_set(:@_dex_ticketed, true)
-                op.instance_variable_set(:@_dex_meta, meta) if meta
 
                 safe_update(record, status: "running")
 
-                result = op.call!
+                result = op.send(:_call_with, execution_id: record.execution_id, meta: meta)
                 safe_update(record,
                   status: "completed",
                   result: Operation::ResultCoder.encode(result, klass))

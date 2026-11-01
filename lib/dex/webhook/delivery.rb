@@ -345,7 +345,6 @@ module Dex
             received_at: Snapshot.received_at(snapshot),
             headers: Snapshot.headers(snapshot).freeze
           ))
-          instance.instance_variable_set(:@_dex_execution_id, execution_id)
 
           Dex::Trace.restore(Snapshot.trace(snapshot)) do
             with_restored_identity(klass, snapshot) do
@@ -355,7 +354,7 @@ module Dex
               )
               Dex::Trace.with_frame(frame) do
                 trace_id = Dex::Trace.trace_id
-                instance.send(:call!)
+                instance.send(:_call_with, execution_id: execution_id)
               end
             end
           end

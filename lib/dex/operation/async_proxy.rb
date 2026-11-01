@@ -176,8 +176,8 @@ module Dex
       end
 
       def serialized_meta
-        meta = @operation.instance_variable_defined?(:@_dex_meta) ? @operation.instance_variable_get(:@_dex_meta) : nil
-        return nil unless meta&.any?
+        meta = @operation.meta
+        return nil if meta.empty?
 
         validate_serializable!(meta, "meta")
       end
