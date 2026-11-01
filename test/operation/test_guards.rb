@@ -231,6 +231,31 @@ class TestOperationGuards < Minitest::Test
     assert_equal :dependent, err.code
   end
 
+  def test_overriding_guard_cannot_require_a_later_guard
+    parent = build_operation do
+      guard(:open) { false }
+      guard(:in_stock) { false }
+    end
+
+    error = assert_raises(ArgumentError) do
+      build_operation(parent: parent) { guard(:open, requires: :in_stock) { false } }
+    end
+    assert_match(/:in_stock does not run before :open/, error.message)
+    assert_match(/declared before it: none/, error.message)
+  end
+
+  def test_overriding_guard_cannot_require_itself
+    parent = build_operation do
+      guard(:open) { false }
+      guard(:in_stock) { false }
+    end
+
+    error = assert_raises(ArgumentError) do
+      build_operation(parent: parent) { guard(:in_stock, requires: :in_stock) { false } }
+    end
+    assert_match(/:in_stock does not run before :in_stock.*declared before it: :open/, error.message)
+  end
+
   # callable / callable?
 
   def test_callable

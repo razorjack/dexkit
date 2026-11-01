@@ -277,7 +277,7 @@ result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
 
 **Inheritance:** parent guards run first, child guards appended. A subclass may redeclare an inherited guard to override it – the child's block wins and the guard keeps the parent's evaluation position.
 
-**DSL validation:** code must be Symbol, block required, `requires:` must reference previously declared guards, duplicates within one class raise `ArgumentError` (a subclass may redeclare an inherited guard to override it, keeping its position).
+**DSL validation:** code must be Symbol, block required, `requires:` must reference previously declared guards, duplicates within one class raise `ArgumentError` (a subclass may redeclare an inherited guard to override it, keeping its position – its `requires:` may name only guards ahead of that position).
 
 ---
 

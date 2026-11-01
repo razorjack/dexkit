@@ -38,12 +38,24 @@ module Dex
             "guard :#{code} requires: must be Symbol(s), got: #{invalid.map(&:inspect).join(", ")}"
         end
 
-        all_names = definitions(klass).map(&:name)
+        names = definitions(klass).map(&:name)
+        # A new guard is appended, so every declared guard runs before it. A
+        # redeclared guard keeps the inherited guard's position, so it can
+        # only depend on the guards ahead of that position.
+        position = names.index(code)
+        earlier = position ? names.first(position) : names
         deps.each do |dep|
-          unless all_names.include?(dep)
+          next if earlier.include?(dep)
+
+          unless names.include?(dep)
             raise ArgumentError,
               "guard :#{code} requires :#{dep}, but no guard with that name has been declared"
           end
+
+          raise ArgumentError,
+            "guard :#{code} requires :#{dep}, but :#{dep} does not run before :#{code}. A redeclared " \
+            "guard keeps the inherited guard's position, so it can only require guards declared " \
+            "before it: #{earlier.empty? ? "none" : earlier.map(&:inspect).join(", ")}."
         end
 
         deps.freeze
@@ -56,8 +68,8 @@ module Dex
           raise ArgumentError, "guard code must be a Symbol, got: #{code.inspect}" unless code.is_a?(Symbol)
           raise ArgumentError, "guard requires a block" unless block
 
-          requires = Guard.send(:normalize_requires!, self, code, requires)
           Guard.send(:validate_unique!, self, code)
+          requires = Guard.send(:normalize_requires!, self, code, requires)
           Guard.send(:register, self, GuardDefinition.new(name: code, message: message, requires: requires,
             block: block))
 

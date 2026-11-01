@@ -291,4 +291,4 @@ Guard failures are caught by `result` (normal `error!` behavior). If a guard blo
 - **code** must be a Symbol
 - **block** is required
 - **`requires:`** must reference previously declared guard names (typos and forward references raise `ArgumentError`)
-- Duplicate guard names within one class raise `ArgumentError`. A subclass may redeclare an inherited guard to override it – it keeps the parent's position
+- Duplicate guard names within one class raise `ArgumentError`. A subclass may redeclare an inherited guard to override it – it keeps the parent's position, so its `requires:` can only name guards that run before that position
