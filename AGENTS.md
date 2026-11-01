@@ -93,7 +93,7 @@ lib/
     operation.rb         # Operation class orchestrator (requires all parts)
     operation/
       contract.rb        # Dex::Operation::Contract (introspection Data class)
-      async_wrapper.rb   # Dex::AsyncWrapper (proxy factory, not a pipeline layer)
+      async_wrapper.rb   # Dex::Operation::AsyncWrapper (async DSL + proxy factory, not a pipeline layer)
       explain.rb         # Dex::Operation::Explain (preflight introspection)
       export.rb          # Dex::Operation::Export (contract.to_h, to_json_schema)
       async_proxy.rb     # Operation::AsyncProxy

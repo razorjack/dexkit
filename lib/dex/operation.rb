@@ -12,7 +12,6 @@ require_relative "layer/transaction"
 require_relative "layer/rescue"
 require_relative "layer/callback"
 
-# Async stays as a simple include — it's a proxy factory, not a pipeline participant
 require_relative "operation/async_wrapper"
 
 module Dex
