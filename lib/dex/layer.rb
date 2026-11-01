@@ -15,16 +15,12 @@ module Dex
     end
 
     # Concatenates per-class ivar arrays along the ancestry, parent entries
-    # first. An optional block extracts the list from each class's stored
-    # state (e.g., picking one bucket out of a Hash).
+    # first.
     def self.inherited_list(klass, ivar)
       list = []
       while klass
         state = klass.instance_variable_get(ivar)
-        if state
-          values = block_given? ? yield(state) : state
-          list = values + list
-        end
+        list = state + list if state
         klass = klass.superclass
       end
       list

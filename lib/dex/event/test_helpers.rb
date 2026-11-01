@@ -16,10 +16,6 @@ module Dex
           @_installed = true
         end
 
-        def installed?
-          @_installed
-        end
-
         def capturing?
           (Fiber[CAPTURING_KEY] || 0) > 0
         end

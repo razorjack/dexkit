@@ -28,10 +28,6 @@ module Dex
           @_installed = true
         end
 
-        def installed?
-          @_installed
-        end
-
         # Register the TestLog subscriber exactly once, replacing any stale
         # handle from a prior registration. Called from TestHelpers.setup.
         def ensure_log_subscriber_installed!
