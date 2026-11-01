@@ -412,7 +412,7 @@ module Dex
             "#{Dex.label(kiosk)} item #{name.inspect} annotations: must be JSON-safe: #{e.message}"
         end
         symbolized = normalized.to_h { |key, value| [key.to_sym, value] }
-        Dex::Authorize.deep_freeze(symbolized)
+        Dex::Deep.freeze!(symbolized)
       end
     end
   end

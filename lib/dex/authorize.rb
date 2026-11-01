@@ -190,14 +190,6 @@ module Dex
         end
         descriptor.compact
       end
-
-      def deep_freeze(value)
-        case value
-        when Hash then value.each_value { |nested| deep_freeze(nested) }
-        when Array then value.each { |nested| deep_freeze(nested) }
-        end
-        value.freeze
-      end
     end
 
     EMPTY_CONTEXT = {}.freeze

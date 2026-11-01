@@ -9,26 +9,11 @@ module Dex
       @operation = operation
       @id = id || Dex::Id.generate(id_prefix)
       @ticketed = ticketed
-      @meta = deep_copy(meta || {})
+      @meta = Dex::Deep.frozen_copy(meta || {})
     end
 
     def ticketed?
       @ticketed
-    end
-
-    private
-
-    def deep_copy(obj)
-      case obj
-      when Hash
-        obj.each_with_object({}) { |(k, v), h| h[k] = deep_copy(v) }.freeze
-      when Array
-        obj.map { |v| deep_copy(v) }.freeze
-      when String
-        obj.frozen? ? obj : obj.dup.freeze
-      else
-        obj
-      end
     end
   end
 end

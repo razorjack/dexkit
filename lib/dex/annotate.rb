@@ -17,7 +17,7 @@ module Dex
 
       symbolized = normalized.to_h { |key, value| [key.to_sym, value] }
       _annotations_own.merge!(symbolized)
-      _deep_freeze_annotation(symbolized)
+      Dex::Deep.freeze!(symbolized)
       nil
     end
 
@@ -30,14 +30,6 @@ module Dex
 
     def _annotations_own
       @_annotations_own ||= {}
-    end
-
-    def _deep_freeze_annotation(value)
-      case value
-      when Hash then value.each_value { |nested| _deep_freeze_annotation(nested) }
-      when Array then value.each { |nested| _deep_freeze_annotation(nested) }
-      end
-      value.freeze
     end
   end
 end

@@ -113,12 +113,12 @@ module Dex
           rescue
             ResultCoder.unwrap(record.result)
           end
-          Dex::Ok.new(symbolize_keys(value), source: klass)
+          Dex::Ok.new(Dex::Deep.symbolize_keys(value), source: klass)
         when "error"
           code = record.error_code&.to_sym
           message = record.error_message
           details = record.error_details
-          details = symbolize_keys(details) if details.is_a?(Hash)
+          details = Dex::Deep.symbolize_keys(details) if details.is_a?(Hash)
           Dex::Err.new(Dex::Error.new(code, message, details: details), source: klass)
         end
       end
@@ -244,8 +244,8 @@ module Dex
         Dex::NotAuthorized.new(
           operation: HashAccess.fetch(details, :operation) || record.name,
           action: action&.to_sym,
-          actor_descriptor: symbolize_keys(actor),
-          target_descriptor: symbolize_keys(target)
+          actor_descriptor: Dex::Deep.symbolize_keys(actor),
+          target_descriptor: Dex::Deep.symbolize_keys(target)
         )
       end
 
@@ -262,17 +262,6 @@ module Dex
         return true if defined?(ActiveSupport::Duration) && value.is_a?(ActiveSupport::Duration)
 
         false
-      end
-
-      def symbolize_keys(value)
-        case value
-        when Hash
-          value.each_with_object({}) { |(k, v), h| h[k.to_sym] = symbolize_keys(v) }
-        when Array
-          value.map { |v| symbolize_keys(v) }
-        else
-          value
-        end
       end
 
       def monotonic_now

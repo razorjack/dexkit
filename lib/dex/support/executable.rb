@@ -123,33 +123,18 @@ module Dex
     def _authorize!(_ctx)
     end
 
-    # Snapshot of prop values for instrumentation. The outer hash is frozen
-    # and mutable built-ins (Array, Hash, String) are recursively copied and
-    # frozen so a subscriber cannot turn telemetry into an accidental
-    # mutation hook by poking at payload[:params] or its nested values.
+    # Snapshot of prop values for instrumentation, frozen so a subscriber
+    # cannot turn telemetry into an accidental mutation hook by poking at
+    # payload[:params] or its nested values.
     def _params_for_instrumentation
       result = self.class.literal_properties.each_with_object({}) do |prop, h|
         name = prop.name
         next unless instance_variable_defined?(:"@#{name}")
 
         value = instance_variable_get(:"@#{name}")
-        h[name] = _deep_frozen_copy(value)
+        h[name] = Dex::Deep.frozen_copy(value)
       end
       result.freeze
-    end
-
-    # Returns a deep-frozen copy of value for common mutable built-ins.
-    # Non-builtin objects (ActiveRecord models, mocks, PORO domain objects)
-    # pass through as-is — they usually aren't safe to dup and aren't what
-    # users tend to mutate through an instrumentation payload.
-    def _deep_frozen_copy(value)
-      case value
-      when NilClass, TrueClass, FalseClass, Numeric, Symbol then value
-      when Array then value.map { |v| _deep_frozen_copy(v) }.freeze
-      when Hash then value.each_with_object({}) { |(k, v), h| h[k] = _deep_frozen_copy(v) }.freeze
-      when String then value.dup.freeze
-      else value
-      end
     end
 
     def _id_prefix = "op_"

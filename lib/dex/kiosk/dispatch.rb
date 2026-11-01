@@ -183,7 +183,7 @@ module Dex
           kiosk: kiosk,
           item_name: item.name,
           source: item.source,
-          params: Dex::Authorize.deep_freeze(deep_copy(prepared[:params])),
+          params: Dex::Deep.frozen_copy(prepared[:params]),
           actor_identity: Dex::Authorize.reduced_identity,
           annotations: item.annotations
         ).freeze
@@ -538,15 +538,6 @@ module Dex
           path: error.respond_to?(:path) ? error.path : nil,
           trace_id: Dex::Trace.trace_id,
           actor: Dex::Authorize.reduced_identity)
-      end
-
-      def deep_copy(value)
-        case value
-        when Hash then value.to_h { |k, v| [k, deep_copy(v)] }
-        when Array then value.map { |v| deep_copy(v) }
-        when String then value.dup
-        else value
-        end
       end
     end
   end

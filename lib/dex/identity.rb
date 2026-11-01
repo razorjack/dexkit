@@ -138,7 +138,7 @@ module Dex
           end
 
         descriptor = merge_extra(descriptor, extra) unless extra.empty?
-        deep_freeze(descriptor)
+        Dex::Deep.freeze!(descriptor)
       end
 
       private
@@ -228,14 +228,6 @@ module Dex
       rescue Dex::Wire::UnsafeValue => e
         raise ArgumentError,
           "#{source} contains values that are not JSON-safe: #{e.message}"
-      end
-
-      def deep_freeze(value)
-        case value
-        when Hash then value.each_value { |nested| deep_freeze(nested) }
-        when Array then value.each { |nested| deep_freeze(nested) }
-        end
-        value.freeze
       end
     end
   end

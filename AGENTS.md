@@ -199,6 +199,7 @@ lib/
     support/
       concern.rb           # Dex::Concern (module inclusion helper)
       hash_access.rb       # Dex::HashAccess (symbol-or-string key hash lookup)
+      deep.rb              # Dex::Deep (freeze!, frozen_copy, symbolize_keys for Hash/Array data)
       ref_type.rb          # Dex::RefType (Literal::Type for model references)
       type_coercion.rb     # Dex::TypeCoercion (shared serialization/coercion for Operation + Event)
       props_setup.rb       # Dex::PropsSetup (shared prop/prop?/_Ref DSL for Operation + Event)
@@ -206,8 +207,8 @@ lib/
       context_setup.rb     # Dex::ContextSetup (context DSL + injection for Operation + Event)
       settings.rb          # Dex::Settings (set, settings_for, validate_options!)
       pipeline.rb          # Dex::Pipeline (shared execution pipeline)
-      executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL)
-      registry.rb          # Dex::Registry (shared subclass registry for Operation, Event, Handler)
+      executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL; Callable + Dispatched variants)
+      registry.rb          # Dex::Registry (shared subclass registry) + Registry::Export (registry-wide export)
       type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
       props_export.rb      # Dex::PropsExport (shared props → hash and JSON Schema for Event + Query exports)
       contract_export.rb   # Dex::ContractExport (shared contract → hash and JSON Schema for Operation + Func exports)
@@ -268,7 +269,7 @@ test/
 
 ## Development Conventions
 
-`Dex::Executable` (`lib/dex/support/executable.rb`) is the shared execution skeleton providing Settings, Pipeline, `use` DSL, `inherited` hook, and `call`. Both `Dex::Operation` and `Dex::Event::Handler` include it. `Dex::Pipeline` (`lib/dex/support/pipeline.rb`) is the shared pipeline class. `Dex::Execution` (`lib/dex/execution.rb`) is the per-execution context passed to layers.
+`Dex::Executable` (`lib/dex/support/executable.rb`) is the shared execution skeleton providing Settings, Pipeline, `use` DSL, `inherited` hook, and `call`. `Dex::Operation`, `Dex::Func`, `Dex::Event::Handler`, and `Dex::Webhook` include it, plus one of two variants: `Executable::Callable` (Operation, Func: public `Klass.call`, private no-op `perform`) or `Executable::Dispatched` (Handler, Webhook: private `call`, required `perform`, no `:operation_*` lifecycle events). `Dex::Pipeline` (`lib/dex/support/pipeline.rb`) is the shared pipeline class. `Dex::Execution` (`lib/dex/execution.rb`) is the per-execution context passed to layers.
 
 Pipeline behaviors are implemented as `Dex::Layer` subclasses under `lib/dex/layer/`. Each layer is a class with `call(ctx, &next_step)` that wraps execution. `ctx` is a `Dex::Execution` with `.operation` (the instance) and `.id` (execution ID). Layers provide DSL via a `DSL` module (extended onto Operation by `use`) and user-facing methods via an `InstanceMethods` module (included into Operation by `use`). Layer classes shared between Operation and Handler (currently `Layer::Transaction` and `Layer::Callback`) are used by both via `use`. New layers go in `lib/dex/layer/` as their own file. See existing layers for reference.
 

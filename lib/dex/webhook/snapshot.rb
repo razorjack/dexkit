@@ -40,24 +40,7 @@ module Dex
       # same immutable surface in async mode as inline (and cannot dirty
       # the store record's in-memory snapshot).
       def frozen_payload(snapshot)
-        deep_freeze(deep_dup(payload(snapshot)))
-      end
-
-      def deep_dup(value)
-        case value
-        when Hash then value.each_with_object({}) { |(k, v), h| h[k] = deep_dup(v) }
-        when Array then value.map { |v| deep_dup(v) }
-        when String then value.dup
-        else value
-        end
-      end
-
-      def deep_freeze(value)
-        case value
-        when Hash then value.each_value { |nested| deep_freeze(nested) }
-        when Array then value.each { |nested| deep_freeze(nested) }
-        end
-        value.freeze
+        Dex::Deep.frozen_copy(payload(snapshot))
       end
 
       def received_at(snapshot)

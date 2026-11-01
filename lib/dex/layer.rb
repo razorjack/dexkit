@@ -101,33 +101,20 @@ module Dex
       when "completed"
         stored = record.respond_to?(:result) ? record.result : nil
         value = Operation::ResultCoder.decode(stored, operation_class)
-        symbolize_keys(value)
+        Dex::Deep.symbolize_keys(value)
       when "error"
         code = record.error_code
         details = record.respond_to?(:error_details) ? record.error_details : nil
         raise Dex::Error.new(
           code&.to_sym || :unknown,
           record.error_message || code.to_s,
-          details: symbolize_keys(details)
+          details: Dex::Deep.symbolize_keys(details)
         )
       else
         raise ArgumentError,
           "replay_outcome expects a terminal record (completed or error), " \
           "got status: #{record.status.inspect}. " \
           "Handle pending, running, and failed states explicitly in your layer."
-      end
-    end
-
-    private
-
-    def symbolize_keys(value)
-      case value
-      when Hash
-        value.each_with_object({}) { |(k, v), h| h[k.to_sym] = symbolize_keys(v) }
-      when Array
-        value.map { |v| symbolize_keys(v) }
-      else
-        value
       end
     end
   end

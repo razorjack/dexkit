@@ -135,7 +135,7 @@ module Dex
       def payload
         return @payload if defined?(@payload)
 
-        @payload = deep_freeze(parse_body)
+        @payload = Dex::Deep.freeze!(parse_body)
       end
 
       def secure_compare(a, b)
@@ -271,16 +271,6 @@ module Dex
 
       def owner_label
         (@owner && (@owner.name || @owner.to_s)) || "Dex::Webhook"
-      end
-
-      def deep_freeze(value)
-        case value
-        when Hash
-          value.each_value { |nested| deep_freeze(nested) }
-        when Array
-          value.each { |nested| deep_freeze(nested) }
-        end
-        value.freeze
       end
     end
   end
