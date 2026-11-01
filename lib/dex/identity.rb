@@ -79,6 +79,14 @@ module Dex
         { v: 1, descriptor: reduced }
       end
 
+      # The worker-side envelope for operation and event handler jobs:
+      # restore trace history first, then reinstall identity through
+      # with_restored, so the restored actor frame nests inside the
+      # history and a denial during restore carries the original trace.
+      def restore_worker(trace:, identity:, operation:, &block)
+        Dex::Trace.restore(trace) { with_restored(identity, operation: operation, &block) }
+      end
+
       # The trusted async restore boundary. Every envelope is resolved
       # through the app's principal_loader — queued claims never become
       # authority directly. A nil loader result or a re-derived-descriptor

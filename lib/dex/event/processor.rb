@@ -17,10 +17,8 @@ module Dex
           handler = Object.const_get(handler_class)
           retry_config = handler._event_handler_retry_config
 
-          Dex::Trace.restore(trace) do
-            Dex::Identity.with_restored(identity, operation: handler_class) do
-              handler._event_handle(Dex::Event.reconstruct(event_class, payload, metadata))
-            end
+          Dex::Identity.restore_worker(trace: trace, identity: identity, operation: handler_class) do
+            handler._event_handle(Dex::Event.reconstruct(event_class, payload, metadata))
           end
         rescue Dex::NotAuthorized
           # Never retried: a denial is a decision, not a transient failure.

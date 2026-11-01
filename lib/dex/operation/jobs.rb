@@ -24,11 +24,9 @@ module Dex
 
           def perform(class_name:, params:, trace: nil, meta: nil, identity: nil)
             klass = class_name.constantize
-            Dex::Trace.restore(trace) do
-              Dex::Identity.with_restored(identity, operation: class_name) do
-                op = klass.new(**klass.send(:_coerce_serialized_hash, params))
-                op.send(:_call_with, meta: meta)
-              end
+            Dex::Identity.restore_worker(trace: trace, identity: identity, operation: class_name) do
+              op = klass.new(**klass.send(:_coerce_serialized_hash, params))
+              op.send(:_call_with, meta: meta)
             end
           rescue Dex::Authorize::ScopedRefNotFound => e
             Operation.notify_worker_denial(class_name, e, trace, identity: identity)
@@ -44,19 +42,16 @@ module Dex
             klass = class_name.constantize
             record = Dex.ticket_class.find(record_pk)
 
-            Dex::Trace.restore(trace) do
-              Dex::Identity.with_restored(identity, operation: class_name) do
-                params = klass.send(:_coerce_serialized_hash, record.params || {})
+            Dex::Identity.restore_worker(trace: trace, identity: identity, operation: class_name) do
+              params = klass.send(:_coerce_serialized_hash, record.params || {})
+              op = klass.new(**params)
 
-                op = klass.new(**params)
+              safe_update(record, status: "running")
 
-                safe_update(record, status: "running")
-
-                result = op.send(:_call_with, execution_id: record.execution_id, meta: meta)
-                safe_update(record,
-                  status: "completed",
-                  result: Operation::ResultCoder.encode(result, klass))
-              end
+              result = op.send(:_call_with, execution_id: record.execution_id, meta: meta)
+              safe_update(record,
+                status: "completed",
+                result: Operation::ResultCoder.encode(result, klass))
             end
           rescue Dex::NotAuthorized => e
             record_denial(record, class_name, e, trace)
