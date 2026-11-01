@@ -34,7 +34,7 @@ end
 
 Reserved names: `id`, `timestamp`, `trace_id`, `caused_by_id`, `caused_by`, `event_ancestry`, `context`, `publish`, `metadata`, `as_json`, `props_to_h`.
 
-Events are frozen after creation. Each gets auto-generated `id` (`ev_...`), `timestamp` (UTC), `trace_id` (`tr_...` by default), optional `caused_by_id`, and `event_ancestry` (ordered ancestor event IDs).
+Events are frozen after creation, payload included: Hash, Array, and String prop values are copied and frozen (`event.tags << x` raises `FrozenError`, and mutating the caller's array after `new` doesn't reach the event); other objects such as `_Ref` models are shared, not frozen. Metadata values are frozen too. Each gets auto-generated `id` (`ev_...`), `timestamp` (UTC), `trace_id` (`tr_...` by default), optional `caused_by_id`, and `event_ancestry` (ordered ancestor event IDs).
 
 ### Literal Types Cheatsheet
 

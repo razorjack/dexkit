@@ -127,7 +127,7 @@ module Dex
       def _build_frozen_event(event_class, metadata)
         instance = event_class.allocate
         event_class.literal_properties.each do |prop|
-          instance.instance_variable_set(:"@#{prop.name}", yield(prop.name))
+          instance.instance_variable_set(:"@#{prop.name}", Dex::Deep.frozen_copy(yield(prop.name)))
         end
         instance.instance_variable_set(:@metadata, metadata)
         instance.freeze

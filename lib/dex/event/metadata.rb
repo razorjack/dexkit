@@ -6,15 +6,14 @@ module Dex
       attr_reader :id, :timestamp, :trace_id, :caused_by_id, :event_ancestry, :origin_service
 
       def initialize(id:, timestamp:, trace_id:, caused_by_id:, event_ancestry:, origin_service: nil)
-        @id = id
-        @timestamp = timestamp
-        @trace_id = trace_id
-        @caused_by_id = caused_by_id
-        # Freeze the ancestry array so a caller-owned array can't be mutated
-        # after an event has been reconstructed. The event itself is frozen
-        # but its ivars (including this Array) would otherwise remain mutable.
-        @event_ancestry = event_ancestry.is_a?(Array) ? event_ancestry.dup.freeze : event_ancestry
-        @origin_service = origin_service
+        # Frozen copies: the event is frozen, but its metadata values would
+        # otherwise stay mutable (event.id.replace, event.timestamp.localtime).
+        @id = Dex::Deep.frozen_copy(id)
+        @timestamp = timestamp.frozen? ? timestamp : timestamp.dup.freeze
+        @trace_id = Dex::Deep.frozen_copy(trace_id)
+        @caused_by_id = Dex::Deep.frozen_copy(caused_by_id)
+        @event_ancestry = Dex::Deep.frozen_copy(event_ancestry)
+        @origin_service = Dex::Deep.frozen_copy(origin_service)
         freeze
       end
 

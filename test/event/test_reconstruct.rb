@@ -19,6 +19,17 @@ class TestEventReconstruct < Minitest::Test
     assert_equal "Alice", event.name
   end
 
+  def test_reconstructed_payload_is_a_frozen_copy
+    event_class = build_event { prop :tags, _Array(String) }
+    payload = { "tags" => [+"vip"] }
+
+    event = Dex::Event.reconstruct(event_class, payload, build_event_metadata)
+    payload["tags"].first << "-changed"
+
+    assert_equal ["vip"], event.tags
+    assert_predicate event.tags, :frozen?
+  end
+
   def test_reconstructs_with_symbol_payload_keys
     event_class = define_event("SampleEvent2") do
       prop :x, Integer

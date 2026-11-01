@@ -1,7 +1,7 @@
 ## [Unreleased]
 
 ### Breaking
-
+- **Event payloads are frozen copies.** `Event.new` and `Event.reconstruct` copy and freeze the Hash, Array, and String structure of prop values, and metadata values are frozen too. Previously only the event object was frozen, so `event.tags << "x"` changed a published event, and so did mutating the caller's array after `new`. Async handlers serialize the event after commit, so they could see those changes. Such mutations now raise `FrozenError` or leave the event unchanged. Models and other objects are shared, not frozen.
 - **`Dex::Operation::Job` and `Execution#ticketed?` are removed.** `Job` was an alias – reference `Dex::Operation::DirectJob` instead. `ctx.ticketed?` in custom layers had no remaining consumer after the built-in recording layer was removed; a layer that needs to know about tickets should check `Dex.ticket_class` itself.
 - **A `_Ref` nested in an unsupported wrapper raises at declaration.** The supported shapes are `_Ref(M)`, optionally wrapped in `_Nilable` and/or one `_Array`. Anything else – `_Set(_Ref(M))`, `_Array(_Array(_Ref(M)))`, `_Union(_Ref(M), String)`, `_Hash(String, _Ref(M))` – now raises `ArgumentError` when the prop is declared. Previously `_Set` and nested `_Array` props raised only when an Operation was instantiated, and a `_Ref` inside `_Union`, `_Hash`, or `_Map` was accepted silently: with `scope: :authorized` or `lock: true`, neither the scoped lookup nor the row lock ran. On Func/Event/Query such props type-checked instances without ever coercing IDs.
 

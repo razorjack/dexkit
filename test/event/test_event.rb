@@ -34,6 +34,25 @@ class TestEvent < Minitest::Test
     assert event.frozen?
   end
 
+  def test_payload_is_a_frozen_copy
+    event_class = build_event { prop :lines, _Array(_Hash(String, String)) }
+    lines = [{ "sku" => +"A-1" }]
+    event = event_class.new(lines: lines)
+
+    lines.first["sku"] << "-changed"
+    lines << { "sku" => "B-2" }
+
+    assert_equal [{ "sku" => "A-1" }], event.lines
+    assert_raises(FrozenError) { event.lines.first["sku"] = "C-3" }
+  end
+
+  def test_metadata_values_are_frozen
+    event = build_event { prop :name, String }.new(name: "test")
+
+    assert_raises(FrozenError) { event.id.replace("ev_forged") }
+    assert_raises(FrozenError) { event.timestamp.localtime }
+  end
+
   def test_events_have_no_serialized_call_entry_point
     refute_respond_to build_event, :call_serialized
   end

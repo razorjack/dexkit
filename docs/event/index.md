@@ -39,7 +39,7 @@ Order::Placed.publish(order_id: 1, total: 99.99)
 ## What you get
 
 - **Typed properties** – same `prop` / `prop?` system as `Dex::Operation`
-- **Immutability** – events are frozen on creation
+- **Immutability** – events are frozen on creation, along with copies of their Hash, Array, and String prop values
 - **Auto metadata** – prefixed `ev_...` IDs, UTC `timestamp`, `trace_id`, `event_ancestry`
 - **Handler-owned execution** – each handler declares `inline` or `async`; publishers stay oblivious
 - **Causality tracing** – events share `trace_id` with the execution trace; explicit `caused_by:` links parent-child events

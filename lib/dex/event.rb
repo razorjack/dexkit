@@ -96,7 +96,14 @@ module Dex
 
     attr_reader :metadata
 
+    # Prop values are replaced with frozen copies of their Hash/Array/String
+    # structure, so neither the publisher's objects nor a handler can change
+    # a published event (async handlers serialize it later, after commit).
     def after_initialize
+      self.class.literal_properties.each do |prop|
+        ivar = :"@#{prop.name}"
+        instance_variable_set(ivar, Dex::Deep.frozen_copy(instance_variable_get(ivar)))
+      end
       @metadata = Metadata.build
       freeze
     end
