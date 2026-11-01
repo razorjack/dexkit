@@ -38,6 +38,18 @@ class TestOperationAsync < Minitest::Test
     assert_mock spy
   end
 
+  def test_reused_proxy_enqueues_current_prop_values
+    op = build_async_operation { prop :count, Integer, writer: :public }.new(name: "Test", count: 1)
+    proxy = op.async
+
+    proxy.call
+    op.count = 2
+    proxy.call
+
+    counts = enqueued_jobs.map { |job| job[:args].first["params"]["count"] }
+    assert_equal [1, 2], counts
+  end
+
   def test_async_with_queue
     op = build_async_operation.new(name: "Test")
 
