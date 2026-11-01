@@ -48,6 +48,14 @@ class TestStubbing < Minitest::Test
     assert_equal "real", op.new.call!
   end
 
+  def test_stub_applies_to_async_workers
+    operation(name: :StubbedAsyncOperation) { "real" }
+
+    stub_operation(StubbedAsyncOperation, returns: "fake") do
+      assert_equal "fake", Dex::Operation::DirectJob.new.perform(class_name: "StubbedAsyncOperation", params: {})
+    end
+  end
+
   def test_stub_operation_with_error_symbol
     op = build_operation { def perform = "real" }
 

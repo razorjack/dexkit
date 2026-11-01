@@ -119,17 +119,19 @@ module Dex
         end
       end
 
-      # Prepended onto Dex::Operation: intercept call! for stubbing only.
-      # Timing, outcome capture, and TestLog recording happen via the
+      private
+
+      # Prepended onto Dex::Operation: intercept the shared execution entry
+      # for stubbing only. call! and the async workers (DirectJob, TicketJob)
+      # both run through _call_with, so a stub applies to either. Timing,
+      # outcome capture, and TestLog recording happen via the
       # :operation_finished subscriber registered in ensure_log_subscriber_installed!.
-      def call!
+      def _call_with(**)
         stub = Dex::Operation::TestWrapper.find_stub(self.class)
         return _test_apply_stub(stub) if stub
 
         super
       end
-
-      private
 
       # A stubbed call short-circuits the pipeline, so the real
       # :operation_finished notification never fires. Rather than fabricate
