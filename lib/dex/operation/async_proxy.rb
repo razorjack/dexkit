@@ -59,28 +59,40 @@ module Dex
           params: serialized_params,
           status: "pending"
         )
-        begin
-          job = enqueue(Operation::TicketJob, record_pk: record.id.to_s)
-          notify_enqueued(execution_id: ctx_id, ticketed: true)
-          Operation::Ticket.new(record: record, job: job)
-        rescue => e
-          begin
-            record.destroy
-          rescue => destroy_error
-            Dex.warn("Failed to clean up pending ticket record #{record.id}: #{destroy_error.message}")
-          end
-          raise e
+        job = begin
+          enqueue(Operation::TicketJob, record_pk: record.id.to_s)
+        rescue
+          # Nothing was queued, so the pending record would never complete.
+          # Only enqueue failures land here: once the job is queued, its
+          # worker needs the record even if a notification subscriber raises.
+          discard_unqueued_ticket(record)
+          raise
         end
+        notify_enqueued(execution_id: ctx_id, ticketed: true)
+        Operation::Ticket.new(record: record, job: job)
       end
 
+      def discard_unqueued_ticket(record)
+        record.destroy
+      rescue => e
+        Dex.warn("Failed to clean up pending ticket record #{record.id}: #{e.message}")
+      end
+
+      # perform_later returns false instead of raising when a before_enqueue
+      # callback aborts or the adapter raises ActiveJob::EnqueueError.
       def enqueue(job_class, **payload)
-        apply_options(job_class).perform_later(**{
+        job = apply_options(job_class).perform_later(**{
           class_name: operation_class_name,
           **payload,
           trace: Dex::Trace.dump,
           meta: serialized_meta,
           identity: Dex::Identity.envelope
         }.compact)
+        return job if job
+
+        raise ActiveJob::EnqueueError,
+          "#{operation_class_name} was not enqueued: ActiveJob reported the enqueue as failed " \
+          "(a before_enqueue callback aborted it, or the queue adapter could not accept it)."
       end
 
       # Enqueuing is the only observable moment for fire-and-forget async

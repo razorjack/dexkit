@@ -448,6 +448,43 @@ class TestOperationAsync < Minitest::Test
     Dex::Instrumentation.clear!
   end
 
+  def test_raising_enqueued_subscriber_keeps_the_queued_ticket
+    Dex::Instrumentation.subscribe(:operation_enqueued) { raise "subscriber failed" }
+
+    with_ticket_class do
+      assert_raises(RuntimeError) { build_async_operation.new(name: "Test").async.call }
+    end
+
+    assert_equal 1, enqueued_jobs.size
+    assert_equal 1, TicketRecord.count
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
+  def test_rejected_enqueue_raises_without_notifying
+    events = []
+    Dex::Instrumentation.subscribe(:operation_enqueued) { |_, payload| events << payload }
+    op = build_async_operation.new(name: "Test")
+
+    Dex::Operation::DirectJob.stub(:perform_later, false) do
+      error = assert_raises(ActiveJob::EnqueueError) { op.async.call }
+      assert_match(/#{op.class.name} was not enqueued/, error.message)
+    end
+    assert_empty events
+  ensure
+    Dex::Instrumentation.clear!
+  end
+
+  def test_rejected_ticketed_enqueue_discards_the_ticket_record
+    with_ticket_class do
+      Dex::Operation::TicketJob.stub(:perform_later, false) do
+        assert_raises(ActiveJob::EnqueueError) { build_async_operation.new(name: "Test").async.call }
+      end
+    end
+
+    assert_equal 0, TicketRecord.count
+  end
+
   private
 
   # Async operations need named classes (the job payload references the

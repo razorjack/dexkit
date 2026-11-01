@@ -605,7 +605,7 @@ Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref
 
 ### Ticket
 
-`async.call` returns a `Dex::Operation::Ticket` with `record` (ticket record if `ticket_class` configured) and `job` (the enqueued job).
+`async.call` returns a `Dex::Operation::Ticket` with `record` (ticket record if `ticket_class` configured) and `job` (the enqueued job). If ActiveJob reports the enqueue as failed (`perform_later` returns false: a `before_enqueue` abort or an adapter `EnqueueError`), it raises `ActiveJob::EnqueueError` and removes the pending ticket record.
 
 When `ticket_class` is configured, Dex creates a ticket record in the database and uses `TicketJob` to track execution status. Without `ticket_class`, Dex uses `DirectJob` — params are serialized directly into the job payload.
 

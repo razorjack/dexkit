@@ -105,6 +105,8 @@ See [Authorization](/operation/authorization) for the full identity and authoriz
 
 Every successful enqueue fires an `:operation_enqueued` [instrumentation](/tooling/instrumentation) event with the class, queue, schedule, `ticketed:` flag, and – for ticketed enqueues – the ticket's `execution_id`. For fire-and-forget async (no `ticket_class`), this is the only observable moment in-process, so it's the hook for logging or metrics on enqueue.
 
+When ActiveJob reports the enqueue as failed – a `before_enqueue` callback aborted it, or the queue adapter couldn't accept the job – `.async.call` raises `ActiveJob::EnqueueError`, no notification fires, and the pending ticket record (if any) is removed.
+
 ## Two strategies
 
 Async has two strategies, selected automatically based on configuration:
