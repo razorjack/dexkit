@@ -27,9 +27,7 @@ module Dex
 
       def use(layer_class, as: nil, before: nil, after: nil, at: nil)
         unless layer_class.is_a?(Class) && layer_class <= Dex::Layer
-          raise ArgumentError,
-            "use expects a Dex::Layer subclass, got: #{layer_class.inspect}. " \
-            "Wrapper modules are no longer supported — see Dex::Layer for the new pattern."
+          raise ArgumentError, "use expects a Dex::Layer subclass, got: #{layer_class.inspect}"
         end
         layer_name = as || _derive_layer_name(layer_class)
         pipeline.add(layer_name, layer: layer_class, before: before, after: after, at: at)

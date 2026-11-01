@@ -164,22 +164,4 @@ class TestEventReconstruct < Minitest::Test
 
     assert event.frozen?
   end
-
-  def test_handler_event_handle_from_payload_still_works
-    event_class = define_event("HandlerSample") { prop :x, Integer }
-    seen = []
-    handler_class = define_handler("HandlerSampleHandler") do
-      on Object.const_get("HandlerSample")
-      define_method(:perform) { seen << event.x }
-    end
-
-    payload = { "x" => 7 }
-    metadata = build_event_metadata(
-      "id" => "ev_handler_sample",
-      "trace_id" => "tr_handler_sample"
-    )
-    handler_class._event_handle_from_payload(event_class.name, payload, metadata)
-
-    assert_equal [7], seen
-  end
 end

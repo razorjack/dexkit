@@ -19,7 +19,7 @@ module Dex
 
           Dex::Trace.restore(trace) do
             Dex::Identity.with_restored(identity, operation: handler_class) do
-              handler._event_handle_from_payload(event_class, payload, metadata)
+              handler._event_handle(Dex::Event.reconstruct(event_class, payload, metadata))
             end
           end
         rescue Dex::NotAuthorized

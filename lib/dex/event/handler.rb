@@ -173,11 +173,6 @@ module Dex
         end
       end
 
-      def self._event_handle_from_payload(event_class_name, payload, metadata_hash)
-        event = Dex::Event.reconstruct(event_class_name, payload, metadata_hash)
-        _event_handle(event)
-      end
-
       use Layer::Transaction
       use Layer::Callback
 

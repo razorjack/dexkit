@@ -19,7 +19,7 @@ class TestOperationAsync < Minitest::Test
   def test_async_perform_enqueues_job
     op = build_async_operation.new(name: "Test")
 
-    assert_enqueued_with(job: Dex::Operation::Job) do
+    assert_enqueued_with(job: Dex::Operation::DirectJob) do
       op.async.call
     end
   end
@@ -33,7 +33,7 @@ class TestOperationAsync < Minitest::Test
     end
 
     # Directly test the job execution (avoids Rails 8 tagged_logger issues)
-    Dex::Operation::Job.new.perform(class_name: "TestSpyOperation", params: { name: "Test", spy: spy })
+    Dex::Operation::DirectJob.new.perform(class_name: "TestSpyOperation", params: { name: "Test", spy: spy })
 
     assert_mock spy
   end
@@ -41,7 +41,7 @@ class TestOperationAsync < Minitest::Test
   def test_async_with_queue
     op = build_async_operation.new(name: "Test")
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "low") do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "low") do
       op.async(queue: "low").call
     end
   end
@@ -51,7 +51,7 @@ class TestOperationAsync < Minitest::Test
     Time.stub :now, freeze_time do
       op = build_async_operation.new(name: "Test")
 
-      assert_enqueued_with(job: Dex::Operation::Job) do
+      assert_enqueued_with(job: Dex::Operation::DirectJob) do
         op.async(in: 300).call # 5 minutes in seconds
       end
     end
@@ -61,7 +61,7 @@ class TestOperationAsync < Minitest::Test
     scheduled_time = Time.now + 3600 # 1 hour from now
     op = build_async_operation.new(name: "Test")
 
-    assert_enqueued_with(job: Dex::Operation::Job, at: scheduled_time) do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, at: scheduled_time) do
       op.async(at: scheduled_time).call
     end
   end
@@ -71,7 +71,7 @@ class TestOperationAsync < Minitest::Test
       async queue: "background"
     end
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "background") do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "background") do
       op_class.new(name: "Test").async.call
     end
   end
@@ -81,7 +81,7 @@ class TestOperationAsync < Minitest::Test
       async queue: "low"
     end
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "urgent") do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "urgent") do
       op_class.new(name: "Test").async(queue: "urgent").call
     end
   end
@@ -102,7 +102,7 @@ class TestOperationAsync < Minitest::Test
     scheduled_time = Time.now + 3600
     op = build_async_operation.new(name: "Test")
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "low", at: scheduled_time) do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "low", at: scheduled_time) do
       op.async(queue: "low", at: scheduled_time).call
     end
   end
@@ -110,7 +110,7 @@ class TestOperationAsync < Minitest::Test
   def test_async_with_queue_and_delay
     op = build_async_operation.new(name: "Test")
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "low") do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "low") do
       op.async(queue: "low", in: 300).call
     end
   end
@@ -122,7 +122,7 @@ class TestOperationAsync < Minitest::Test
       async queue: "low"
     end
 
-    assert_enqueued_with(job: Dex::Operation::Job, queue: "low", at: scheduled_time) do
+    assert_enqueued_with(job: Dex::Operation::DirectJob, queue: "low", at: scheduled_time) do
       op_class.new(name: "Test").async(at: scheduled_time).call
     end
   end
@@ -218,7 +218,7 @@ class TestOperationAsync < Minitest::Test
       prop :due, Date
       def perform = due
     end
-    date_result = Dex::Operation::Job.new.perform(
+    date_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestDateOp", params: { "due" => "2025-06-15" }
     )
     assert_equal Date.new(2025, 6, 15), date_result
@@ -228,7 +228,7 @@ class TestOperationAsync < Minitest::Test
       prop :at, Time
       def perform = at
     end
-    time_result = Dex::Operation::Job.new.perform(
+    time_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestTimeOp", params: { "at" => "2025-06-15 10:30:00 UTC" }
     )
     assert_instance_of Time, time_result
@@ -241,7 +241,7 @@ class TestOperationAsync < Minitest::Test
       prop :status, Symbol
       def perform = status
     end
-    symbol_result = Dex::Operation::Job.new.perform(
+    symbol_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestSymbolOp", params: { "status" => "active" }
     )
     assert_equal :active, symbol_result
@@ -251,7 +251,7 @@ class TestOperationAsync < Minitest::Test
       prop :dates, _Array(Date)
       def perform = dates
     end
-    array_result = Dex::Operation::Job.new.perform(
+    array_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestArrayDatesOp", params: { "dates" => ["2025-01-01", "2025-12-31"] }
     )
     assert_equal [Date.new(2025, 1, 1), Date.new(2025, 12, 31)], array_result
@@ -262,7 +262,7 @@ class TestOperationAsync < Minitest::Test
       prop :model, _Ref(TestModel)
       def perform = model
     end
-    record_result = Dex::Operation::Job.new.perform(
+    record_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestRecordOp", params: { "model" => model.id }
     )
     assert_equal model, record_result
@@ -274,7 +274,7 @@ class TestOperationAsync < Minitest::Test
       prop? :due, Date
       def perform = due
     end
-    nil_result = Dex::Operation::Job.new.perform(
+    nil_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestOptDateNilOp", params: { "due" => nil }
     )
     assert_nil nil_result
@@ -284,7 +284,7 @@ class TestOperationAsync < Minitest::Test
       prop? :due, Date
       def perform = due
     end
-    present_result = Dex::Operation::Job.new.perform(
+    present_result = Dex::Operation::DirectJob.new.perform(
       class_name: "TestOptDateOp", params: { "due" => "2025-06-15" }
     )
     assert_equal Date.new(2025, 6, 15), present_result

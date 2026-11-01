@@ -112,8 +112,6 @@ module Dex
             Dex.warn("Failed to update ticket record: #{e.message}")
           end
         end)
-      when :Job
-        const_set(:Job, const_get(:DirectJob))
       else
         super
       end

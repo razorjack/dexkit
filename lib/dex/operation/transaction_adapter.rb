@@ -14,10 +14,6 @@ module Dex
         end
       end
 
-      def self.known_adapters
-        KNOWN_ADAPTERS
-      end
-
       def self.normalize_name(adapter_name)
         return nil if adapter_name.nil?
 
