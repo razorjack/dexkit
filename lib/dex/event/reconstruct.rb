@@ -96,11 +96,18 @@ module Dex
         unknown = payload.each_key.reject do |key|
           (key.is_a?(Symbol) || key.is_a?(String)) && declared_set.include?(key.to_sym)
         end
-        return if unknown.empty?
+        unless unknown.empty?
+          raise ArgumentError,
+            "Dex::Event.reconstruct payload for #{Dex.label(event_class)} has unknown keys: " \
+            "#{unknown.map(&:inspect).join(", ")}. Declared props: #{declared.map(&:inspect).join(", ")}."
+        end
+
+        duplicated = declared.select { |name| payload.key?(name) && payload.key?(name.to_s) }
+        return if duplicated.empty?
 
         raise ArgumentError,
-          "Dex::Event.reconstruct payload for #{Dex.label(event_class)} has unknown keys: " \
-          "#{unknown.map(&:inspect).join(", ")}. Declared props: #{declared.map(&:inspect).join(", ")}."
+          "Dex::Event.reconstruct payload for #{Dex.label(event_class)} has both a String and a Symbol " \
+          "key for #{duplicated.map(&:inspect).join(", ")}. Pass each prop under one key."
       end
 
       def _validate_coerced_payload!(event_class, payload, coerced)

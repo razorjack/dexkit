@@ -231,7 +231,7 @@ Dex::Event.dispatch_received(event, origin: "orders")
 ```
 
 `reconstruct` accepts:
-- `payload`: String- or symbol-keyed hash of prop values (same shape as `event.props_to_h`).
+- `payload`: String- or symbol-keyed hash of prop values (same shape as `event.props_to_h`). A prop under both a String and a Symbol key raises `ArgumentError`.
 - `metadata`: String- or symbol-keyed hash with `id`, `timestamp`, `trace_id`, `caused_by_id`, `event_ancestry`.
 
 Missing class name → `ArgumentError`. Missing timestamp → `ArgumentError`. Complex types (nested arrays, `BigDecimal`, `Date`, `_Ref`) round-trip via the standard coercion path.

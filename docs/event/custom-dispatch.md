@@ -19,7 +19,7 @@ event = Dex::Event.reconstruct("Order::Placed", payload_hash, metadata_hash)
 
 Returns a frozen instance with props and metadata populated, identical in shape to what `Event.new` produces. Complex prop types (nested hashes, arrays of refs, `BigDecimal`, `Date`) round-trip correctly – the same coercion path that powers Event's existing async handler serialization.
 
-Reconstruct validates at the boundary – it's the entry point for wire data. Unknown class names, unknown payload keys, missing required props, and values that don't match the declared prop types all raise `ArgumentError` with a prescriptive message. Metadata must include `id`, `timestamp`, and `trace_id`; `caused_by_id`, `event_ancestry`, and `origin_service` are optional.
+Reconstruct validates at the boundary – it's the entry point for wire data. Unknown class names, unknown payload keys, a prop given under both a String and a Symbol key, missing required props, and values that don't match the declared prop types all raise `ArgumentError` with a prescriptive message. Metadata must include `id`, `timestamp`, and `trace_id`; `caused_by_id`, `event_ancestry`, and `origin_service` are optional.
 
 ## Dispatch received
 

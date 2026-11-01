@@ -30,6 +30,15 @@ class TestEventReconstruct < Minitest::Test
     assert_predicate event.tags, :frozen?
   end
 
+  def test_conflicting_string_and_symbol_payload_keys_raise
+    event_class = build_event { prop :tags, _Array(String) }
+
+    error = assert_raises(ArgumentError) do
+      Dex::Event.reconstruct(event_class, { "tags" => ["a"], :tags => ["b"] }, build_event_metadata)
+    end
+    assert_match(/has both a String and a Symbol key for :tags/, error.message)
+  end
+
   def test_reconstructs_with_symbol_payload_keys
     event_class = define_event("SampleEvent2") do
       prop :x, Integer
