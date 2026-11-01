@@ -168,6 +168,8 @@ class TestDispatchReceived < Minitest::Test
     end
 
     event = Dex::Event.reconstruct(event_class, { "x" => 1 }, build_event_metadata)
+    # Other tests can leave jobs in the shared test adapter; perform only ours.
+    ActiveJob::Base.queue_adapter.enqueued_jobs.clear
     Dex::Event.dispatch_received(event, origin: "upstream")
 
     enqueued = ActiveJob::Base.queue_adapter.enqueued_jobs.dup
