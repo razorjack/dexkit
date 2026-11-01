@@ -128,12 +128,7 @@ module Dex
         end
 
         def transaction(klass)
-          settings = klass.settings_for(:transaction)
-          return { enabled: false } unless settings.fetch(:enabled, true)
-
-          adapter_name = settings.fetch(:adapter, Dex.transaction_adapter)
-          adapter = Operation::TransactionAdapter.for(adapter_name)
-          { enabled: !adapter.nil? }
+          { enabled: Layer::Transaction.enabled?(klass) }
         end
 
         def rescue_info(klass)

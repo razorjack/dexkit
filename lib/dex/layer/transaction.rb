@@ -5,6 +5,17 @@ module Dex
     class Transaction < Layer
       DEFERRED_CALLBACKS_KEY = :_dex_after_commit_queue
 
+      # Whether klass runs inside a DB transaction: enabled in its settings
+      # (the default) and an adapter is configured or detected.
+      def self.enabled?(klass)
+        klass.settings_for(:transaction).fetch(:enabled, true) && !adapter_for(klass).nil?
+      end
+
+      def self.adapter_for(klass)
+        name = klass.settings_for(:transaction).fetch(:adapter, Dex.transaction_adapter)
+        Operation::TransactionAdapter.for(name)
+      end
+
       def self.validate_adapter!(adapter)
         return if adapter.nil?
 
@@ -47,8 +58,9 @@ module Dex
       end
 
       def call(ctx, &next_step)
+        enabled = Transaction.enabled?(ctx.operation.class)
         locked_refs = locked_ref_props(ctx.operation.class)
-        if locked_refs.any? && !transaction_enabled?(ctx)
+        if locked_refs.any? && !enabled
           raise ArgumentError,
             "#{Dex.label(ctx.operation.class)} declares _Ref(..., lock: true) " \
             "props but transactions are disabled - row locks require a transaction. " \
@@ -59,7 +71,7 @@ module Dex
         Fiber[DEFERRED_CALLBACKS_KEY] = [] if outermost
         snapshot = Fiber[DEFERRED_CALLBACKS_KEY].length
 
-        interceptor = if transaction_enabled?(ctx)
+        interceptor = if enabled
           run_in_transaction(ctx, locked_refs) { next_step.call }
         else
           Dex::HaltInterceptor.new { next_step.call }
@@ -88,7 +100,7 @@ module Dex
       # up the pipeline. Returns the interceptor; the halt's value and
       # type drive what `call` does next.
       def run_in_transaction(ctx, locked_refs)
-        adapter = transaction_adapter(ctx)
+        adapter = Transaction.adapter_for(ctx.operation.class)
         interceptor = nil
         adapter.wrap do
           acquire_ref_locks(ctx, locked_refs) unless locked_refs.empty?
@@ -199,19 +211,6 @@ module Dex
         Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
       end
 
-      def transaction_enabled?(ctx)
-        settings = ctx.operation.class.settings_for(:transaction)
-        return false unless settings.fetch(:enabled, true)
-
-        !transaction_adapter(ctx).nil?
-      end
-
-      def transaction_adapter(ctx)
-        settings = ctx.operation.class.settings_for(:transaction)
-        adapter_name = settings.fetch(:adapter, Dex.transaction_adapter)
-        Operation::TransactionAdapter.for(adapter_name)
-      end
-
       # Deferred callbacks fire at the outermost real commit, even when this
       # operation's own transaction is disabled. Keying off reality (an open
       # ambient transaction) rather than the op's setting means a
@@ -229,7 +228,7 @@ module Dex
         return if callbacks.empty?
 
         flush = -> { run_after_commit_callbacks(callbacks, ctx) }
-        adapter = transaction_adapter(ctx)
+        adapter = Transaction.adapter_for(ctx.operation.class)
         if adapter.nil?
           flush.call
           return

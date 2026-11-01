@@ -43,11 +43,9 @@ module Dex
             "Restore Layer::Transaction or drop lock: true."
         end
 
-        settings = klass.settings_for(:transaction)
-        adapter = Dex::Operation::TransactionAdapter.for(
-          settings.fetch(:adapter, Dex.transaction_adapter)
-        )
-        return if settings.fetch(:enabled, true) && adapter
+        return if Dex::Layer::Transaction.enabled?(klass)
+
+        adapter = Dex::Layer::Transaction.adapter_for(klass)
 
         raise ArgumentError,
           "#{Dex.label(klass)} declares _Ref(scope: :authorized, lock: true) props, " \
