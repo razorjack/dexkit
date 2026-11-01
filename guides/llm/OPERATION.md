@@ -601,7 +601,7 @@ ticket = CreateUser.new(email: "a@b.com", name: "Alice").async(at: 1.hour.from_n
 
 Class-level defaults: `async queue: "mailers"`. Runtime options override.
 
-Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref` — all handled). Non-serializable props raise `ArgumentError` at enqueue time.
+Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref` — all handled). Serialized props and `meta` are checked with `Dex::Wire::Strict` at enqueue: anything the queue can't carry (non-primitive objects, NaN/Infinity, non-String/Symbol keys, cycles) raises `ArgumentError` naming the path.
 
 ### Ticket
 

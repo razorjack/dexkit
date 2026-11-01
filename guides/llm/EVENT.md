@@ -38,7 +38,7 @@ Events are frozen after creation. Each gets auto-generated `id` (`ev_...`), `tim
 
 ### Literal Types Cheatsheet
 
-Same types as Operation — `String`, `Integer`, `_Integer(1..)`, `_Array(String)`, `_Union("a", "b")`, `_Nilable(String)`, `_Ref(Model)`, etc.
+Same types as Operation — `String`, `Integer`, `_Integer(1..)`, `_Array(String)`, `_Union("a", "b")`, `_Nilable(String)`, `_Ref(Model)`, etc. `_Ref` props coerce IDs to records, also inside `_Nilable` and `_Array` (element-wise); `lock:` and `scope:` are Operation-only.
 
 ---
 

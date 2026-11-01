@@ -53,7 +53,7 @@ Order::SendConfirmation.new(order_id: 123).async(queue: "urgent").call
 
 ## Serialization
 
-All properties must be JSON-serializable for async execution. dexkit validates this at enqueue time – non-serializable properties raise `ArgumentError` immediately, not when the job runs.
+All properties must be JSON-serializable for async execution. dexkit validates the serialized props and any `meta` at enqueue time – a value the queue can't carry (a model passed to an `Object` prop, `NaN`, a non-String/Symbol hash key, cyclic data) raises `ArgumentError` immediately, naming its path, not when the job runs.
 
 Types that survive the JSON round-trip automatically:
 

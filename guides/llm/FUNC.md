@@ -75,7 +75,7 @@ Types use `===` for validation. All constructors available in the func class bod
 | `_Array(type)` | Typed array | `_Array(Integer)`, `_Array(String)` |
 | `_Union(*values)` | Enum of values | `_Union("USD", "EUR", "GBP")` |
 | `_Nilable(type)` | Nilable wrapper | `_Nilable(String)` |
-| `_Ref(Model)` | Model reference | `_Ref(User)`, `_Ref(Account, lock: true)` |
+| `_Ref(Model)` | Model reference | `_Ref(User)` |
 
 ```ruby
 prop :name, String                          # any String
@@ -90,7 +90,7 @@ prop? :note, String                         # optional (nilable, default: nil)
 prop :name, String, desc: "Full name"       # with description for export
 ```
 
-`_Ref(Model)` accepts model instances or IDs, coerces IDs via `Model.find(id)`. With `lock: true`, uses `SELECT FOR UPDATE`. Serializes as `{ type: "string" }` in JSON Schema.
+`_Ref(Model)` accepts model instances or IDs, coerces IDs via `Model.find(id)` – also inside `_Nilable` and `_Array` (element-wise). `lock: true` is rejected on Func (no transaction pipeline). Serializes as `{ type: "string" }` in JSON Schema.
 
 Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead of `_Ref(Model)`.
 

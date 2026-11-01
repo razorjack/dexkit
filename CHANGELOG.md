@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+### Breaking
+
+- **`Dex::Operation::Job` and `Execution#ticketed?` are removed.** `Job` was an alias – reference `Dex::Operation::DirectJob` instead. `ctx.ticketed?` in custom layers had no remaining consumer after the built-in recording layer was removed; a layer that needs to know about tickets should check `Dex.ticket_class` itself.
+- **A `_Ref` nested in an unsupported wrapper raises at declaration.** The supported shapes are `_Ref(M)`, optionally wrapped in `_Nilable` and/or one `_Array`. Anything else – `_Set(_Ref(M))`, `_Array(_Array(_Ref(M)))` – now raises `ArgumentError` when the prop is declared. Previously such a prop raised only when an Operation was instantiated, and on Func/Event/Query it type-checked instances without ever coercing IDs.
+
 ### Added
 
 - **`Dex::Webhook` – the inbound machine boundary.** A boundary translator for foreign webhook deliveries, sibling to `Dex::Form` (human input): verified, parsed, routed, deduplicated, typed translation of provider payloads before anything internal runs. The endpoint owner declares the envelope resolved before routing (`source`, `verify`, `parses`, `route`, `dedup`, `unmatched`, `external_url`); the matched target declares its event (`on`, `prop ... at:`, `discard`/`failure`, `actor`, `mode`, `queue`, `retries`, `respond`, `perform`). Declaring an envelope-owner DSL on a routed leaf raises – it resolves on the owner before routing, so it could never take effect. Highlights:
@@ -12,6 +17,12 @@
   - **Introspection & tooling** – concrete-only registry, `contract` / `to_h`, normalized-props JSON Schema with `x-dex-at` payload paths, `rake dex:export SECTION=webhooks`, and instrumentation: `:webhook_received`, `:webhook_finished` (every inline and worker run, worker runs carrying `attempt:`), `:webhook_failed` (whenever a delivery fails terminally, including a declared `fail!` with `exception: nil`), `:webhook_retrying`, `:webhook_fenced`, and `:webhook_recovered` / `:webhook_pruned` (once per `recover` / `prune`). A `dex:webhook` generator scaffolds the store migration + model, initializer, provider base, route, and first verifier test.
   - **Test helpers** – `Dex::Webhook::TestHelpers` with `testing`, `deliver_webhook` (real flow, verification included), `deliver_verified` (explicit-by-name bypass), raw-byte `fixture_request`, and receipt assertions (`assert_handled`, `assert_accepted`, `assert_discarded`, `assert_unmatched`, `assert_duplicate`, `assert_rejected`, `assert_malformed`, `assert_failed`, `assert_unauthorized`, `assert_oversized`, `assert_concurrent`).
   - New configuration: `webhook_store` (accepts the generated model or a `Store::Memory`), `webhook_queue`, `webhook_max_body_size`, `webhook_lease`, `webhook_completed_retention`, `webhook_abandoned_retention`. New ID prefixes: `wh_` (webhook executions), `whc_` (claim tokens).
+
+### Fixed
+
+- **Wrapped refs coerce IDs on Func, Event, and Query** – `prop :x, _Nilable(_Ref(M))` and `prop :x, _Array(_Ref(M))` rejected IDs with a type error outside Operation; only bare `_Ref(M)` and `prop? :x, _Ref(M)` coerced. Every supported shape now coerces, as on Operation.
+- **Async enqueue rejects payloads the queue can't carry** – params and `meta` are validated with `Dex::Wire::Strict`, so NaN/Infinity, non-String/Symbol hash keys, and cyclic data raise `ArgumentError` naming the path at `.async.call`. Previously they passed the check and failed inside the queue adapter (or recursed forever on a cycle).
+- **A nested lock misconfiguration no longer drops the outer operation's `after_commit` callbacks** – when an inner operation raised for `_Ref(lock: true)` with its transaction disabled, the transaction layer emptied the whole deferred-callback queue, including callbacks the enclosing operation had already registered.
 
 ## [0.14.0] - 2026-07-18
 
