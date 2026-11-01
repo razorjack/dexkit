@@ -215,4 +215,22 @@ class TestOperationContract < Minitest::Test
     assert_equal "Child message", defn[:message]
     refute defn[:ambiguous]
   end
+
+  def test_error_definitions_report_an_overriding_guard_message
+    parent = build_operation { guard(:closed, "Store is closed") { false } }
+    child = Class.new(parent) { guard(:closed, "Store closed for inventory") { false } }
+
+    defn = child.contract.error_definitions.find { |d| d[:code] == :closed }
+    assert_equal "Store closed for inventory", defn[:message]
+    refute defn[:ambiguous]
+  end
+
+  def test_error_definitions_omit_codes_from_overridden_rescue_handlers
+    parent = build_operation { rescue_from KeyError, as: :missing_key }
+    child = Class.new(parent) { rescue_from KeyError, as: :lookup_failed }
+
+    codes = child.contract.error_definitions.map { |d| d[:code] }
+    assert_equal [:lookup_failed], codes
+    assert_equal({ "KeyError" => :lookup_failed }, child.explain[:rescue_from])
+  end
 end

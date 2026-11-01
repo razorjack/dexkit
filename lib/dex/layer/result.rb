@@ -36,7 +36,7 @@ module Dex
       # (:declared, :guard, :rescue). A code with conflicting static
       # messages and no explicit declared message is flagged ambiguous.
       def self.error_definitions(klass)
-        entries = inherited_list(klass, :@_error_definitions) +
+        entries = effective_error_entries(klass) +
           Rescue.handlers(klass).map do |handler|
             { code: handler[:code], message: handler[:message], source: :rescue }
           end
@@ -58,6 +58,19 @@ module Dex
           end
         end
       end
+
+      # A subclass guard that redeclares an inherited one replaces it, so
+      # every guard entry for that code reports the effective guard's message.
+      def self.effective_error_entries(klass)
+        guards = Guard.definitions(klass).to_h { |guard| [guard.name, guard] }
+        inherited_list(klass, :@_error_definitions).map do |entry|
+          next entry unless entry[:source] == :guard
+
+          entry.merge(message: guards.fetch(entry[:code]).message)
+        end
+      end
+
+      private_class_method :effective_error_entries
 
       module DSL
         def success(type)

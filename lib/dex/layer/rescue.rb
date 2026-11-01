@@ -3,8 +3,11 @@
 module Dex
   class Layer
     class Rescue < Layer
+      # A later rescue_from for the same exception class replaces the
+      # earlier one, so a subclass can override an inherited mapping and
+      # the replaced handler disappears from the catalog and explain.
       def self.handlers(klass)
-        inherited_list(klass, :@_rescue_handlers)
+        inherited_list(klass, :@_rescue_handlers).reverse.uniq { |h| h[:exception_class] }.reverse
       end
 
       def self.register(klass, entry)
@@ -12,9 +15,7 @@ module Dex
       end
 
       # The most specific matching handler wins, regardless of declaration
-      # order. Among handlers for the same exception class, the latest
-      # declaration wins (so subclasses can override inherited handlers).
-      # Shared by converting and Layer::WebhookRescue.
+      # order. Shared by converting and Layer::WebhookRescue.
       def self.handler_for(operation_class, exception)
         # Denial can never be converted into a business error — a handler
         # for StandardError (or any ancestor) must not catch it. A scoped
@@ -27,7 +28,7 @@ module Dex
         handlers(operation_class).each do |handler|
           next unless exception.is_a?(handler[:exception_class])
 
-          best = handler if best.nil? || handler[:exception_class] <= best[:exception_class]
+          best = handler if best.nil? || handler[:exception_class] < best[:exception_class]
         end
         best
       end
