@@ -206,6 +206,7 @@ lib/
       context_dsl.rb       # Dex::ContextDSL (shared context DSL base module)
       context_setup.rb     # Dex::ContextSetup (context DSL + injection for Operation + Event)
       settings.rb          # Dex::Settings (set, settings_for, validate_options!)
+      retry_policy.rb      # Dex::RetryPolicy (retries validation + retry delay for Handler and Webhook)
       pipeline.rb          # Dex::Pipeline (shared execution pipeline)
       executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL; Callable + Dispatched variants)
       registry.rb          # Dex::Registry (shared subclass registry) + Registry::Export (registry-wide export)

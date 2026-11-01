@@ -96,14 +96,7 @@ module Dex
 
       def self.retries(count, **opts)
         validate_options!(opts, %i[wait], :retries)
-        raise ArgumentError, "retries count must be a positive Integer" unless count.is_a?(Integer) && count > 0
-
-        if opts.key?(:wait)
-          wait = opts[:wait]
-          unless wait.is_a?(Numeric) || wait.is_a?(Proc)
-            raise ArgumentError, "wait: must be Numeric or Proc"
-          end
-        end
+        config = Dex::RetryPolicy.config(count, **opts)
 
         if _own_settings(:handler)[:mode] == :inline
           raise ArgumentError,
@@ -112,7 +105,7 @@ module Dex
             "Remove `retries` or declare `mode :async`."
         end
 
-        set :handler, retries: { count: count, **opts }
+        set :handler, retries: config
       end
 
       def self._event_handler_retry_config

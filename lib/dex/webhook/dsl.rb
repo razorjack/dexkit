@@ -247,14 +247,7 @@ module Dex
 
       def retries(count, **opts)
         validate_options!(opts, %i[wait], :retries)
-        raise ArgumentError, "retries count must be a positive Integer" unless count.is_a?(Integer) && count > 0
-
-        if opts.key?(:wait)
-          wait = opts[:wait]
-          unless wait.is_a?(Numeric) || wait.is_a?(Proc)
-            raise ArgumentError, "wait: must be Numeric or Proc"
-          end
-        end
+        config = Dex::RetryPolicy.config(count, **opts)
 
         if defined?(@_webhook_mode) && @_webhook_mode == :inline
           raise ArgumentError,
@@ -262,7 +255,7 @@ module Dex
             "`retries` applies only to async webhooks. Remove `retries` or declare `mode :async`."
         end
 
-        @_webhook_retries = { count: count, **opts }
+        @_webhook_retries = config
       end
 
       # === Props ========================================================

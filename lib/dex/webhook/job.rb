@@ -76,7 +76,7 @@ module Dex
           budget = config ? config[:count] : 0
 
           if attempt <= budget
-            delay = compute_delay(config, attempt)
+            delay = Dex::RetryPolicy.delay(config, attempt)
             Dex::Webhook::Delivery.fail_claim(claim,
               code: outcome.code&.to_s, exception: outcome.exception,
               next_retry_at: Time.now.utc + delay)
@@ -98,15 +98,6 @@ module Dex
             Dex::Webhook::Delivery.notify_terminal_failure(klass, claim, outcome, attempt: attempt)
             Dex::Webhook::Delivery.notify_worker_finished(klass, claim, run, attempt: attempt)
             raise outcome.exception if outcome.exception
-          end
-        end
-
-        def compute_delay(config, attempt)
-          wait = config && config[:wait]
-          case wait
-          when Numeric then wait
-          when Proc then wait.call(attempt)
-          else 2**(attempt - 1) # exponential backoff
           end
         end
       end)

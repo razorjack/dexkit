@@ -25,7 +25,7 @@ module Dex
           raise
         rescue => e
           if retry_config && attempt_number <= retry_config[:count]
-            delay = compute_delay(retry_config, attempt_number)
+            delay = Dex::RetryPolicy.delay(retry_config, attempt_number)
             # The retry is a fresh job, so the queue backend records this run
             # as a success. This notification is the only failure signal for
             # attempts that get retried; the final attempt raises normally.
@@ -51,18 +51,6 @@ module Dex
             }.compact)
           else
             raise
-          end
-        end
-
-        private
-
-        def compute_delay(config, attempt)
-          wait = config[:wait]
-          case wait
-          when Numeric then wait
-          when Proc then wait.call(attempt)
-          else
-            2**(attempt - 1) # exponential backoff
           end
         end
       end)
