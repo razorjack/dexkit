@@ -56,6 +56,15 @@ class TestStubbing < Minitest::Test
     end
   end
 
+  def test_rejected_nested_stub_keeps_the_outer_stub
+    op = build_operation { def perform = "real" }
+
+    stub_operation(op, returns: "outer") do
+      assert_raises(ArgumentError) { stub_operation(op, returns: "inner", error: :boom) { nil } }
+      assert_equal "outer", op.new.call!
+    end
+  end
+
   def test_stub_operation_with_error_symbol
     op = build_operation { def perform = "real" }
 

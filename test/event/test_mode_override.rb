@@ -86,6 +86,13 @@ class TestEventModeOverride < Minitest::Test
     assert_nil Dex::Event::ModeOverride.current
   end
 
+  def test_rejected_nested_override_keeps_the_outer_override
+    Dex::Event.with_handler_mode(:inline) do
+      assert_raises(ArgumentError) { Dex::Event.with_handler_mode(:sometimes) { nil } }
+      assert_equal :inline, Dex::Event::ModeOverride.current
+    end
+  end
+
   def test_nested_override_inner_wins_then_restores
     Dex::Event.with_handler_mode(:inline) do
       assert_equal :inline, Dex::Event::ModeOverride.current

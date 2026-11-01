@@ -13,9 +13,11 @@ module Dex
 
           previous = Fiber[HANDLER_MODE_KEY]
           Fiber[HANDLER_MODE_KEY] = mode
-          yield
-        ensure
-          Fiber[HANDLER_MODE_KEY] = previous
+          begin
+            yield
+          ensure
+            Fiber[HANDLER_MODE_KEY] = previous
+          end
         end
 
         def current
