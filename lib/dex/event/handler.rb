@@ -4,6 +4,7 @@ module Dex
   class Event
     class Handler
       include Dex::Executable
+      include Dex::Executable::Dispatched
 
       extend Registry
       extend Registry::Export
@@ -13,13 +14,6 @@ module Dex
           klass.handled_events.each { |ec| Bus.unsubscribe(ec, klass) }
         end
         super
-      end
-
-      # Handlers ship :handler_started / :handler_finished as their own
-      # instrumentation channel. They must NOT double-fire the generic
-      # :operation_* events from Executable.
-      def self._emits_operation_lifecycle?
-        false
       end
 
       attr_reader :event
@@ -167,23 +161,6 @@ module Dex
       use Layer::Callback
 
       transaction false
-      private :call
-      private :call!
-
-      # Guard must be defined after `include Executable` (which defines #call/#call!).
-      def self.method_added(method_name)
-        super
-
-        if method_name == :call || method_name == :call!
-          raise ArgumentError, "#{Dex.label(self)} must not define ##{method_name} — define #perform instead"
-        end
-
-        private :perform if method_name == :perform
-      end
-
-      def perform
-        raise NotImplementedError, "#{self.class.name} must implement #perform"
-      end
     end
   end
 end

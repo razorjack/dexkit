@@ -47,6 +47,7 @@ module Dex
     Metadata = Data.define(:delivery_id, :execution_id, :received_at, :headers)
 
     include Executable
+    include Executable::Dispatched
     include PropsSetup
     include TypeCoercion
 
@@ -83,34 +84,11 @@ module Dex
     # transactions — Handler's default, not Operation's.
     transaction false
 
-    def self._emits_operation_lifecycle?
-      false
-    end
-
-    private :call
-    private :call!
-
-    def self.method_added(method_name)
-      super
-
-      if method_name == :call || method_name == :call!
-        raise ArgumentError,
-          "#{Dex.label(self)} must not define ##{method_name} — define #perform instead"
-      end
-
-      private :perform if method_name == :perform
-    end
-
     # === Instance surface ===============================================
 
     # The parsed payload and delivery metadata are the escape hatch;
     # props are the API.
     attr_reader :payload, :metadata
-
-    def perform
-      raise NotImplementedError, "#{self.class.name} must implement #perform"
-    end
-    private :perform
 
     def principal
       Dex.principal

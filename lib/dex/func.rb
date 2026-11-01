@@ -8,6 +8,7 @@ module Dex
     RESERVED_PROP_NAMES = %i[call call! perform meta initialize props_to_h].to_set.freeze
 
     include Executable
+    include Executable::Callable
     include PropsSetup
     include TypeCoercion
     include ContextSetup
@@ -24,33 +25,17 @@ module Dex
 
       def contract
         Contract.new(
-          params: _contract_params,
+          params: literal_properties.to_h { |prop| [prop.name, prop.type] },
           success: Layer::Result.success_type(self),
           errors: Layer::Result.declared_errors(self),
           source_class: self
         )
       end
 
-      def call(**kwargs)
-        new(**kwargs).call
-      end
-
-      def call!(**kwargs)
-        new(**kwargs).call!
-      end
-
-      # call_serialized is provided by Dex::TypeCoercion::ClassMethods.
-
       private
 
       def _export_as(format, **options)
         (format == :hash) ? contract.to_h : contract.to_json_schema(**options)
-      end
-
-      def _contract_params
-        literal_properties.each_with_object({}) do |prop, hash|
-          hash[prop.name] = prop.type
-        end
       end
     end
 
@@ -59,18 +44,6 @@ module Dex
     pipeline.add(:result, layer: Layer::Result)
     extend Layer::Result::DSL
     include Layer::Result::InstanceMethods
-
-    def perform(*, **)
-    end
-
-    def self.method_added(method_name)
-      super
-      return unless method_name == :perform
-
-      private :perform
-    end
-
-    private :perform
 
     def meta(**)
       raise NoMethodError,

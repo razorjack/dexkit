@@ -18,9 +18,7 @@ module Dex
       end
 
       # Classes that go through Executable#call! but shouldn't show up as
-      # operations in instrumentation (e.g., Event::Handler has its own
-      # :handler_started/:handler_finished channel) override this to return
-      # false. Default: true.
+      # operations in instrumentation return false (see Dispatched).
       def _emits_operation_lifecycle?
         true
       end
@@ -155,5 +153,70 @@ module Dex
     end
 
     def _id_prefix = "op_"
+
+    # Skeleton for classes users call directly (Operation, Func):
+    # Klass.call / Klass.call! build an instance and run it, and perform is
+    # private with a no-op default. Include after Executable.
+    module Callable
+      def self.included(base)
+        base.extend(ClassMethods)
+      end
+
+      module ClassMethods
+        def call(**kwargs)
+          new(**kwargs).call
+        end
+
+        def call!(**kwargs)
+          new(**kwargs).call!
+        end
+
+        def method_added(method_name)
+          super
+          private :perform if method_name == :perform
+        end
+      end
+
+      private
+
+      def perform(*, **)
+      end
+    end
+
+    # Skeleton for classes the framework runs on the user's behalf
+    # (Event::Handler, Webhook): call / call! are private and cannot be
+    # redefined, subclasses must implement perform, and the generic
+    # :operation_* lifecycle events don't fire because these classes
+    # instrument through their own channels. Include after Executable.
+    module Dispatched
+      def self.included(base)
+        # Before the hook below exists: privatizing an inherited method
+        # fires method_added for it.
+        base.send(:private, :call, :call!)
+        base.extend(ClassMethods)
+      end
+
+      module ClassMethods
+        def _emits_operation_lifecycle?
+          false
+        end
+
+        def method_added(method_name)
+          super
+
+          if method_name == :call || method_name == :call!
+            raise ArgumentError, "#{Dex.label(self)} must not define ##{method_name} — define #perform instead"
+          end
+
+          private :perform if method_name == :perform
+        end
+      end
+
+      private
+
+      def perform
+        raise NotImplementedError, "#{self.class.name} must implement #perform"
+      end
+    end
   end
 end

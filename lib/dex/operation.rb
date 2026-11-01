@@ -33,6 +33,7 @@ module Dex
     SUPPORTS_SCOPED_REFS = true
 
     include Executable
+    include Executable::Callable
     include PropsSetup
     include TypeCoercion
     include ContextSetup
@@ -46,7 +47,7 @@ module Dex
     class << self
       def contract
         Contract.new(
-          params: _contract_params,
+          params: literal_properties.to_h { |prop| [prop.name, prop.type] },
           success: Layer::Result.success_type(self),
           errors: Layer::Result.declared_errors(self),
           guards: _contract_guards,
@@ -63,20 +64,11 @@ module Dex
         (format == :hash) ? contract.to_h : contract.to_json_schema(**options)
       end
 
-      def _contract_params
-        literal_properties.each_with_object({}) do |prop, hash|
-          hash[prop.name] = prop.type
-        end
-      end
-
       def _contract_guards
         Layer::Guard.definitions(self).map do |g|
           { name: g.name, message: g.message, requires: g.requires }
         end
       end
-    end
-
-    def perform(*, **)
     end
 
     # On whose authority this operation runs — the innermost identity
@@ -91,25 +83,6 @@ module Dex
       Dex.actor
     end
     private :actor
-
-    def self.method_added(method_name)
-      super
-      return unless method_name == :perform
-
-      private :perform
-    end
-
-    private :perform
-
-    def self.call(**kwargs)
-      new(**kwargs).call
-    end
-
-    def self.call!(**kwargs)
-      new(**kwargs).call!
-    end
-
-    # call_serialized is provided by Dex::TypeCoercion::ClassMethods.
 
     include AsyncWrapper
     include Match
