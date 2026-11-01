@@ -18,13 +18,15 @@ module Dex
       end
 
       def settings_for(key)
-        parent_settings = if superclass.respond_to?(:settings_for)
-          superclass.settings_for(key) || {}
-        else
-          {}
-        end
-        own_settings = @_settings&.dig(key) || {}
-        parent_settings.merge(own_settings)
+        parent_settings = superclass.respond_to?(:settings_for) ? superclass.settings_for(key) : {}
+        parent_settings.merge(_own_settings(key))
+      end
+
+      private
+
+      # Settings declared on this class alone, without inherited values.
+      def _own_settings(key)
+        @_settings&.dig(key) || {}
       end
     end
 

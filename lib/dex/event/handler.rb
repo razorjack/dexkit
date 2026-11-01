@@ -85,24 +85,18 @@ module Dex
           subject: "#{self.name || "Handler"} mode",
           inline_alternative: "declare `mode :inline` to run the handler in the publisher's call stack")
 
-        if name == :inline && defined?(@_event_handler_retries) && @_event_handler_retries
+        if name == :inline && _own_settings(:handler).key?(:retries)
           raise ArgumentError,
             "#{self.name || "Handler"} declares `mode :inline` but `retries` is already set. " \
             "`retries` applies only to async handlers. " \
             "Remove `retries` or declare `mode :async`."
         end
 
-        @_event_handler_mode = name
+        set :handler, mode: name
       end
 
       def self._event_handler_mode
-        if defined?(@_event_handler_mode) && @_event_handler_mode
-          @_event_handler_mode
-        elsif superclass.respond_to?(:_event_handler_mode) && superclass != Dex::Event::Handler
-          superclass._event_handler_mode
-        else
-          Dex.configuration.event_handler_mode
-        end
+        settings_for(:handler).fetch(:mode) { Dex.configuration.event_handler_mode }
       end
 
       def self.retries(count, **opts)
@@ -116,14 +110,14 @@ module Dex
           end
         end
 
-        if defined?(@_event_handler_mode) && @_event_handler_mode == :inline
+        if _own_settings(:handler)[:mode] == :inline
           raise ArgumentError,
             "#{name || "Handler"} declares `retries` but `mode :inline` is already set. " \
             "`retries` applies only to async handlers. " \
             "Remove `retries` or declare `mode :async`."
         end
 
-        @_event_handler_retries = { count: count, **opts }
+        set :handler, retries: { count: count, **opts }
       end
 
       def self._event_handler_retry_config
@@ -131,11 +125,7 @@ module Dex
         # an inherited retry config is dead weight — don't let introspection lie.
         return nil if _event_handler_mode == :inline
 
-        if defined?(@_event_handler_retries)
-          @_event_handler_retries
-        elsif superclass.respond_to?(:_event_handler_retry_config)
-          superclass._event_handler_retry_config
-        end
+        settings_for(:handler)[:retries]
       end
 
       def self._event_handle(event)
