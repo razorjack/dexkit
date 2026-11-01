@@ -69,10 +69,7 @@ module Dex
         end
 
         def callable(**kwargs)
-          instance = new(**kwargs)
-          ctx = Execution.new(instance)
-          layer = Layer::Guard.new
-          failures = layer.evaluate(ctx)
+          failures = Layer::Guard.new.evaluate(Execution.new(new(**kwargs)))
           if failures.empty?
             Dex::Ok.new(nil, source: self)
           else
@@ -97,14 +94,11 @@ module Dex
               raise ArgumentError,
                 "unknown guard :#{guard_name}. Declared: #{defs.map(&:name).map(&:inspect).join(", ")}"
             end
-            instance = new(**kwargs)
-            ctx = Execution.new(instance)
-            layer = Layer::Guard.new
             # A guard skipped because a `requires:` dependency failed never
             # ran, so the operation is not callable through it. Only a guard
             # that actually passed counts as callable.
-            result = layer.evaluate_all(ctx).find { |r| r[:name] == guard_name }
-            result[:passed] == true
+            results = Layer::Guard.new.evaluate_all(Execution.new(new(**kwargs)))
+            results.find { |r| r[:name] == guard_name }[:passed] == true
           else
             callable(**kwargs).ok?
           end
