@@ -26,6 +26,7 @@ module Dex
     include ActiveModel::Conversion
 
     extend Registry
+    extend Registry::Export
 
     class << self
       include ContextDSL
@@ -134,20 +135,6 @@ module Dex
 
       def to_json_schema
         Export.build_json_schema(self)
-      end
-
-      def export(format: :hash)
-        unless %i[hash json_schema].include?(format)
-          raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash, :json_schema"
-        end
-
-        sorted = registry.sort_by(&:name)
-        sorted.map do |klass|
-          case format
-          when :hash then klass.to_h
-          when :json_schema then klass.to_json_schema
-          end
-        end
       end
 
       def from_params(params, scope: nil, **overrides)

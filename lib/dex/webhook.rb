@@ -51,6 +51,7 @@ module Dex
     include TypeCoercion
 
     extend Registry
+    extend Registry::Export
 
     class << self
       alias_method :_registered_webhook_classes, :registry

@@ -18,6 +18,7 @@ module Dex
     include ContextSetup
 
     extend Registry
+    extend Registry::Export
     extend Reconstruct
 
     def self.to_h
@@ -26,20 +27,6 @@ module Dex
 
     def self.to_json_schema
       Export.build_json_schema(self)
-    end
-
-    def self.export(format: :hash)
-      unless %i[hash json_schema].include?(format)
-        raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash, :json_schema"
-      end
-
-      sorted = registry.sort_by(&:name)
-      sorted.map do |klass|
-        case format
-        when :hash then klass.to_h
-        when :json_schema then klass.to_json_schema
-        end
-      end
     end
 
     def self.validate_event_class!(klass)

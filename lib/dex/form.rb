@@ -22,6 +22,7 @@ module Dex
     include Match
 
     extend Registry
+    extend Registry::Export
 
     class << self
       def _field_registry
@@ -89,18 +90,11 @@ module Dex
         Export.build_json_schema(self)
       end
 
-      def export(format: :hash)
-        unless %i[hash json_schema].include?(format)
-          raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash, :json_schema"
-        end
+      private
 
-        sorted = registry.reject { |klass| klass._dex_nested_form? }.sort_by(&:name)
-        sorted.map do |klass|
-          case format
-          when :hash then klass.to_h
-          when :json_schema then klass.to_json_schema
-          end
-        end
+      # Nested forms are exported inside their parent, not on their own.
+      def _export_as(format, **options)
+        super unless _dex_nested_form?
       end
     end
 

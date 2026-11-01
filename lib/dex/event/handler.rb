@@ -6,6 +6,7 @@ module Dex
       include Dex::Executable
 
       extend Registry
+      extend Registry::Export
 
       def self.deregister(klass)
         if klass.respond_to?(:handled_events)
@@ -56,11 +57,10 @@ module Dex
         h
       end
 
-      def self.export(format: :hash)
-        raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash" unless format == :hash
-
-        registry.sort_by(&:name).map(&:to_h)
+      def self._export_formats
+        %i[hash]
       end
+      private_class_method :_export_formats
 
       VALID_MODES = %i[inline async].freeze
 

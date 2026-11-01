@@ -64,5 +64,31 @@ module Dex
 
       superclass.description
     end
+
+    # Registry-wide export, extended onto every registry root that exports
+    # its subclasses. Each subclass renders itself through _export_as;
+    # returning nil leaves it out.
+    module Export
+      FORMATS = %i[hash json_schema].freeze
+
+      def export(format: :hash, **options)
+        formats = _export_formats
+        unless formats.include?(format)
+          raise ArgumentError, "unknown format: #{format.inspect}. Known: #{formats.map(&:inspect).join(", ")}"
+        end
+
+        registry.sort_by(&:name).filter_map { |klass| klass.send(:_export_as, format, **options) }
+      end
+
+      private
+
+      def _export_formats
+        FORMATS
+      end
+
+      def _export_as(format, **options)
+        (format == :hash) ? to_h : to_json_schema(**options)
+      end
+    end
   end
 end

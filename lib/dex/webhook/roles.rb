@@ -17,16 +17,6 @@ module Dex
         contract.to_h
       end
 
-      def export(format: :hash, **options)
-        unless %i[hash json_schema].include?(format)
-          raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash, :json_schema"
-        end
-
-        registry.sort_by(&:name).map do |klass|
-          (format == :hash) ? klass.to_h : klass.contract.to_json_schema(**options)
-        end
-      end
-
       # === Receiving ====================================================
 
       # Never raises: every outcome — including captured exceptions —
@@ -255,6 +245,10 @@ module Dex
       end
 
       private
+
+      def _export_as(format, **options)
+        (format == :hash) ? to_h : contract.to_json_schema(**options)
+      end
 
       def _webhook_label
         name || superclass&.name || "Dex::Webhook"

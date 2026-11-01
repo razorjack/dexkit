@@ -13,6 +13,7 @@ module Dex
     include ContextSetup
 
     extend Registry
+    extend Registry::Export
 
     class << self
       def use(*)
@@ -30,20 +31,6 @@ module Dex
         )
       end
 
-      def export(format: :hash, **options)
-        unless %i[hash json_schema].include?(format)
-          raise ArgumentError, "unknown format: #{format.inspect}. Known: :hash, :json_schema"
-        end
-
-        sorted = registry.sort_by(&:name)
-        sorted.map do |klass|
-          case format
-          when :hash then klass.contract.to_h
-          when :json_schema then klass.contract.to_json_schema(**options)
-          end
-        end
-      end
-
       def call(**kwargs)
         new(**kwargs).call
       end
@@ -55,6 +42,10 @@ module Dex
       # call_serialized is provided by Dex::TypeCoercion::ClassMethods.
 
       private
+
+      def _export_as(format, **options)
+        (format == :hash) ? contract.to_h : contract.to_json_schema(**options)
+      end
 
       def _contract_params
         literal_properties.each_with_object({}) do |prop, hash|
