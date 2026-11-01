@@ -8,36 +8,26 @@ module Dex
       end
 
       def self.declared_errors(klass)
-        inherited_list(klass, :@_declared_errors).uniq
+        inherited_list(klass, :@_error_definitions).map { |entry| entry[:code] }.uniq
       end
 
-      # The declared message for a code, nearest definition winning. nil when
-      # the code was declared without a message.
+      # The message declared alongside a code (`error code, "message"` or a
+      # guard's message), nearest definition winning. nil when the code was
+      # declared without a message.
       def self.error_message(klass, code)
-        inherited_list(klass, :@_declared_error_messages) { |h| [h] }
-          .reduce({}, :merge)[code]
+        inherited_list(klass, :@_error_definitions)
+          .reverse_each
+          .find { |entry| entry[:code] == code && entry[:message] }
+          &.fetch(:message)
       end
 
       # Canonical ordering for a code's sources in the catalog.
       ERROR_SOURCE_ORDER = { declared: 0, guard: 1, rescue: 2 }.freeze
 
       # Shared registration path for `error` (source :declared) and guard
-      # auto-declaration (source :guard). Keeps the fast error!-validation
-      # ivars and the source-tagged catalog entries in sync.
+      # auto-declaration (source :guard).
       def self.register_error(klass, code, message, source:)
-        errors = klass.instance_variable_get(:@_declared_errors)
-        klass.instance_variable_set(:@_declared_errors, errors = []) unless errors
-        errors << code
-
-        if message
-          messages = klass.instance_variable_get(:@_declared_error_messages)
-          klass.instance_variable_set(:@_declared_error_messages, messages = {}) unless messages
-          messages[code] = message
-        end
-
-        definitions = klass.instance_variable_get(:@_error_definitions)
-        klass.instance_variable_set(:@_error_definitions, definitions = []) unless definitions
-        definitions << { code: code, message: message, source: source }
+        own_list(klass, :@_error_definitions) << { code: code, message: message, source: source }
       end
 
       # The complete public error catalog: every code the class can
