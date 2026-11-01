@@ -207,8 +207,10 @@ module Dex
           "outcome can no longer change. Raise an exception or handle the failure inside the callback."
       end
 
+      # snapshot is nil when call raised before taking it; an enclosing
+      # operation's queued callbacks must survive that.
       def discard_deferred_after(snapshot)
-        Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..)
+        Fiber[DEFERRED_CALLBACKS_KEY]&.slice!(snapshot..) if snapshot
       end
 
       # Deferred callbacks fire at the outermost real commit, even when this

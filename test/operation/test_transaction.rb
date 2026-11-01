@@ -322,6 +322,28 @@ class TestOperationTransaction < Minitest::Test
     assert_match(/row locks require a transaction/, error.message)
   end
 
+  def test_ref_lock_misconfiguration_keeps_outer_after_commit_callbacks
+    log = []
+    model = TestModel.create!(name: "x")
+    inner = build_operation do
+      transaction false
+      prop :record, _Ref(TestModel, lock: true)
+      define_method(:perform) { record }
+    end
+    outer = build_operation do
+      define_method(:perform) do
+        after_commit { log << :outer_committed }
+        inner.new(record: model.id).call!
+      rescue ArgumentError
+        log << :rescued
+      end
+    end
+
+    outer.new.call!
+
+    assert_equal %i[rescued outer_committed], log
+  end
+
   # after_commit
 
   def test_after_commit_runs_after_transaction_commits
