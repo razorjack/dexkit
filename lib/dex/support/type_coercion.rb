@@ -110,8 +110,6 @@ module Dex
       end
 
       def _coerce_serialized_hash(hash)
-        return hash.transform_keys(&:to_sym) unless respond_to?(:literal_properties)
-
         result = {}
         literal_properties.each do |prop|
           name = prop.name
@@ -128,8 +126,7 @@ module Dex
       # an existence oracle. Result decoding (ResultCoder) still coerces
       # refs via _coerce_value — outcomes are not input.
       def _input_ref?(type)
-        Dex::RefType.ref?(type) &&
-          respond_to?(:_resolver_coerced_refs?, true) && _resolver_coerced_refs?
+        Dex::RefType.ref?(type) && _resolver_coerced_refs?
       end
 
       # Strict variant of _coerce_serialized_hash used by the public
@@ -140,10 +137,6 @@ module Dex
       # objects raise Dex::InvalidInput, as do values the declared type
       # cannot parse (value-blind — the input value is never echoed).
       def _coerce_present_serialized(hash)
-        unless respond_to?(:literal_properties)
-          return Dex::Input.prepare(self, hash, projection: [], values: :raw)
-        end
-
         projection = literal_properties.map(&:name)
         prepared = Dex::Input.prepare(self, hash, projection: projection, values: :raw)
 
@@ -176,8 +169,6 @@ module Dex
     end
 
     def _props_as_json
-      return {} unless self.class.respond_to?(:literal_properties)
-
       result = {}
       self.class.literal_properties.each do |prop|
         value = public_send(prop.name)

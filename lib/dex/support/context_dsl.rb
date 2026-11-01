@@ -59,7 +59,7 @@ module Dex
     end
 
     def _context_prop_declared?(name)
-      respond_to?(:literal_properties) && literal_properties.any? { |p| p.name == name }
+      literal_properties.any? { |p| p.name == name }
     end
 
     def _context_field_label

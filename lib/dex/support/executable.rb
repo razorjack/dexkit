@@ -130,8 +130,6 @@ module Dex
     # frozen so a subscriber cannot turn telemetry into an accidental
     # mutation hook by poking at payload[:params] or its nested values.
     def _params_for_instrumentation
-      return {}.freeze unless self.class.respond_to?(:literal_properties)
-
       result = self.class.literal_properties.each_with_object({}) do |prop, h|
         name = prop.name
         next unless instance_variable_defined?(:"@#{name}")

@@ -20,7 +20,7 @@ module Dex
             raise ArgumentError, "Filter :#{name} is already declared."
           end
 
-          unless respond_to?(:literal_properties) && literal_properties.any? { |p| p.name == name }
+          unless literal_properties.any? { |p| p.name == name }
             raise ArgumentError, "Filter :#{name} requires a prop with the same name."
           end
 

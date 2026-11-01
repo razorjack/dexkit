@@ -59,15 +59,11 @@ module Dex
         # and the preflight answer — sharing the one instance explain
         # already built, so scoped lookups and policy calls run once.
         def authorization_info(klass, instance)
-          stance = klass.respond_to?(:authorization) ? klass.authorization : :undeclared
+          stance = klass.authorization
 
-          declarations = if klass.respond_to?(:_authorize_declarations)
-            klass._authorize_declarations.map do |declaration|
-              { kind: declaration.kind, prop: declaration.prop, action: declaration.action,
-                subject: declaration.subject, name: declaration.name }.compact
-            end
-          else
-            []
+          declarations = klass._authorize_declarations.map do |declaration|
+            { kind: declaration.kind, prop: declaration.prop, action: declaration.action,
+              subject: declaration.subject, name: declaration.name }.compact
           end
 
           checks = if instance && stance == :protected
@@ -90,7 +86,6 @@ module Dex
         end
 
         def props(klass, instance)
-          return {} unless klass.respond_to?(:literal_properties)
           return {} unless instance
 
           klass.literal_properties.each_with_object({}) do |prop, hash|
@@ -99,7 +94,7 @@ module Dex
         end
 
         def context_info(klass, instance, explicit_kwargs) # rubocop:disable Metrics/MethodLength
-          mappings = klass.respond_to?(:context_mappings) ? klass.context_mappings : {}
+          mappings = klass.context_mappings
           return { resolved: {}, mappings: {}, source: {} } if mappings.empty?
 
           ambient = Dex.context
@@ -129,8 +124,6 @@ module Dex
         end
 
         def prop_has_default?(klass, prop_name)
-          return false unless klass.respond_to?(:literal_properties)
-
           klass.literal_properties.any? { |p| p.name == prop_name && p.default? }
         end
 
@@ -150,8 +143,6 @@ module Dex
         end
 
         def callbacks(klass)
-          return { before: 0, after: 0, around: 0 } unless klass.respond_to?(:before)
-
           {
             before: Layer::Callback.list(klass, :before).size,
             after: Layer::Callback.list(klass, :after).size,

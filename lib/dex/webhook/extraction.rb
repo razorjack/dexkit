@@ -69,8 +69,6 @@ module Dex
       # Extracts and validates every declared prop from the parsed payload.
       # Returns a Symbol-keyed Hash ready for the Literal initializer.
       def extract(klass, payload)
-        return {} unless klass.respond_to?(:literal_properties)
-
         klass.literal_properties.each_with_object({}) do |prop, result|
           value = extract_prop(klass, prop, payload)
           result[prop.name] = value unless value.equal?(OMIT)

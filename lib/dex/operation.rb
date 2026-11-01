@@ -73,16 +73,12 @@ module Dex
       private
 
       def _contract_params
-        return {} unless respond_to?(:literal_properties)
-
         literal_properties.each_with_object({}) do |prop, hash|
           hash[prop.name] = prop.type
         end
       end
 
       def _contract_guards
-        return [] unless respond_to?(:guard)
-
         Layer::Guard.definitions(self).map do |g|
           { name: g.name, message: g.message, requires: g.requires }
         end

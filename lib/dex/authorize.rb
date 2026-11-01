@@ -367,7 +367,7 @@ module Dex
           raise ArgumentError,
             "authorize :#{prop} is a record-level check — subject: and as: do not apply."
         end
-        unless respond_to?(:literal_properties) && literal_properties.any? { |p| p.name == prop }
+        unless literal_properties.any? { |p| p.name == prop }
           raise ArgumentError,
             "authorize references undeclared prop :#{prop}. Declare the prop before authorize."
         end

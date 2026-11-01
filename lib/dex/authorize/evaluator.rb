@@ -20,7 +20,7 @@ module Dex
         klass = instance.class
         validate_scoped_locks!(klass)
         RefResolver.rescope!(instance)
-        return unless klass.respond_to?(:authorization) && klass.authorization == :protected
+        return unless klass.authorization == :protected
 
         evaluate!(instance, phase: phase, execution_id: execution_id)
         nil
@@ -59,7 +59,7 @@ module Dex
       # scoped locked refs were reacquired and replaced).
       def recheck_records!(instance, props:, phase: :execute, execution_id: nil)
         klass = instance.class
-        return unless klass.respond_to?(:authorization) && klass.authorization == :protected
+        return unless klass.authorization == :protected
 
         declarations = klass._authorize_declarations.select do |declaration|
           declaration.kind == :record && props.include?(declaration.prop)
@@ -174,7 +174,7 @@ module Dex
           namespace: declaration.namespace,
           policy_context: policy_context,
           prop: declaration.prop,
-          annotations: klass.respond_to?(:annotations) ? klass.annotations : {}
+          annotations: klass.annotations
         )
       end
 

@@ -46,12 +46,10 @@ module Dex
       # (:declared, :guard, :rescue). A code with conflicting static
       # messages and no explicit declared message is flagged ambiguous.
       def self.error_definitions(klass)
-        entries = inherited_list(klass, :@_error_definitions)
-        if defined?(Dex::Layer::Rescue)
-          entries += Dex::Layer::Rescue.handlers(klass).map do |handler|
+        entries = inherited_list(klass, :@_error_definitions) +
+          Rescue.handlers(klass).map do |handler|
             { code: handler[:code], message: handler[:message], source: :rescue }
           end
-        end
 
         entries.group_by { |entry| entry[:code] }.map do |code, group|
           sources = group.map { |entry| entry[:source] }.uniq.sort_by { |s| ERROR_SOURCE_ORDER.fetch(s, 99) }

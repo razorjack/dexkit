@@ -47,7 +47,8 @@ module Dex
       end
 
       def call(ctx, &next_step)
-        if declares_ref_locks?(ctx.operation.class) && !transaction_enabled?(ctx)
+        locked_refs = locked_ref_props(ctx.operation.class)
+        if locked_refs.any? && !transaction_enabled?(ctx)
           raise ArgumentError,
             "#{Layer::Result.source_label(ctx.operation.class)} declares _Ref(..., lock: true) " \
             "props but transactions are disabled - row locks require a transaction. " \
@@ -59,7 +60,7 @@ module Dex
         snapshot = Fiber[DEFERRED_CALLBACKS_KEY].length
 
         interceptor = if transaction_enabled?(ctx)
-          run_in_transaction(ctx) { next_step.call }
+          run_in_transaction(ctx, locked_refs) { next_step.call }
         else
           Dex::HaltInterceptor.new { next_step.call }
         end
@@ -86,11 +87,11 @@ module Dex
       # exception, which the adapter swallows) before the halt continues
       # up the pipeline. Returns the interceptor; the halt's value and
       # type drive what `call` does next.
-      def run_in_transaction(ctx)
+      def run_in_transaction(ctx, locked_refs)
         adapter = transaction_adapter(ctx)
         interceptor = nil
         adapter.wrap do
-          acquire_ref_locks_with_rescue(ctx)
+          acquire_ref_locks_with_rescue(ctx, locked_refs) unless locked_refs.empty?
           interceptor = Dex::HaltInterceptor.new { yield }
           raise adapter.rollback_exception_class if interceptor.error?
 
@@ -109,8 +110,8 @@ module Dex
       # leaves the transaction layer, rolling the transaction back. Rescue
       # sits below Transaction in the pipeline, so it never sees these
       # otherwise.
-      def acquire_ref_locks_with_rescue(ctx)
-        acquire_ref_locks(ctx)
+      def acquire_ref_locks_with_rescue(ctx, locked_refs)
+        acquire_ref_locks(ctx, locked_refs)
       rescue Dex::Error
         raise
       rescue => e
@@ -120,15 +121,10 @@ module Dex
         raise Layer::Rescue.convert(e, handler)
       end
 
-      def acquire_ref_locks(ctx)
+      def acquire_ref_locks(ctx, locked_refs)
         operation = ctx.operation
-        return unless operation.class.respond_to?(:literal_properties)
-
         rechecked_props = []
-        operation.class.literal_properties.each do |prop|
-          descriptor = lock_ref_in(prop.type)
-          next unless descriptor
-
+        locked_refs.each do |prop, descriptor|
           if descriptor[:ref].scope
             reacquire_scoped_locked_ref(operation, prop, descriptor)
             rechecked_props << prop.name
@@ -162,10 +158,16 @@ module Dex
         Dex::Authorize::RefResolver.relock!(operation, prop, array: descriptor[:array])
       end
 
-      def declares_ref_locks?(operation_class)
-        return false unless operation_class.respond_to?(:literal_properties)
+      # [prop, descriptor] pairs for every lock-flagged _Ref prop, in
+      # declaration order. Event::Handler also uses this layer and has no
+      # props.
+      def locked_ref_props(operation_class)
+        return [] unless operation_class.respond_to?(:literal_properties)
 
-        operation_class.literal_properties.any? { |prop| lock_ref_in(prop.type) }
+        operation_class.literal_properties.filter_map do |prop|
+          descriptor = lock_ref_in(prop.type)
+          [prop, descriptor] if descriptor
+        end
       end
 
       # Returns { array: bool, ref: RefType } when the type carries a

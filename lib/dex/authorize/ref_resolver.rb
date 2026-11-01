@@ -46,8 +46,6 @@ module Dex
       end
 
       def scoped_ref_props(klass)
-        return [] unless klass.respond_to?(:literal_properties)
-
         klass.literal_properties.select do |prop|
           Dex::RefType.ref?(prop.type) && unwrap_ref(prop.type).scope
         end

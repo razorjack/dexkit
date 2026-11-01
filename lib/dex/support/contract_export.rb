@@ -6,8 +6,8 @@ module Dex
 
     def base_hash(source, contract) # rubocop:disable Metrics/MethodLength
       h = {}
-      h[:name] = source.name if source&.name
-      desc = source&.description
+      h[:name] = source.name if source.name
+      desc = source.description
       h[:description] = desc if desc
       h[:params] = serialize_params(source, contract.params)
       h[:success] = TypeSerializer.to_string(contract.success) if contract.success
@@ -30,7 +30,7 @@ module Dex
     end
 
     def serialize_params(source, params)
-      descs = source&.respond_to?(:prop_descriptions) ? source.prop_descriptions : {}
+      descs = source.prop_descriptions
       params.each_with_object({}) do |(name, type), hash|
         entry = { type: TypeSerializer.to_string(type), required: prop_required?(source, name) }
         entry[:desc] = descs[name] if descs[name]
@@ -39,8 +39,6 @@ module Dex
     end
 
     def prop_required?(source, prop_name)
-      return true unless source&.respond_to?(:literal_properties)
-
       prop = source.literal_properties.find { |p| p.name == prop_name }
       return true unless prop
 
@@ -48,11 +46,11 @@ module Dex
     end
 
     def serialize_context(source)
-      source&.respond_to?(:context_mappings) ? source.context_mappings.presence || {} : {}
+      source.context_mappings
     end
 
     def params_schema(source, contract) # rubocop:disable Metrics/MethodLength
-      descs = source&.respond_to?(:prop_descriptions) ? source.prop_descriptions : {}
+      descs = source.prop_descriptions
       properties = {}
       required = []
 
@@ -64,8 +62,8 @@ module Dex
       end
 
       result = { "$schema": "https://json-schema.org/draft/2020-12/schema", type: "object" }
-      result[:title] = source.name if source&.name
-      desc = source&.description
+      result[:title] = source.name if source.name
+      desc = source.description
       result[:description] = desc if desc
       result[:properties] = properties unless properties.empty?
       result[:required] = required unless required.empty?
@@ -78,13 +76,13 @@ module Dex
 
       schema = TypeSerializer.to_json_schema(contract.success)
       result = { "$schema": "https://json-schema.org/draft/2020-12/schema" }
-      result[:title] = "#{source&.name} success" if source&.name
+      result[:title] = "#{source.name} success" if source.name
       result.merge(schema)
     end
 
     def errors_schema(source, contract)
       result = { "$schema": "https://json-schema.org/draft/2020-12/schema" }
-      result[:title] = "#{source&.name} errors" if source&.name
+      result[:title] = "#{source.name} errors" if source.name
       result[:type] = "object"
 
       properties = {}
@@ -104,7 +102,7 @@ module Dex
 
     def full_schema(source, contract, label:)
       result = { "$schema": "https://json-schema.org/draft/2020-12/schema" }
-      result[:title] = source.name if source&.name
+      result[:title] = source.name if source.name
       result[:description] = label
       result[:properties] = {
         params: params_schema(source, contract).except(:$schema),

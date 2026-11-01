@@ -5,9 +5,7 @@ module Dex
     module_function
 
     def serialize_props(source)
-      return {} unless source.respond_to?(:literal_properties)
-
-      descs = source.respond_to?(:prop_descriptions) ? source.prop_descriptions : {}
+      descs = source.prop_descriptions
       source.literal_properties.each_with_object({}) do |prop, hash|
         entry = { type: TypeSerializer.to_string(prop.type), required: prop.required? }
         entry[:desc] = descs[prop.name] if descs[prop.name]
@@ -16,17 +14,14 @@ module Dex
     end
 
     def build_json_schema(source)
-      descs = source.respond_to?(:prop_descriptions) ? source.prop_descriptions : {}
+      descs = source.prop_descriptions
       properties = {}
       required = []
 
-      if source.respond_to?(:literal_properties)
-        source.literal_properties.each do |prop|
-          prop_desc = descs[prop.name]
-          schema = TypeSerializer.to_json_schema(prop.type, desc: prop_desc)
-          properties[prop.name.to_s] = schema
-          required << prop.name.to_s if prop.required?
-        end
+      source.literal_properties.each do |prop|
+        schema = TypeSerializer.to_json_schema(prop.type, desc: descs[prop.name])
+        properties[prop.name.to_s] = schema
+        required << prop.name.to_s if prop.required?
       end
 
       result = { "$schema": "https://json-schema.org/draft/2020-12/schema" }
