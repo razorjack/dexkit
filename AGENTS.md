@@ -209,6 +209,7 @@ lib/
       pipeline.rb          # Dex::Pipeline (shared execution pipeline)
       executable.rb        # Dex::Executable (shared skeleton: Settings, Pipeline, use DSL; Callable + Dispatched variants)
       registry.rb          # Dex::Registry (shared subclass registry) + Registry::Export (registry-wide export)
+      description.rb       # Dex::Description (inherited class description DSL)
       type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
       props_export.rb      # Dex::PropsExport (shared props → hash and JSON Schema for Event + Query exports)
       contract_export.rb   # Dex::ContractExport (shared contract → hash and JSON Schema for Operation + Func exports)

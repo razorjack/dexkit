@@ -13,6 +13,7 @@ module Dex
   # lives in adapters like Dex::Tool.
   class Kiosk
     extend Registry
+    extend Description
 
     class << self
       # --- item DSL ---

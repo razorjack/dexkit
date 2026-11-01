@@ -19,6 +19,7 @@ module Dex
 
     extend Registry
     extend Registry::Export
+    extend Description
     extend Reconstruct
 
     def self.to_h

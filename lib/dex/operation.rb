@@ -41,6 +41,7 @@ module Dex
 
     extend Registry
     extend Registry::Export
+    extend Description
     extend Dex::Authorize::DSL
     extend Dex::Annotate
 

@@ -23,6 +23,7 @@ module Dex
 
     extend Registry
     extend Registry::Export
+    extend Description
 
     class << self
       def _field_registry

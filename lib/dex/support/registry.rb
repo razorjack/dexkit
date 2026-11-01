@@ -30,16 +30,6 @@ module Dex
       _dex_registry.clear
     end
 
-    def description(text = nil)
-      if !text.nil?
-        raise ArgumentError, "description must be a String" unless text.is_a?(String)
-
-        @_description = text
-      else
-        defined?(@_description) ? @_description : _dex_parent_description
-      end
-    end
-
     private
 
     def _dex_reachable?(klass)
@@ -56,13 +46,6 @@ module Dex
       else
         @_registry = Set.new
       end
-    end
-
-    def _dex_parent_description
-      return nil unless superclass.respond_to?(:description)
-      return nil if superclass.instance_variable_defined?(:@_registry)
-
-      superclass.description
     end
 
     # Registry-wide export, extended onto every registry root that exports

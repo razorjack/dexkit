@@ -53,6 +53,7 @@ module Dex
 
     extend Registry
     extend Registry::Export
+    extend Description
 
     class << self
       alias_method :_registered_webhook_classes, :registry

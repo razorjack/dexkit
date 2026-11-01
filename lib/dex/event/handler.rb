@@ -8,6 +8,7 @@ module Dex
 
       extend Registry
       extend Registry::Export
+      extend Description
 
       def self.deregister(klass)
         if klass.respond_to?(:handled_events)
