@@ -357,7 +357,17 @@ class TestOperationAsync < Minitest::Test
 
     op = TestNonSerOp.new(data: non_serializable_class.new)
 
-    assert_raises(ArgumentError) { op.async.call }
+    error = assert_raises(ArgumentError) { op.async.call }
+    assert_match(/TestNonSerOp cannot be enqueued: async params must be JSON-serializable/, error.message)
+    assert_match(/\(at \$\.data\)/, error.message)
+  end
+
+  def test_async_raises_for_meta_the_queue_cannot_carry
+    define_operation(:TestMetaKeyOp) { def perform = nil }
+
+    error = assert_raises(ArgumentError) { TestMetaKeyOp.new.meta(tags: { 1 => "x" }).async.call }
+    assert_match(/async meta must be JSON-serializable/, error.message)
+    assert_match(/Hash key 1 \(Integer\)/, error.message)
   end
 
   def test_async_full_round_trip

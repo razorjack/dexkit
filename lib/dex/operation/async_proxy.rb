@@ -45,15 +45,7 @@ module Dex
       end
 
       def enqueue_direct
-        job = apply_options(Operation::DirectJob)
-        payload = {
-          class_name: operation_class_name,
-          params: serialized_params,
-          trace: Dex::Trace.dump,
-          meta: serialized_meta,
-          identity: Dex::Identity.envelope
-        }
-        job = job.perform_later(**payload.compact)
+        job = enqueue(Operation::DirectJob, params: serialized_params)
         notify_enqueued(execution_id: nil, ticketed: false)
         Operation::Ticket.new(record: nil, job: job)
       end
@@ -68,15 +60,7 @@ module Dex
           status: "pending"
         )
         begin
-          job = apply_options(Operation::TicketJob)
-          payload = {
-            class_name: operation_class_name,
-            record_pk: record.id.to_s,
-            trace: Dex::Trace.dump,
-            meta: serialized_meta,
-            identity: Dex::Identity.envelope
-          }
-          job = job.perform_later(**payload.compact)
+          job = enqueue(Operation::TicketJob, record_pk: record.id.to_s)
           notify_enqueued(execution_id: ctx_id, ticketed: true)
           Operation::Ticket.new(record: record, job: job)
         rescue => e
@@ -87,6 +71,16 @@ module Dex
           end
           raise e
         end
+      end
+
+      def enqueue(job_class, **payload)
+        apply_options(job_class).perform_later(**{
+          class_name: operation_class_name,
+          **payload,
+          trace: Dex::Trace.dump,
+          meta: serialized_meta,
+          identity: Dex::Identity.envelope
+        }.compact)
       end
 
       # Enqueuing is the only observable moment for fire-and-forget async
@@ -178,40 +172,26 @@ module Dex
       def operation_class_name = @operation.class.name
 
       def serialized_params
-        @serialized_params ||= begin
-          hash = @operation._props_as_json
-          validate_serializable!(hash)
-          hash
-        end
+        @serialized_params ||= validate_serializable!(@operation._props_as_json, "params")
       end
 
       def serialized_meta
         meta = @operation.instance_variable_defined?(:@_dex_meta) ? @operation.instance_variable_get(:@_dex_meta) : nil
         return nil unless meta&.any?
 
-        validate_serializable!(meta, path: "meta")
-        meta
+        validate_serializable!(meta, "meta")
       end
 
-      def validate_serializable!(hash, path: "")
-        hash.each do |key, value|
-          validate_serializable_value!(value, path.empty? ? key.to_s : "#{path}.#{key}")
-        end
-      end
-
-      def validate_serializable_value!(value, path)
-        case value
-        when String, Symbol, Integer, Float, NilClass, TrueClass, FalseClass
-          # JSON-safe as-is
-        when Hash
-          value.each { |key, nested| validate_serializable_value!(nested, "#{path}.#{key}") }
-        when Array
-          value.each_with_index { |item, index| validate_serializable_value!(item, "#{path}.#{index}") }
-        else
-          raise ArgumentError,
-            "Param '#{path}' (#{value.class}) is not JSON-serializable. " \
-            "Async operations require all params to be serializable."
-        end
+      # The job payload crosses a queue, so it must be strict JSON data.
+      # The original hash is enqueued, not Strict's normalized copy, so
+      # Symbol keys in meta survive the round trip.
+      def validate_serializable!(hash, label)
+        Dex::Wire::Strict.call(hash)
+        hash
+      rescue Dex::Wire::UnsafeValue => e
+        raise ArgumentError,
+          "#{Dex.label(@operation.class)} cannot be enqueued: async #{label} must be JSON-serializable. " \
+          "#{e.message}"
       end
     end
   end
