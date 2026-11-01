@@ -63,7 +63,7 @@ module Dex
     def self.publish(caused_by: nil, **kwargs)
       if caused_by && !caused_by.is_a?(Dex::Event)
         raise ArgumentError,
-          "#{name || self}.publish expects caused_by: to be a Dex::Event, " \
+          "#{Dex.label(self)}.publish expects caused_by: to be a Dex::Event, " \
           "got #{caused_by.inspect} (#{caused_by.class})"
       end
 

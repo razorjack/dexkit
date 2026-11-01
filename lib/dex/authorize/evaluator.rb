@@ -37,7 +37,7 @@ module Dex
         entry = klass.pipeline.layers.find { |candidate| candidate.name == :transaction }
         unless entry && entry.layer.equal?(Dex::Layer::Transaction)
           raise ArgumentError,
-            "#{Authorize.source_label(klass)} declares _Ref(scope: :authorized, lock: true) props, " \
+            "#{Dex.label(klass)} declares _Ref(scope: :authorized, lock: true) props, " \
             "which are reacquired under lock inside the canonical Dex::Layer::Transaction — but the " \
             "pipeline has #{entry ? "a replacement :transaction layer (#{entry.layer})" : "no :transaction layer"}. " \
             "Restore Layer::Transaction or drop lock: true."
@@ -50,7 +50,7 @@ module Dex
         return if settings.fetch(:enabled, true) && adapter
 
         raise ArgumentError,
-          "#{Authorize.source_label(klass)} declares _Ref(scope: :authorized, lock: true) props, " \
+          "#{Dex.label(klass)} declares _Ref(scope: :authorized, lock: true) props, " \
           "but transactions are #{adapter ? "disabled (transaction false)" : "unavailable (no adapter)"}. " \
           "Under-lock reacquisition needs an open transaction — enable it or drop lock: true."
       end
@@ -150,7 +150,7 @@ module Dex
         bridge = Authorize.bridge_for(klass)
         unless bridge
           raise EvaluationError,
-            "#{Authorize.source_label(klass)} declares authorize checks but no bridge is configured. " \
+            "#{Dex.label(klass)} declares authorize checks but no bridge is configured. " \
             "Set config.authorize_with (e.g. Dex::Authorize::Pundit.new) or declare authorize_with " \
             "on the class."
         end
@@ -202,19 +202,19 @@ module Dex
         rescue => e
           raise EvaluationError,
             "authorize block#{" :#{declaration.name}" if declaration.name} on " \
-            "#{Authorize.source_label(instance.class)} raised #{e.class}: #{e.message}"
+            "#{Dex.label(instance.class)} raised #{e.class}: #{e.message}"
         end
 
         if result.is_a?(Dex::Halt)
           raise EvaluationError,
             "authorize block#{" :#{declaration.name}" if declaration.name} on " \
-            "#{Authorize.source_label(instance.class)} called error!/success!. " \
+            "#{Dex.label(instance.class)} called error!/success!. " \
             "Authorization blocks must return exactly true or false."
         end
         unless result == true || result == false
           raise EvaluationError,
             "authorize block#{" :#{declaration.name}" if declaration.name} on " \
-            "#{Authorize.source_label(instance.class)} must return exactly true or false, " \
+            "#{Dex.label(instance.class)} must return exactly true or false, " \
             "got #{result.inspect}."
         end
 

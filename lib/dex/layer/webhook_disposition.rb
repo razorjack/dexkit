@@ -28,7 +28,7 @@ module Dex
         def reply!(json: nil, body: nil, content_type: nil)
           if self.class._webhook_mode == :async
             raise ArgumentError,
-              "#{Layer::Result.source_label(self.class)} called reply! but is `mode :async` - " \
+              "#{Dex.label(self.class)} called reply! but is `mode :async` - " \
               "the response already went out at 202 before the worker ran. " \
               "Handshake webhooks are `mode :inline`."
           end
@@ -56,7 +56,7 @@ module Dex
       def self.validate_code!(webhook, code, bang:, dsl:, kind:)
         unless code.is_a?(Symbol)
           raise ArgumentError,
-            "#{Layer::Result.source_label(webhook.class)} called #{bang} with #{code.inspect} " \
+            "#{Dex.label(webhook.class)} called #{bang} with #{code.inspect} " \
             "(#{code.class}). Codes must be Symbols, e.g. #{bang}(:#{(kind == :discard) ? "already_processed" : "upstream_down"})."
         end
 
@@ -64,7 +64,7 @@ module Dex
         return if declared.include?(code)
 
         raise ArgumentError,
-          "#{Layer::Result.source_label(webhook.class)} called #{bang} with undeclared code " \
+          "#{Dex.label(webhook.class)} called #{bang} with undeclared code " \
           "#{code.inspect}. Declared #{dsl} codes: #{declared.inspect}. " \
           "Declare it with `#{dsl} #{code.inspect}` or use a declared code."
       end
@@ -77,7 +77,7 @@ module Dex
           halt = interceptor.halt
           unless halt.is_a?(Dex::Webhook::Halt) && halt.webhook.equal?(webhook)
             raise ArgumentError,
-              "#{Layer::Result.source_label(webhook.class)} intercepted a halt that was not " \
+              "#{Dex.label(webhook.class)} intercepted a halt that was not " \
               "thrown by this webhook's discard!/fail!/reply!. Webhooks declare a delivery's " \
               "fate only through their own disposition methods."
           end
@@ -89,7 +89,7 @@ module Dex
         result = interceptor.result
         if result.is_a?(Dex::Err)
           raise ArgumentError,
-            "#{Layer::Result.source_label(webhook.class)}#perform returned a Dex::Err " \
+            "#{Dex.label(webhook.class)}#perform returned a Dex::Err " \
             "(code #{result.error.code.inspect}) - an ignored failed result would be acked " \
             "as handled and the delivery lost. Use call! so failures propagate, or handle " \
             "the result explicitly (fail!/discard!)."

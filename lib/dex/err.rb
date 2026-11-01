@@ -28,7 +28,7 @@ module Dex
     end
 
     def inspect
-      label = @source ? (@source.name || @source.superclass&.name || "Anonymous") : nil
+      label = @source && Dex.label(@source)
       parts = [":#{@error.code}"]
       parts << @error.message.inspect if @error.message != @error.code.to_s
       parts << "details: #{@error.details.inspect}" if @error.details

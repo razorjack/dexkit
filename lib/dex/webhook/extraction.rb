@@ -89,7 +89,7 @@ module Dex
           return OMIT if prop.default?
 
           raise Dex::InvalidInput.new(
-            "#{label(klass)} requires prop :#{prop.name} at #{render_path(segments)}, " \
+            "#{Dex.label(klass)} requires prop :#{prop.name} at #{render_path(segments)}, " \
             "but the payload has no value there.",
             path: render_path(segments), expected: Dex::TypeSerializer.to_string(prop.type)
           )
@@ -135,7 +135,7 @@ module Dex
           # the receipt would echo payload values and turn a permanently
           # bad payload into an endlessly retried 500.
           raise Dex::InvalidInput.new(
-            "#{label(klass)} could not coerce prop :#{prop.name} at #{render_path(segments)}. " \
+            "#{Dex.label(klass)} could not coerce prop :#{prop.name} at #{render_path(segments)}. " \
             "Expected #{Dex::TypeSerializer.to_string(prop.type)}.",
             path: render_path(segments), expected: Dex::TypeSerializer.to_string(prop.type)
           )
@@ -169,7 +169,7 @@ module Dex
         return if prop.type === value
 
         raise Dex::InvalidInput.new(
-          "#{label(klass)} prop :#{prop.name} at #{render_path(segments)} does not match its " \
+          "#{Dex.label(klass)} prop :#{prop.name} at #{render_path(segments)} does not match its " \
           "declared type. Expected #{Dex::TypeSerializer.to_string(prop.type)}.",
           path: render_path(segments), expected: Dex::TypeSerializer.to_string(prop.type)
         )
@@ -179,10 +179,6 @@ module Dex
         segments.reduce(+"$") do |path, segment|
           path << (segment.is_a?(Integer) ? "[#{segment}]" : ".#{segment}")
         end
-      end
-
-      def label(klass)
-        klass.name || klass.superclass&.name || "Dex::Webhook"
       end
     end
   end

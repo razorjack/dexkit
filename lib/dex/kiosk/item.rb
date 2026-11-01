@@ -85,14 +85,14 @@ module Dex
         return if source.is_a?(Class) && source < base
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} #{label} expects a #{base} subclass, got #{source.inspect}."
+          "#{Dex.label(kiosk)} #{label} expects a #{base} subclass, got #{source.inspect}."
       end
 
       def external_name(kiosk, source, as)
         if as.nil?
           if kiosk.name
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} items require as: — the stable external name is part " \
+              "#{Dex.label(kiosk)} items require as: — the stable external name is part " \
               "of the projection (e.g. as: \"cancel_order\")."
           end
 
@@ -101,7 +101,7 @@ module Dex
 
         unless as.is_a?(String) && !as.strip.empty?
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} as: must be a non-blank String, got #{as.inspect}."
+            "#{Dex.label(kiosk)} as: must be a non-blank String, got #{as.inspect}."
         end
 
         as
@@ -118,7 +118,7 @@ module Dex
         return unless source.authorization == :undeclared
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} cannot expose #{source.name || source} — it has no " \
+          "#{Dex.label(kiosk)} cannot expose #{Dex.label(source)} — it has no " \
           "authorization stance. Declare authorize checks (:protected) or authorize false " \
           "(:open) on the operation."
       end
@@ -132,14 +132,14 @@ module Dex
         when :authorized
           if kind == :query
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect}: visible: :authorized applies to " \
+              "#{Dex.label(kiosk)} item #{name.inspect}: visible: :authorized applies to " \
               "operations only — queries have no targetless authorize declaration. Use " \
               "visible: { subject:, to: } or a lambda."
           end
           targetless = source._authorize_declarations.any? { |d| d.kind == :class }
           unless targetless
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect}: visible: :authorized requires a " \
+              "#{Dex.label(kiosk)} item #{name.inspect}: visible: :authorized requires a " \
               "targetless authorize declaration on #{source.name || source} (authorize or " \
               "authorize subject: X, to: :y) — record-level declarations cannot be evaluated " \
               "before params exist."
@@ -150,13 +150,13 @@ module Dex
           action = visible[:to]
           unless (visible.keys - %i[subject to]).empty? && subject && action
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect}: visible: with a Hash takes exactly " \
+              "#{Dex.label(kiosk)} item #{name.inspect}: visible: with a Hash takes exactly " \
               "subject: and to:, got #{visible.inspect}."
           end
           { subject: subject, to: Dex::Authorize.normalize_action(action, "visible:") }
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} requires visible: — true, a lambda, " \
+            "#{Dex.label(kiosk)} item #{name.inspect} requires visible: — true, a lambda, " \
             ":authorized, or { subject:, to: }. Visibility is part of the projection; there is " \
             "no default."
         end
@@ -173,19 +173,19 @@ module Dex
           params
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} requires params: — an allowlist of " \
+            "#{Dex.label(kiosk)} item #{name.inspect} requires params: — an allowlist of " \
             "prop names or :all. The input projection is explicit; there is no default."
         end
 
         projection.each do |prop|
           unless all_props.include?(prop)
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect} projects undeclared prop " \
+              "#{Dex.label(kiosk)} item #{name.inspect} projects undeclared prop " \
               ":#{prop}. Declared props: #{all_props.map(&:inspect).join(", ")}."
           end
           if context_props.include?(prop)
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect} projects context-mapped prop " \
+              "#{Dex.label(kiosk)} item #{name.inspect} projects context-mapped prop " \
               ":#{prop}. Context props carry ambient identity values — external input can " \
               "never supply them."
           end
@@ -194,7 +194,7 @@ module Dex
         missing = required_props(source, context_props) - projection
         unless missing.empty?
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} params: omits required prop(s) " \
+            "#{Dex.label(kiosk)} item #{name.inspect} params: omits required prop(s) " \
             "#{missing.map(&:inspect).join(", ")} — the item could never execute. Project them " \
             "or make them optional."
         end
@@ -223,7 +223,7 @@ module Dex
           next if ref.scope
 
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} projects unscoped ref prop " \
+            "#{Dex.label(kiosk)} item #{name.inspect} projects unscoped ref prop " \
             ":#{prop.name} — external IDs would resolve through a global #{ref.model_class}.find. " \
             "Use _Ref(#{ref.model_class}, scope: :authorized) or opt out loudly with " \
             "unscoped_refs: :allow."
@@ -240,7 +240,7 @@ module Dex
           params
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} requires params: — the complete " \
+            "#{Dex.label(kiosk)} item #{name.inspect} requires params: — the complete " \
             "external input projection (an Array of query prop names, or :all)."
         end
 
@@ -248,7 +248,7 @@ module Dex
           next if allowed.include?(prop)
 
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} projects #{prop.inspect}, which is " \
+            "#{Dex.label(kiosk)} item #{name.inspect} projects #{prop.inspect}, which is " \
             "not an exposable query prop (ref-backed and context-mapped props are never " \
             "external input). Exposable: #{allowed.map(&:inspect).join(", ")}."
         end
@@ -263,7 +263,7 @@ module Dex
         return if source._scope_block
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect}: #{source.name || source} has no " \
+          "#{Dex.label(kiosk)} item #{name.inspect}: #{source.name || source} has no " \
           "scope block, so it can never resolve. Declare `scope { Model.all }` on the query " \
           "class — the item's scope: narrows it, it does not replace it."
       end
@@ -273,7 +273,7 @@ module Dex
         when :authorized
           unless subject.is_a?(Class)
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect}: scope: :authorized requires an " \
+              "#{Dex.label(kiosk)} item #{name.inspect}: scope: :authorized requires an " \
               "explicit subject: model class for the bridge's scope request."
           end
           :authorized
@@ -281,7 +281,7 @@ module Dex
           scope
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} requires scope: — :authorized " \
+            "#{Dex.label(kiosk)} item #{name.inspect} requires scope: — :authorized " \
             "(with subject:) or a lambda returning a relation. Queries never run unscoped."
         end
       end
@@ -294,7 +294,7 @@ module Dex
           next if declared.include?(sort)
 
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} only_sorts: includes unknown sort " \
+            "#{Dex.label(kiosk)} item #{name.inspect} only_sorts: includes unknown sort " \
             "#{sort.inspect}. Declared sorts: #{declared.map(&:inspect).join(", ")}."
         end
         only_sorts.map(&:to_sym).freeze
@@ -303,13 +303,13 @@ module Dex
       def validate_pagination!(kiosk, name, limit, max_offset)
         unless limit.is_a?(Integer) && limit >= 1
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} limit: must be a positive Integer, " \
+            "#{Dex.label(kiosk)} item #{name.inspect} limit: must be a positive Integer, " \
             "got #{limit.inspect}."
         end
         return if max_offset.is_a?(Integer) && max_offset >= 0
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect} max_offset: must be a non-negative " \
+          "#{Dex.label(kiosk)} item #{name.inspect} max_offset: must be a non-negative " \
           "Integer, got #{max_offset.inspect}."
       end
 
@@ -317,7 +317,7 @@ module Dex
         return serialize if serialize == :value || serialize.respond_to?(:call)
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect} requires serialize: — a lambda " \
+          "#{Dex.label(kiosk)} item #{name.inspect} requires serialize: — a lambda " \
           "projecting the result, or :value to pass it through. Output projection is explicit; " \
           "there is no default."
       end
@@ -335,7 +335,7 @@ module Dex
           end.freeze
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} requires errors: — the public error " \
+            "#{Dex.label(kiosk)} item #{name.inspect} requires errors: — the public error " \
             "projection ({ code => message } or :all). Runtime error! messages are never " \
             "exposed by default."
         end
@@ -347,7 +347,7 @@ module Dex
           validate_reserved_code!(kiosk, name, code)
           if definition[:message].nil? || definition[:ambiguous]
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect} declares errors: :all, but code " \
+              "#{Dex.label(kiosk)} item #{name.inspect} declares errors: :all, but code " \
               "#{code.inspect} has #{definition[:ambiguous] ? "conflicting static messages" : "no static message"}. " \
               "errors: :all requires one unambiguous static message per code — declare it with " \
               "`error #{code.inspect}, \"...\"` or project the code explicitly."
@@ -361,7 +361,7 @@ module Dex
         return if catalog.any? { |definition| definition[:code] == code }
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect} projects unknown error code " \
+          "#{Dex.label(kiosk)} item #{name.inspect} projects unknown error code " \
           "#{code.inspect}. The operation's catalog: #{catalog.map { |d| d[:code].inspect }.join(", ")}."
       end
 
@@ -369,7 +369,7 @@ module Dex
         return unless RESERVED_CODES.include?(code)
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect} projects #{code.inspect}, a reserved " \
+          "#{Dex.label(kiosk)} item #{name.inspect} projects #{code.inspect}, a reserved " \
           "protocol code (#{RESERVED_CODES.map(&:inspect).join(", ")}). Rename the business error."
       end
 
@@ -384,13 +384,13 @@ module Dex
             (details.nil? || details.respond_to?(:call))
           unless valid
             raise ArgumentError,
-              "#{kiosk_label(kiosk)} item #{name.inspect} error #{code.inspect} projection " \
+              "#{Dex.label(kiosk)} item #{name.inspect} error #{code.inspect} projection " \
               "takes message: (String) and optional details: (lambda), got #{projection.inspect}."
           end
           { message: message, details: details }.compact
         else
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} error #{code.inspect} must project " \
+            "#{Dex.label(kiosk)} item #{name.inspect} error #{code.inspect} must project " \
             "a String message or { message:, details: }, got #{projection.inspect}."
         end
       end
@@ -400,7 +400,7 @@ module Dex
         return returns if returns.respond_to?(:===)
 
         raise ArgumentError,
-          "#{kiosk_label(kiosk)} item #{name.inspect} returns: must be a Dex/Literal type " \
+          "#{Dex.label(kiosk)} item #{name.inspect} returns: must be a Dex/Literal type " \
           "(anything implementing ===), got #{returns.inspect}."
       end
 
@@ -411,14 +411,10 @@ module Dex
           Dex::Wire::Strict.call(annotations)
         rescue Dex::Wire::UnsafeValue => e
           raise ArgumentError,
-            "#{kiosk_label(kiosk)} item #{name.inspect} annotations: must be JSON-safe: #{e.message}"
+            "#{Dex.label(kiosk)} item #{name.inspect} annotations: must be JSON-safe: #{e.message}"
         end
         symbolized = normalized.to_h { |key, value| [key.to_sym, value] }
         Dex::Authorize.deep_freeze(symbolized)
-      end
-
-      def kiosk_label(kiosk)
-        kiosk.name || "Dex::Kiosk"
       end
     end
   end

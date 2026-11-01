@@ -88,6 +88,18 @@ class TestOperationResult < Minitest::Test
     assert_match(/Declared codes: \[:not_found\]/, err.message)
   end
 
+  def test_error_messages_name_anonymous_classes_by_nearest_named_ancestor
+    base = define_operation(:LabelBaseOp) { error :not_found }
+    op = Class.new(Class.new(base)) do
+      def perform
+        error!(:surprise)
+      end
+    end
+
+    err = assert_raises(ArgumentError) { op.new.call! }
+    assert_match(/\ALabelBaseOp called error! with undeclared code/, err.message)
+  end
+
   def test_error_bang_accepts_any_code_without_declaration
     op = build_operation do
       def perform

@@ -32,7 +32,7 @@ module Dex
           # run, and a declaration the runtime silently ignores would be
           # a security lie.
           raise ArgumentError,
-            "#{_webhook_label} declares `verify` under the #{dispatcher.name} dispatcher. " \
+            "#{Dex.label(self)} declares `verify` under the #{dispatcher.name} dispatcher. " \
             "Verification runs on #{dispatcher.name}'s endpoint before routing, so a " \
             "verifier here can never run — declare it on #{dispatcher.name}."
         end
@@ -74,17 +74,17 @@ module Dex
 
         if _webhook_own_on_values.any?
           raise ArgumentError,
-            "#{_webhook_label} declares both `on` and `route`. A class either dispatches " \
+            "#{Dex.label(self)} declares both `on` and `route`. A class either dispatches " \
             "deliveries (route) or handles one event (on) — never both."
         end
         if @_webhook_abstract
           raise ArgumentError,
-            "#{_webhook_label} declares both `abstract` and `route`. A dispatcher owns an " \
+            "#{Dex.label(self)} declares both `abstract` and `route`. A dispatcher owns an " \
             "endpoint; abstract marks a shared base that owns nothing."
         end
         if (nested = _webhook_dispatcher_ancestor)
           raise ArgumentError,
-            "#{_webhook_label} declares `route` under the #{nested.name} dispatcher. " \
+            "#{Dex.label(self)} declares `route` under the #{nested.name} dispatcher. " \
             "Nested dispatchers are not supported — each dispatcher inherits from " \
             "Dex::Webhook (or an abstract base) directly."
         end
@@ -97,9 +97,9 @@ module Dex
             .map { |(klass, dsls)| "#{klass.name} (#{dsls.map { |d| "`#{d}`" }.join(", ")})" }
             .sort.join(", ")
           raise ArgumentError,
-            "#{_webhook_label} declares `route`, but #{detail} beneath it declare(s) envelope " \
+            "#{Dex.label(self)} declares `route`, but #{detail} beneath it declare(s) envelope " \
             "DSL that resolves on the dispatcher's endpoint before routing, so it could never " \
-            "run — move it to #{_webhook_label}."
+            "run — move it to #{Dex.label(self)}."
         end
 
         @_webhook_route = block
@@ -117,12 +117,12 @@ module Dex
         end
         if defined?(@_webhook_route) && @_webhook_route
           raise ArgumentError,
-            "#{_webhook_label} declares both `route` and `on`. A class either dispatches " \
+            "#{Dex.label(self)} declares both `route` and `on`. A class either dispatches " \
             "deliveries (route) or handles one event (on) — never both."
         end
         if @_webhook_abstract
           raise ArgumentError,
-            "#{_webhook_label} declares both `abstract` and `on`. Remove one — abstract " \
+            "#{Dex.label(self)} declares both `abstract` and `on`. Remove one — abstract " \
             "marks a shared base that never answers for events itself."
         end
 
@@ -134,7 +134,7 @@ module Dex
       def abstract
         if _webhook_own_on_values.any? || (defined?(@_webhook_route) && @_webhook_route)
           raise ArgumentError,
-            "#{_webhook_label} declares `abstract` alongside `on`/`route`. Abstract marks a " \
+            "#{Dex.label(self)} declares `abstract` alongside `on`/`route`. Abstract marks a " \
             "shared base that neither dispatches nor handles — remove the other declaration."
         end
 
@@ -221,12 +221,12 @@ module Dex
 
       def mode(name, queue: nil)
         Event::Handler.validate_mode!(name,
-          subject: "#{_webhook_label} mode",
+          subject: "#{Dex.label(self)} mode",
           inline_alternative: "declare `mode :inline` to handle deliveries in the request")
 
         if name == :inline && defined?(@_webhook_retries) && @_webhook_retries
           raise ArgumentError,
-            "#{_webhook_label} declares `mode :inline` but `retries` is already set. " \
+            "#{Dex.label(self)} declares `mode :inline` but `retries` is already set. " \
             "`retries` applies only to async webhooks. Remove `retries` or declare `mode :async`."
         end
 
@@ -258,7 +258,7 @@ module Dex
 
         if defined?(@_webhook_mode) && @_webhook_mode == :inline
           raise ArgumentError,
-            "#{_webhook_label} declares `retries` but `mode :inline` is already set. " \
+            "#{Dex.label(self)} declares `retries` but `mode :inline` is already set. " \
             "`retries` applies only to async webhooks. Remove `retries` or declare `mode :async`."
         end
 
@@ -303,7 +303,7 @@ module Dex
         return unless dispatcher
 
         raise ArgumentError,
-          "#{_webhook_label} declares `#{dsl}` under the #{dispatcher.name} dispatcher. " \
+          "#{Dex.label(self)} declares `#{dsl}` under the #{dispatcher.name} dispatcher. " \
           "`#{dsl}` resolves on #{dispatcher.name}'s endpoint before routing, so this " \
           "declaration can never take effect — declare it on #{dispatcher.name}."
       end

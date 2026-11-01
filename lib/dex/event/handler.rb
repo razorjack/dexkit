@@ -82,12 +82,12 @@ module Dex
 
       def self.mode(name)
         validate_mode!(name,
-          subject: "#{self.name || "Handler"} mode",
+          subject: "#{Dex.label(self)} mode",
           inline_alternative: "declare `mode :inline` to run the handler in the publisher's call stack")
 
         if name == :inline && _own_settings(:handler).key?(:retries)
           raise ArgumentError,
-            "#{self.name || "Handler"} declares `mode :inline` but `retries` is already set. " \
+            "#{Dex.label(self)} declares `mode :inline` but `retries` is already set. " \
             "`retries` applies only to async handlers. " \
             "Remove `retries` or declare `mode :async`."
         end
@@ -112,7 +112,7 @@ module Dex
 
         if _own_settings(:handler)[:mode] == :inline
           raise ArgumentError,
-            "#{name || "Handler"} declares `retries` but `mode :inline` is already set. " \
+            "#{Dex.label(self)} declares `retries` but `mode :inline` is already set. " \
             "`retries` applies only to async handlers. " \
             "Remove `retries` or declare `mode :async`."
         end
@@ -175,7 +175,7 @@ module Dex
         super
 
         if method_name == :call || method_name == :call!
-          raise ArgumentError, "#{name || "Handler"} must not define ##{method_name} — define #perform instead"
+          raise ArgumentError, "#{Dex.label(self)} must not define ##{method_name} — define #perform instead"
         end
 
         private :perform if method_name == :perform

@@ -400,26 +400,22 @@ module Dex
       def _authorize_duplicate_message(declaration)
         case declaration.kind
         when :record
-          "#{Authorize.source_label(self)} already declares authorize :#{declaration.prop}" \
+          "#{Dex.label(self)} already declares authorize :#{declaration.prop}" \
             "#{" to: :#{declaration.action}" if declaration.action}. " \
             "A prop+action pair can only be declared once per class; subclasses may redeclare it to override."
         when :class
-          "#{Authorize.source_label(self)} already declares this targetless authorize. " \
+          "#{Dex.label(self)} already declares this targetless authorize. " \
             "Declare each subject+action pair once per class."
         when :block
           if declaration.name
-            "#{Authorize.source_label(self)} already declares authorize as: :#{declaration.name}. " \
+            "#{Dex.label(self)} already declares authorize as: :#{declaration.name}. " \
               "Block names must be unique within a class; subclasses may redeclare them to override."
           else
-            "#{Authorize.source_label(self)} already declares an unnamed authorize block. " \
+            "#{Dex.label(self)} already declares an unnamed authorize block. " \
               "Name additional blocks with authorize as: :name."
           end
         end
       end
-    end
-
-    def self.source_label(klass)
-      klass.name || klass.superclass&.name || "Anonymous"
     end
 
     # Included into Dex::Operation: wires the executor-owned evaluator into

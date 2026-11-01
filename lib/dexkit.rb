@@ -204,6 +204,14 @@ module Dex
   end
 
   class << self
+    # Class name for error messages. An anonymous class (Class.new(Base),
+    # test helpers) reads as its nearest named ancestor.
+    def label(klass)
+      named = klass
+      named = named.superclass while named.name.nil?
+      named.name
+    end
+
     def warn(message)
       if defined?(Rails) && Rails.respond_to?(:logger) && Rails.logger
         Rails.logger.warn("[Dex] #{message}")

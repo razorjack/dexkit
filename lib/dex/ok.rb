@@ -28,7 +28,7 @@ module Dex
     end
 
     def inspect
-      label = @source ? (@source.name || @source.superclass&.name || "Anonymous") : nil
+      label = @source && Dex.label(@source)
       value_str = @value.respond_to?(:inspect) ? @value.inspect : @value.to_s
 
       if label

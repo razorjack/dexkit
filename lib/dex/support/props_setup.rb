@@ -115,7 +115,7 @@ module Dex
         raise ArgumentError,
           "Property :#{name} uses _Ref(lock: true), which is only supported on " \
           "Dex::Operation props - row locks are acquired when the operation's " \
-          "transaction opens, and #{self.name || self} has no transaction pipeline."
+          "transaction opens, and #{Dex.label(self)} has no transaction pipeline."
       end
 
       def _locked_ref_type?(type)
@@ -148,7 +148,7 @@ module Dex
           raise ArgumentError,
             "Property :#{name} uses _Ref(scope: :authorized), which is only supported on " \
             "Dex::Operation props — scoped resolution runs through the authorization evaluator, " \
-            "and #{self.name || self} has no evaluator."
+            "and #{Dex.label(self)} has no evaluator."
         end
 
         if block

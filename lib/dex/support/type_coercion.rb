@@ -158,7 +158,7 @@ module Dex
       rescue ArgumentError, TypeError
         expected = Dex::TypeSerializer.to_string(prop.type)
         raise Dex::InvalidInput.new(
-          "#{name || self} received an invalid value for :#{prop.name}. Expected #{expected}.",
+          "#{Dex.label(self)} received an invalid value for :#{prop.name}. Expected #{expected}.",
           path: "$.#{prop.name}", expected: expected
         )
       end

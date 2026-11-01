@@ -44,33 +44,33 @@ module Dex
         if !_webhook_endpoint_owner? && !(_webhook_role == :undeclared && !_webhook_dispatcher_ancestor)
           owner = _webhook_endpoint_class
           raise ArgumentError,
-            "#{_webhook_label} does not own an endpoint" \
+            "#{Dex.label(self)} does not own an endpoint" \
             "#{" — deliveries for it enter through #{owner.name}" if owner}. " \
             "Mount the class that declares `route` (or a single-webhook class with its " \
             "own `verify`)."
         end
         unless _webhook_source
           raise ArgumentError,
-            "#{_webhook_label} owns an endpoint but declares no source. " \
+            "#{Dex.label(self)} owns an endpoint but declares no source. " \
             "Declare `source :provider` — it names the default actor, dedup namespace, " \
             "and instrumentation payloads."
         end
         unless _webhook_verify
           raise ArgumentError,
-            "#{_webhook_label} owns an endpoint but declares no verify. Verification is " \
+            "#{Dex.label(self)} owns an endpoint but declares no verify. Verification is " \
             "required — declare a verify block wiring your provider's signature check, or " \
             "`verify false` if the endpoint is genuinely secured elsewhere (mTLS, private " \
             "network, gateway-verified)."
         end
         unless _webhook_dedup
           raise ArgumentError,
-            "#{_webhook_label} owns an endpoint but declares no dedup stance. Providers " \
+            "#{Dex.label(self)} owns an endpoint but declares no dedup stance. Providers " \
             "deliver at-least-once — declare `dedup { payload[\"id\"] }` backed by the " \
             "delivery store, or `dedup false` to opt out of delivery deduplication explicitly."
         end
         if _webhook_dedup[:kind] == :block && Dex.configuration.webhook_store.nil?
           raise ArgumentError,
-            "#{_webhook_label} declares `dedup` but no webhook_store is configured. " \
+            "#{Dex.label(self)} declares `dedup` but no webhook_store is configured. " \
             "The dedup protocol needs the WebhookDelivery store — run " \
             "`bin/rails generate dex:webhook #{_webhook_source || "<provider>"}` and set " \
             "Dex.configuration.webhook_store to the generated model."
@@ -92,7 +92,7 @@ module Dex
         return if Dex.configuration.webhook_store
 
         raise ArgumentError,
-          "#{_webhook_label} declares `mode :async` but no webhook_store is configured. " \
+          "#{Dex.label(self)} declares `mode :async` but no webhook_store is configured. " \
           "Async delivery is durability-first: the claim + snapshot row is the outbox. " \
           "Run `bin/rails generate dex:webhook #{_webhook_source || "<provider>"}` and set " \
           "Dex.configuration.webhook_store to the generated model."
@@ -220,7 +220,7 @@ module Dex
         return if Dex.configuration.principal_loader
 
         raise ArgumentError,
-          "#{_webhook_label} declares a custom `actor` with `mode :async`, but no " \
+          "#{Dex.label(self)} declares a custom `actor` with `mode :async`, but no " \
           "principal_loader is configured. Async custom actors are restored through " \
           "Dex.configuration.principal_loader on the worker — configure it, or drop the " \
           "custom actor to use the default webhook:<source> actor."
@@ -248,10 +248,6 @@ module Dex
 
       def _export_as(format, **options)
         (format == :hash) ? to_h : contract.to_json_schema(**options)
-      end
-
-      def _webhook_label
-        name || superclass&.name || "Dex::Webhook"
       end
 
       def _webhook_ancestry

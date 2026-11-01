@@ -135,7 +135,7 @@ module Dex
         return unless scheduled_at && scheduled_in
 
         raise ArgumentError,
-          "async schedule conflict for #{@operation.class.name || @operation.class}: " \
+          "async schedule conflict for #{Dex.label(@operation.class)}: " \
           "both in: and at: are set (class-level async defaults merge with runtime options). " \
           "Use only one; pass in: nil (or at: nil) to clear the class-level default."
       end

@@ -29,7 +29,7 @@ module Dex
       def remove(name)
         unless _effective_items.key?(name.to_s)
           raise ArgumentError,
-            "#{self.name || "Dex::Kiosk"} cannot remove #{name.inspect} — no item with that " \
+            "#{Dex.label(self)} cannot remove #{name.inspect} — no item with that " \
             "external name. Exposed: #{_effective_items.keys.map(&:inspect).join(", ")}."
         end
 
@@ -42,12 +42,12 @@ module Dex
       def error(code, message)
         unless code.is_a?(Symbol) && message.is_a?(String)
           raise ArgumentError,
-            "#{name || "Dex::Kiosk"} error expects a Symbol code and a String message, " \
+            "#{Dex.label(self)} error expects a Symbol code and a String message, " \
             "got #{code.inspect}, #{message.inspect}."
         end
         if ItemBuilder::RESERVED_CODES.include?(code)
           raise ArgumentError,
-            "#{name || "Dex::Kiosk"} cannot declare #{code.inspect} — it is a reserved " \
+            "#{Dex.label(self)} cannot declare #{code.inspect} — it is a reserved " \
             "protocol code."
         end
 
@@ -71,7 +71,7 @@ module Dex
         end
         if enabled && _effective_items.key?("explain")
           raise ArgumentError,
-            "#{name || "Dex::Kiosk"} already exposes an item named \"explain\" — the " \
+            "#{Dex.label(self)} already exposes an item named \"explain\" — the " \
             "reserved explain item cannot shadow it."
         end
 
@@ -155,12 +155,12 @@ module Dex
       def _add_item(item)
         if _own_items.key?(item.name) && _own_items[item.name] != :removed
           raise ArgumentError,
-            "#{name || "Dex::Kiosk"} already exposes #{item.name.inspect}. External names " \
+            "#{Dex.label(self)} already exposes #{item.name.inspect}. External names " \
             "must be unique within a kiosk; subclasses may redeclare them to override."
         end
         if item.name == "explain" && _explain_enabled?
           raise ArgumentError,
-            "#{name || "Dex::Kiosk"} reserves \"explain\" (explain true is set). " \
+            "#{Dex.label(self)} reserves \"explain\" (explain true is set). " \
             "Pick a different external name."
         end
 

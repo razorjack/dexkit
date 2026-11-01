@@ -80,9 +80,7 @@ module Dex
       private
 
       def label(source)
-        return source if source.is_a?(String)
-
-        source.name || source.to_s
+        source.is_a?(String) ? source : Dex.label(source)
       end
 
       def normalize_key!(source, key)

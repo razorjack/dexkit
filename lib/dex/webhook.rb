@@ -95,7 +95,7 @@ module Dex
 
       if method_name == :call || method_name == :call!
         raise ArgumentError,
-          "#{name || "Webhook"} must not define ##{method_name} — define #perform instead"
+          "#{Dex.label(self)} must not define ##{method_name} — define #perform instead"
       end
 
       private :perform if method_name == :perform

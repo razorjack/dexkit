@@ -50,7 +50,7 @@ module Dex
         locked_refs = locked_ref_props(ctx.operation.class)
         if locked_refs.any? && !transaction_enabled?(ctx)
           raise ArgumentError,
-            "#{Layer::Result.source_label(ctx.operation.class)} declares _Ref(..., lock: true) " \
+            "#{Dex.label(ctx.operation.class)} declares _Ref(..., lock: true) " \
             "props but transactions are disabled - row locks require a transaction. " \
             "Enable the transaction or drop lock: true."
         end
@@ -202,7 +202,7 @@ module Dex
         return unless interceptor.halted?
 
         raise ArgumentError,
-          "#{Layer::Result.source_label(ctx.operation.class)} called error!/success! from an " \
+          "#{Dex.label(ctx.operation.class)} called error!/success! from an " \
           "after_commit callback - the transaction has already committed, so the operation's " \
           "outcome can no longer change. Raise an exception or handle the failure inside the callback."
       end

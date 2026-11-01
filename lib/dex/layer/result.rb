@@ -59,12 +59,6 @@ module Dex
         end
       end
 
-      # Human-readable class label for error messages; anonymous classes
-      # fall back to their nearest named ancestor.
-      def self.source_label(klass)
-        klass.name || klass.superclass&.name || "Anonymous"
-      end
-
       module DSL
         def success(type)
           @_success_type = type
@@ -92,14 +86,14 @@ module Dex
         def error!(code, message = nil, details: nil)
           unless code.is_a?(Symbol)
             raise ArgumentError,
-              "#{Result.source_label(self.class)} called error! with #{code.inspect} (#{code.class}). " \
+              "#{Dex.label(self.class)} called error! with #{code.inspect} (#{code.class}). " \
               "Error codes must be Symbols, e.g. error!(:not_found)."
           end
 
           declared = Result.declared_errors(self.class)
           if declared.any? && !declared.include?(code)
             raise ArgumentError,
-              "#{Result.source_label(self.class)} called error! with undeclared code #{code.inspect}. " \
+              "#{Dex.label(self.class)} called error! with undeclared code #{code.inspect}. " \
               "Declared codes: #{declared.inspect}. Declare it with `error #{code.inspect}` " \
               "or use a declared code."
           end
@@ -115,7 +109,7 @@ module Dex
         def success!(value = nil, **attrs)
           if !value.nil? && !attrs.empty?
             raise ArgumentError,
-              "#{Result.source_label(self.class)} called success! with both a value (#{value.inspect}) " \
+              "#{Dex.label(self.class)} called success! with both a value (#{value.inspect}) " \
               "and keyword attributes (#{attrs.inspect}). Pass one or the other."
           end
 
@@ -143,13 +137,13 @@ module Dex
         klass = ctx.operation.class
         if value.nil?
           raise ArgumentError,
-            "#{Result.source_label(klass)} declared `success #{success_type.inspect}` but returned nil. " \
+            "#{Dex.label(klass)} declared `success #{success_type.inspect}` but returned nil. " \
             "Return a #{success_type.inspect}, or declare `success _Nilable(#{success_type.inspect})` " \
             "if nil is a valid result."
         end
 
         raise ArgumentError,
-          "#{Result.source_label(klass)} declared `success #{success_type.inspect}` but returned #{value.class}"
+          "#{Dex.label(klass)} declared `success #{success_type.inspect}` but returned #{value.class}"
       end
     end
   end

@@ -75,7 +75,7 @@ module Dex
           raise e unless not_found_error?(e)
 
           raise ScopedRefNotFound.new(
-            operation: Authorize.source_label(klass), prop: prop.name, model: shape[:ref].model_class
+            operation: Dex.label(klass), prop: prop.name, model: shape[:ref].model_class
           )
         end
 
@@ -120,7 +120,7 @@ module Dex
         when :array
           unless value.is_a?(Array)
             raise ArgumentError,
-              "#{Authorize.source_label(klass)} prop :#{prop_name} expects an Array of " \
+              "#{Dex.label(klass)} prop :#{prop_name} expects an Array of " \
               "#{shape[:ref].model_class} records or IDs, got #{value.class}."
           end
           value.map { |element| resolve_one(klass, prop_name, shape[:ref], element) }
@@ -153,7 +153,7 @@ module Dex
         id = record.respond_to?(:id) ? record.id : nil
         if id.nil? || (record.respond_to?(:new_record?) && record.new_record?)
           raise ArgumentError,
-            "#{Authorize.source_label(klass)} prop :#{prop_name} is a scoped ref — it re-resolves " \
+            "#{Dex.label(klass)} prop :#{prop_name} is a scoped ref — it re-resolves " \
             "records by ID through the principal's scope, so it requires a persisted " \
             "#{ref.model_class} (or an ID). Got an unsaved or id-less instance."
         end
@@ -170,7 +170,7 @@ module Dex
         raise e unless not_found_error?(e)
 
         raise ScopedRefNotFound.new(
-          operation: Authorize.source_label(klass),
+          operation: Dex.label(klass),
           prop: prop_name,
           model: ref.model_class
         )
@@ -180,14 +180,14 @@ module Dex
         bridge = Authorize.bridge_for(klass)
         unless bridge
           raise EvaluationError,
-            "#{Authorize.source_label(klass)} prop :#{prop_name} uses scope: :authorized but no " \
+            "#{Dex.label(klass)} prop :#{prop_name} uses scope: :authorized but no " \
             "bridge is configured. Set config.authorize_with or declare authorize_with on the class."
         end
         Authorize.validate_bridge!(bridge, "authorize bridge")
         unless bridge.respond_to?(:scope)
           raise EvaluationError,
             "#{bridge.class} does not implement scope(request), required by scope: :authorized " \
-            "on #{Authorize.source_label(klass)} prop :#{prop_name}."
+            "on #{Dex.label(klass)} prop :#{prop_name}."
         end
 
         Authorize.validate_capabilities!(bridge,

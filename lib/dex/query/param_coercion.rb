@@ -127,7 +127,7 @@ module Dex
       def _raise_invalid_query_value(name, declared_type, path: "$.#{name}")
         expected = Dex::TypeSerializer.to_string(declared_type)
         raise Dex::InvalidInput.new(
-          "#{self.name || self} received an invalid value for :#{name}. Expected #{expected}.",
+          "#{Dex.label(self)} received an invalid value for :#{name}. Expected #{expected}.",
           path: path, expected: expected
         )
       end

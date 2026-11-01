@@ -192,7 +192,7 @@ module Dex
         sort_value = prepared.delete(:sort)
         if sort_value && !(sort_value.is_a?(String) && Sorting.valid?(self, sort_value))
           raise Dex::InvalidInput.new(
-            "#{name || self} received an invalid sort. " \
+            "#{Dex.label(self)} received an invalid sort. " \
             "Valid sorts: #{_sort_registry.keys.map(&:inspect).join(", ")} " \
             "(prefix with \"-\" for descending).",
             path: "$.sort", expected: "sort name"

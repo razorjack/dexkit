@@ -99,7 +99,7 @@ module Dex
         return if unknown.empty?
 
         raise ArgumentError,
-          "Dex::Event.reconstruct payload for #{event_class.name || event_class} has unknown keys: " \
+          "Dex::Event.reconstruct payload for #{Dex.label(event_class)} has unknown keys: " \
           "#{unknown.map(&:inspect).join(", ")}. Declared props: #{declared.map(&:inspect).join(", ")}."
       end
 
@@ -108,7 +108,7 @@ module Dex
           value = coerced[prop.name]
           next if prop.type === value
 
-          class_name = event_class.name || event_class
+          class_name = Dex.label(event_class)
           unless payload.key?(prop.name) || payload.key?(prop.name.to_s)
             raise ArgumentError,
               "Dex::Event.reconstruct payload for #{class_name} is missing required prop :#{prop.name}"
