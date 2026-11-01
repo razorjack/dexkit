@@ -67,10 +67,6 @@ module Dex
       _registered_webhook_classes.select { |k| k._webhook_role == :concrete }.to_set.freeze
     end
 
-    # call_serialized/call_serialized! come with TypeCoercion but make no
-    # sense on a webhook — deliveries enter through receive.
-    private_class_method :call_serialized, :call_serialized!
-
     extend DSL
     extend Roles
 

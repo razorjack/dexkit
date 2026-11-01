@@ -183,7 +183,7 @@ class TestEventPublishing < Minitest::Test
     end
 
     event = event_class.new(models: [m1, m2])
-    json = event._props_as_json
+    json = event.props_to_h
 
     assert_equal [m1.id, m2.id], json["models"]
   end

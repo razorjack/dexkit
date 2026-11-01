@@ -34,6 +34,10 @@ class TestEvent < Minitest::Test
     assert event.frozen?
   end
 
+  def test_events_have_no_serialized_call_entry_point
+    refute_respond_to build_event, :call_serialized
+  end
+
   def test_metadata_auto_generated
     event_class = build_event do
       prop :name, String

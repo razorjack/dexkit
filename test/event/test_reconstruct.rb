@@ -148,7 +148,7 @@ class TestEventReconstruct < Minitest::Test
     end
 
     original = event_class.new(items: [{ "k" => 1 }], tags: %w[a b])
-    payload = original._props_as_json
+    payload = original.props_to_h
     metadata = build_event_metadata
 
     event = Dex::Event.reconstruct(event_class, payload, metadata)

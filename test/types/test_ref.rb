@@ -94,7 +94,7 @@ class TestTypesRef < Minitest::Test
     end
 
     instance = op.new(model: model)
-    json = instance.send(:_props_as_json)
+    json = instance.props_to_h
 
     assert_equal({ "model" => model.id }, json)
   end
@@ -110,7 +110,7 @@ class TestTypesRef < Minitest::Test
     end
 
     instance = op.new(model: model, name: "TestName", count: 42)
-    json = instance.send(:_props_as_json)
+    json = instance.props_to_h
 
     expected = {
       "model" => model.id,
@@ -261,7 +261,7 @@ class TestTypesRef < Minitest::Test
     end
 
     instance = op.new(model: nil)
-    json = instance.send(:_props_as_json)
+    json = instance.props_to_h
     assert_equal({ "model" => nil }, json)
   end
 

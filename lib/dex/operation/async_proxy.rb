@@ -172,7 +172,7 @@ module Dex
       def operation_class_name = @operation.class.name
 
       def serialized_params
-        @serialized_params ||= validate_serializable!(@operation._props_as_json, "params")
+        @serialized_params ||= validate_serializable!(@operation.props_to_h, "params")
       end
 
       def serialized_meta

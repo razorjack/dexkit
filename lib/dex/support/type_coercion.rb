@@ -34,25 +34,6 @@ module Dex
         end.freeze
       end
 
-      # Execute with a string- or symbol-keyed hash of params. Coerces
-      # values according to declared prop types for keys that are present,
-      # then calls `.call`. Missing keys are left out so ambient context
-      # injection and prop defaults still apply. Unknown keys raise
-      # ArgumentError. Returns Ok/Err.
-      #
-      # A first-class public entry point for "execute from JSON" consumers:
-      # queues, webhooks, replay-from-log, generic admin tooling.
-      def call_serialized(hash)
-        call(**_coerce_present_serialized(hash))
-      end
-
-      # Strict twin of call_serialized: returns the raw value or raises
-      # Dex::Error, mirroring the call / call! duality. Same coercion and
-      # unknown-key rules as call_serialized.
-      def call_serialized!(hash)
-        call!(**_coerce_present_serialized(hash))
-      end
-
       private
 
       def _resolve_base_class(type)
@@ -117,8 +98,8 @@ module Dex
         Dex::RefType.ref?(type) && _resolver_coerced_refs?
       end
 
-      # Strict variant of _coerce_serialized_hash used by the public
-      # call_serialized entry point. Keys not present in the input are
+      # Strict variant of _coerce_serialized_hash used by call_serialized
+      # (Executable::Callable) and Kiosk dispatch. Keys not present in the input are
       # skipped (so ambient context injection and prop defaults still
       # apply); everything else is defended through Dex::Input: unknown
       # keys, duplicate String/Symbol keys, and non-String/Symbol key
@@ -152,11 +133,10 @@ module Dex
       end
     end
 
+    # The props as a JSON-safe, String-keyed hash: refs become IDs and
+    # other values go through as_json. Async payloads, event payloads,
+    # and persistence all use this shape.
     def props_to_h
-      _props_as_json
-    end
-
-    def _props_as_json
       result = {}
       self.class.literal_properties.each do |prop|
         value = public_send(prop.name)

@@ -119,7 +119,7 @@ module Dex
     def as_json
       {
         "type" => self.class.name,
-        "payload" => _props_as_json,
+        "payload" => props_to_h,
         "metadata" => metadata.as_json
       }
     end

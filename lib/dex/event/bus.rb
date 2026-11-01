@@ -108,7 +108,7 @@ module Dex
             actor_id: actor&.dig(:id),
             trace: trace_data[:frames],
             event_type: event.class.name,
-            payload: event._props_as_json,
+            payload: event.props_to_h,
             metadata: event.metadata.as_json
           })
 
@@ -139,7 +139,7 @@ module Dex
             Dex::Event::Processor.perform_later(**{
               handler_class: handler_class.name,
               event_class: event.class.name,
-              payload: event._props_as_json,
+              payload: event.props_to_h,
               metadata: event.metadata.as_json,
               trace: trace_data,
               identity: identity

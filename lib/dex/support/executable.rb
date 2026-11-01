@@ -152,6 +152,24 @@ module Dex
           new(**kwargs).call!
         end
 
+        # Execute with a string- or symbol-keyed hash of params. Coerces
+        # values according to declared prop types for keys that are present,
+        # then calls `.call`. Missing keys are left out so ambient context
+        # injection and prop defaults still apply. Unknown keys raise
+        # Dex::InvalidInput. Returns Ok/Err.
+        #
+        # A first-class public entry point for "execute from JSON" consumers:
+        # queues, webhooks, replay-from-log, generic admin tooling.
+        def call_serialized(hash)
+          call(**_coerce_present_serialized(hash))
+        end
+
+        # Strict twin of call_serialized: returns the raw value or raises
+        # Dex::Error, mirroring the call / call! duality.
+        def call_serialized!(hash)
+          call!(**_coerce_present_serialized(hash))
+        end
+
         def method_added(method_name)
           super
           private :perform if method_name == :perform
