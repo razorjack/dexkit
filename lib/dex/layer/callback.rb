@@ -13,8 +13,8 @@ module Dex
 
       def self.declare(klass, type, callable, block)
         validate!(callable, block)
-        entry = callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]
-        own_list(klass, :@_callbacks) << [type, entry]
+        entry = (callable.is_a?(Symbol) ? [:method, callable] : [:proc, callable || block]).freeze
+        own_list(klass, :@_callbacks) << [type, entry].freeze
       end
 
       def self.validate!(callable, block)

@@ -3,9 +3,12 @@
 module Dex
   module Settings
     module ClassMethods
+      # Stores a frozen copy of the options' Hash/Array/String structure,
+      # so a caller mutating what settings_for returns cannot change this
+      # class's (or a parent's) configuration.
       def set(key, **options)
         @_settings ||= {}
-        @_settings[key] = (@_settings[key] || {}).merge(options)
+        @_settings[key] = (@_settings[key] || {}).merge(Dex::Deep.frozen_copy(options))
       end
 
       def validate_options!(options, known, dsl_name)

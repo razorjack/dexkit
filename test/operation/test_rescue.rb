@@ -105,6 +105,12 @@ class TestOperationRescue < Minitest::Test
 
   # Handler resolution
 
+  def test_handlers_cannot_be_mutated_through_the_reader
+    op = build_operation { rescue_from KeyError, as: :missing_key }
+
+    assert_raises(FrozenError) { Dex::Layer::Rescue.handlers(op).first[:code] = :other }
+  end
+
   def test_more_specific_handler_wins_declared_last
     op = build_operation do
       rescue_from StandardError, as: :general

@@ -9,6 +9,12 @@ class TestOperationCallbacks < Minitest::Test
 
   # before
 
+  def test_callback_entries_cannot_be_mutated_through_the_reader
+    op = build_operation { before :prepare }
+
+    assert_raises(FrozenError) { Dex::Layer::Callback.list(op, :before).first[1] = :other }
+  end
+
   def test_before_callback_forms
     log = []
 

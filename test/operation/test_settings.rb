@@ -57,4 +57,12 @@ class TestOperationSettings < Minitest::Test
 
     assert_equal({ queue: "urgent", priority: 5 }, child.settings_for(:async))
   end
+
+  def test_nested_settings_cannot_be_mutated_through_settings_for
+    parent = build_operation { set :async, tags: ["billing"] }
+    child = build_operation(parent: parent)
+
+    assert_raises(FrozenError) { child.settings_for(:async)[:tags] << "urgent" }
+    assert_equal ["billing"], parent.settings_for(:async)[:tags]
+  end
 end

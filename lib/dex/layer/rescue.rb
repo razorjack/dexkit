@@ -11,7 +11,7 @@ module Dex
       end
 
       def self.register(klass, entry)
-        own_list(klass, :@_rescue_handlers) << entry
+        own_list(klass, :@_rescue_handlers) << entry.freeze
       end
 
       # The most specific matching handler wins, regardless of declaration
