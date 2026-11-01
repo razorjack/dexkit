@@ -67,25 +67,12 @@ module Dex
         # _record_from_notification but without emitting a fabricated
         # instrumentation event.
         def record_stubbed_call(operation, outcome)
-          klass = operation.class
-          execution_id = Dex::Id.generate("op_")
-          entry = Dex::TestLog::Entry.new(
-            type: "Operation",
-            name: klass.name || klass.to_s,
-            operation_class: klass,
+          _record_entry(operation.class,
             params: operation.send(:_params_for_instrumentation),
             result: outcome,
             duration: nil,
-            execution_id: execution_id,
-            trace_id: Dex::Trace.trace_id,
-            trace: Dex::Trace.current + [
-              Dex::Trace::Frame::Operation.new(
-                id: execution_id,
-                class_name: klass.name || klass.to_s
-              )
-            ]
-          )
-          Dex::TestLog.record(entry)
+            execution_id: Dex::Id.generate("op_"),
+            trace_id: Dex::Trace.trace_id)
         end
 
         private
@@ -99,23 +86,24 @@ module Dex
           # has already auto-stopped the fiber-local trace, so the ambient
           # trace_id is nil there. ctx.trace_id (shipped in the payload) is
           # set by Layer::Trace before it pops and survives.
-          entry = Dex::TestLog::Entry.new(
-            type: "Operation",
-            name: klass.name || klass.to_s,
-            operation_class: klass,
+          _record_entry(klass,
             params: payload[:params] || {},
             result: _outcome_for_log(payload[:outcome]),
             duration: payload[:duration_ms] ? payload[:duration_ms] / 1000.0 : nil,
             execution_id: payload[:execution_id],
-            trace_id: payload[:trace_id],
-            trace: Dex::Trace.current + [
-              Dex::Trace::Frame::Operation.new(
-                id: payload[:execution_id],
-                class_name: klass.name || klass.to_s
-              )
-            ]
-          )
-          Dex::TestLog.record(entry)
+            trace_id: payload[:trace_id])
+        end
+
+        def _record_entry(klass, execution_id:, **attributes)
+          name = klass.name || klass.to_s
+          Dex::TestLog.record(Dex::TestLog::Entry.new(
+            type: "Operation",
+            name: name,
+            operation_class: klass,
+            execution_id: execution_id,
+            trace: Dex::Trace.current + [Dex::Trace::Frame::Operation.new(id: execution_id, class_name: name)],
+            **attributes
+          ))
         end
 
         # Executable always emits Dex::Ok, Dex::Err, or a raw Exception in
