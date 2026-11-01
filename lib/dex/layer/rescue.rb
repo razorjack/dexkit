@@ -14,8 +14,7 @@ module Dex
       # The most specific matching handler wins, regardless of declaration
       # order. Among handlers for the same exception class, the latest
       # declaration wins (so subclasses can override inherited handlers).
-      # Shared by the Rescue layer, the Guard layer (guard blocks that raise),
-      # and the Transaction layer (lock acquisition that raises).
+      # Shared by converting and Layer::WebhookRescue.
       def self.handler_for(operation_class, exception)
         # Denial can never be converted into a business error — a handler
         # for StandardError (or any ancestor) must not catch it. A scoped
@@ -33,12 +32,21 @@ module Dex
         best
       end
 
-      # Builds (does not raise) the Dex::Error a matching handler converts an
-      # exception into. The original exception is preserved under
-      # details[:original].
-      def self.convert(exception, handler)
-        msg = handler[:message] || exception.message
-        Dex::Error.new(handler[:code], msg, details: { original: exception })
+      # Runs the block and converts a StandardError matching a rescue_from
+      # handler into that handler's Dex::Error, preserving the original
+      # exception under details[:original]. Dex::Error and unmatched
+      # exceptions propagate unchanged. Used by the Rescue layer and by the
+      # layers above it that run user code Rescue cannot see (guard blocks,
+      # lock acquisition).
+      def self.converting(operation_class)
+        yield
+      rescue Dex::Error
+        raise
+      rescue => e
+        handler = handler_for(operation_class, e)
+        raise unless handler
+
+        raise Dex::Error.new(handler[:code], handler[:message] || e.message, details: { original: e })
       end
 
       private_class_method :register
@@ -88,14 +96,7 @@ module Dex
       end
 
       def call(ctx, &next_step)
-        next_step.call
-      rescue Dex::Error
-        raise
-      rescue => e
-        handler = Rescue.handler_for(ctx.operation.class, e)
-        raise unless handler
-
-        raise Rescue.convert(e, handler)
+        Rescue.converting(ctx.operation.class, &next_step)
       end
     end
   end
