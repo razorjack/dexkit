@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "support/test_helper"
+require_relative "support/probe_helper"
 
 class TestMongoidOnlyRuntimeWithoutActiveRecord < Minitest::Test
   QUERY_FIXTURES = [
