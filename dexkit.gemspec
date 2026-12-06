@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.email = ["jacek.galanciak@gmail.com"]
 
   spec.summary = "dexkit: Rails Patterns Toolbelt. Equip to gain +4 DEX"
-  spec.description = "A toolbelt of patterns for your Rails applications: Operation, Event, Form"
+  spec.description = "A toolbelt of patterns for your Rails applications: Operation, Func, Event, Form, Query, Webhook, Kiosk"
   spec.homepage = "https://dex.razorjack.net/"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
   spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
     ls.readlines("\x0", chomp: true).reject do |f|
       (f == gemspec) ||
-        f.start_with?(*%w[bin/ test/ spec/ features/ docs/ .git .github appveyor Gemfile]) ||
+        f.start_with?(*%w[bin/ test/ spec/ features/ docs/ gemfiles/ .git .github appveyor Gemfile]) ||
         f.match?(/\A(AGENTS|CLAUDE)\.md\z|\.rubocop.*\.yml\z|\ARakefile\z/)
     end
   end
@@ -37,15 +37,4 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "activemodel", ">= 6.1"
   spec.add_dependency "literal", "~> 1.9"
-
-  # Development dependencies for testing async operations
-  spec.add_development_dependency "activejob", ">= 6.1"
-  spec.add_development_dependency "activesupport", ">= 6.1"
-  spec.add_development_dependency "ostruct"
-
-  # Development dependencies for testing Rails integration
-  spec.add_development_dependency "actionpack", ">= 6.1"
-  spec.add_development_dependency "activerecord", ">= 6.1"
-  spec.add_development_dependency "mongoid", ">= 8.0"
-  spec.add_development_dependency "sqlite3", ">= 2.1"
 end

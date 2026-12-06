@@ -1,13 +1,8 @@
-require:
-  - standard/cop/block_single_line_braces
-  - ruby-next/rubocop
-
 inherit_gem:
   standard: config/base.yml
 
 AllCops:
   TargetRubyVersion: 3.2
-  DisplayCopNames: true
   SuggestExtensions: false
   Exclude:
     - bin/*
@@ -26,10 +21,6 @@ Style/StringLiterals:
 
 Style/StringLiteralsInInterpolation:
   EnforcedStyle: double_quotes
-
-# Disable this standard cop for compatibility
-Standard/BlockSingleLineBraces:
-  Enabled: false
 
 Naming/FileName:
   Exclude:

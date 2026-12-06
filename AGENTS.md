@@ -161,14 +161,24 @@ lib/
       filtering.rb       # Dex::Query::Filtering (filter DSL, registry, _apply_filters)
       sorting.rb         # Dex::Query::Sorting (sort DSL, registry, _apply_sort)
       param_coercion.rb  # Dex::Query::ParamCoercion (type coercion for from_params)
-    tool.rb              # Dex::Tool orchestrator (ruby-llm integration, lazy-loaded)
-    tool/
-      operation_builder.rb  # Operation tool builder
-      query_builder.rb      # Query tool builder + validation
-      explain_builder.rb    # Explain tool builder
+    tool.rb              # Dex::Tool (ruby-llm integration, lazy-loaded)
+    kiosk.rb             # Dex::Kiosk orchestrator (declared, actor-aware exposure of operations/queries)
+    kiosk/
+      dispatch.rb        # Dex::Kiosk::Dispatch (call resolution + interceptors)
+      item.rb            # Dex::Kiosk::Item (exposed operation/query entry)
+      manifest.rb        # Dex::Kiosk::Manifest (export of the exposed set)
+    authorize.rb         # Dex::Authorize (authorization contract + Check)
+    authorize/
+      evaluator.rb       # Dex::Authorize::Evaluator (runs the configured bridge)
+      ref_resolver.rb    # Dex::Authorize::RefResolver (scoped _Ref resolution)
+      pundit.rb          # Dex::Authorize::Pundit bridge
+      action_policy.rb   # Dex::Authorize::ActionPolicy bridge
 
     # === Standalone Features ===
     id.rb                # Dex::Id (Stripe-style prefixed ID generator)
+    identity.rb          # Dex::Identity (fiber-local trusted identity stack, with_actor)
+    input.rb             # Dex::Input (strict input preparation, separate from execution)
+    annotate.rb          # Dex::Annotate (class-level JSON-safe frozen metadata)
     instrumentation.rb   # Dex::Instrumentation (lifecycle notification bus, subscribe/notify)
     trace.rb             # Dex::Trace orchestrator (unified fiber-local trace stack)
     trace/
@@ -178,12 +188,15 @@ lib/
     wire/
       sanitizer.rb       # Dex::Wire::Sanitizer (recursive JSON-safe normalizer)
       failed_outcome.rb  # Dex::Wire::FailedOutcome, NotFound, MalformedResponse exceptions
+      strict.rb          # Dex::Wire::Strict (JSON-primitive-only projection check)
     ok.rb                # Dex::Ok (standalone result class)
     err.rb               # Dex::Err (standalone result class)
     match.rb             # Dex::Match (pattern matching module, references Dex::Ok and Dex::Err)
 
     # === Exceptions ===
     error.rb             # Dex::Error
+    invalid_input.rb     # Dex::InvalidInput (strict input failure)
+    not_authorized.rb    # Dex::NotAuthorized (authorization denial)
     operation_failed.rb  # Dex::OperationFailed (async infrastructure crash exception)
     timeout.rb           # Dex::Timeout (wait! deadline exceeded exception)
 
@@ -214,20 +227,24 @@ lib/
       type_serializer.rb   # Dex::TypeSerializer (type → string and type → JSON Schema)
       props_export.rb      # Dex::PropsExport (shared props → hash and JSON Schema for Event + Query exports)
       contract_export.rb   # Dex::ContractExport (shared contract → hash and JSON Schema for Operation + Func exports)
+  generators/
+    dex/webhook/webhook_generator.rb  # rails g dex:webhook
 
 test/
   test_helper.rb         # Minitest setup
   test_*.rb              # Top-level tests (Id, Wire, Instrumentation, Layer, actor, configuration)
   support/
     operation_helpers.rb # define_operation(), with_ticket_class()
-    database_helpers.rb  # setup_test_database(), setup_ticket_database()
+    database_helpers.rb  # setup_test_database()
     event_helpers.rb     # define_event(), build_event(), define_handler(), build_handler()
     form_helpers.rb      # define_form(), build_form()
     query_helpers.rb     # define_query(), build_query(), setup_query_database()
     func_helpers.rb      # define_func(), build_func()
+    kiosk_helpers.rb     # define_kiosk(), build_kiosk()
     webhook_helpers.rb   # define_webhook(), webhook_env(), setup_webhook_database()
     webhook_store_conformance.rb # shared WebhookDelivery store conformance suite
     mongoid_helpers.rb   # setup_mongoid_*_database() (gated by DEX_MONGOID_TESTS)
+    mongoid_warnings.rb  # loads Mongoid with its harmless warnings filtered
     temporary_constants.rb # tracked Object constants with automatic cleanup
   fixtures/
     webhooks/            # raw-byte webhook delivery fixtures (*.raw)
@@ -245,9 +262,14 @@ test/
     test_*.rb            # Per-feature func test files
   tool/
     test_*.rb            # Per-feature tool test files
+  kiosk/
+    test_*.rb            # Per-feature kiosk test files
+  authorize/
+    test_*.rb            # Pundit and ActionPolicy bridge tests
   trace/
     test_*.rb            # Trace frame tests
   mongoid_only/
+    support/probe_helper.rb # Minitest setup without ActiveRecord
     test_*.rb            # Probe tests without ActiveRecord (gated by DEX_PROBE_TESTS)
   test_helpers/
     test_*.rb            # Per-feature operation test helper tests
@@ -313,13 +335,12 @@ Mongoid tests are **optional** and **not part of the default local run**. Do not
 
 The final `bin/ci` run (see Finishing Up) covers them automatically – the rules above are about the inner development loop.
 
-Mongoid tests run against a standalone `mongod` instance (no replica set required — Dex does not manage Mongoid transactions).
+Mongoid tests run against a standalone `mongod` instance (no replica set required — Dex does not manage Mongoid transactions). The file lists live in the `Rakefile`; tests that need a live server are excluded from the default `rake test` so it reports zero skips.
 
-Run only Mongoid-focused tests:
+Run only Mongoid-focused tests (the task sets `DEX_MONGOID_TESTS=1` itself; `DEX_MONGODB_URI` overrides the default `mongodb://127.0.0.1:27017`):
 
 ```bash
-DEX_MONGOID_TESTS=1 \
-bundle exec ruby -Itest -e 'Dir["test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+bundle exec rake test:mongoid
 ```
 
 If needed, run the full suite including Mongoid tests:
@@ -331,13 +352,19 @@ bundle exec rake test
 
 ### Probe tests (`test/mongoid_only/`)
 
-Tests that verify dexkit works without ActiveRecord. Gated behind `DEX_PROBE_TESTS=1` (slow locally — subprocess-per-test). When working on Mongoid-only compatibility, boot behavior, or optional dependency detection, run with `DEX_PROBE_TESTS=1`. CI runs these automatically.
+Tests that verify dexkit works without ActiveRecord. Excluded from the default `rake test` (slow locally — subprocess-per-test). When working on Mongoid-only compatibility, boot behavior, or optional dependency detection, run them under the no-ActiveRecord gemfile against a live MongoDB:
+
+```bash
+BUNDLE_GEMFILE=gemfiles/mongoid_no_ar.gemfile DEX_MONGOID_TESTS=1 bundle exec rake test:probe
+```
+
+CI runs these automatically.
 
 **DSL validation:** All DSL methods (`error`, `rescue_from`, `async`, `before`/`after`/`around`, `transaction`, etc.) validate their arguments at declaration time, raising `ArgumentError` for invalid inputs. The low-level `set` method stays unvalidated — it's the extensible foundation. When adding new DSL methods, always validate arguments early.
 
 ## Finishing Up
 
-**Run `bin/ci` before calling the work finished.** It mirrors the GitHub Actions suite locally via mise: `rake` (tests + rubocop) on every supported Ruby version, plus the Mongoid and no-ActiveRecord probe jobs. It takes about a minute. The MongoDB-dependent jobs reuse a `mongod` on 127.0.0.1:27017 or start a throwaway docker container; if neither is available they are reported as `SKIP` – treat skips as unverified, not as passing. `bundle exec rake test` remains the fast inner-loop check during development; `bin/ci` is the final gate.
+**Run `bin/ci` before calling the work finished.** It mirrors the GitHub Actions suite locally via mise: `rake test` on every supported Ruby version, RuboCop once, the Mongoid and no-ActiveRecord probe jobs, and the VitePress docs build. It takes about a minute. The MongoDB-dependent jobs reuse a `mongod` on 127.0.0.1:27017 or start a throwaway docker container; if neither is available they are reported as `SKIP`, as is the docs build when `npm` is missing – treat skips as unverified, not as passing. `bundle exec rake test` remains the fast inner-loop check during development; `bin/ci` is the final gate.
 
 When work is done, end with a short one-sentence summary appropriate for a commit message.
 

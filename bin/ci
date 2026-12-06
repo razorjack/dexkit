@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Local mirror of .github/workflows/main.yml, using mise-managed Rubies.
 #
-#   bin/ci          run every CI job (matrix + mongoid jobs)
-#   bin/ci 3.4 4.0  run only the matrix job for the given Ruby versions
+#   bin/ci          run every CI job (matrix, lint, mongoid, docs)
+#   bin/ci 3.4 4.0  run only the test job for the given Ruby versions
 #
 # MongoDB jobs reuse a mongod already listening on 127.0.0.1:27017 if there
 # is one, otherwise they start a throwaway docker container (mongo:8.0, same
 # as CI). If neither is available, the two MongoDB-dependent jobs are skipped
 # and reported in the summary. A pre-set DEX_MONGODB_URI is respected and
-# used for both MongoDB jobs.
+# used for both MongoDB jobs. The docs job is skipped when npm is missing.
 
 set -uo pipefail
 
@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 MATRIX_RUBIES=(3.2 3.3 3.4 4.0)
-MONGOID_RUBY="3.3"
+SINGLE_RUBY="3.3"
 NO_AR_GEMFILE="$ROOT/gemfiles/mongoid_no_ar.gemfile"
 MONGO_CONTAINER="dexkit-ci-mongo"
 
@@ -24,10 +24,10 @@ MONGO_CONTAINER="dexkit-ci-mongo"
 # Use bin/refresh-lockfiles to update lockfiles deliberately.
 export BUNDLE_FROZEN=true
 
-RUN_MONGOID=1
+RUN_ALL=1
 if (($#)); then
   MATRIX_RUBIES=("$@")
-  RUN_MONGOID=0
+  RUN_ALL=0
 fi
 
 passed=()
@@ -56,38 +56,44 @@ run_job() {
   fi
 }
 
-matrix_job() {
-  set -e
+bundle_with() {
   local ruby="$1"
-  unset BUNDLE_GEMFILE DEX_MONGOID_TESTS DEX_PROBE_TESTS DEX_MONGODB_URI
+  shift
   mise exec "ruby@${ruby}" -- bundle install --quiet
-  mise exec "ruby@${ruby}" -- bundle exec rake
+  mise exec "ruby@${ruby}" -- bundle exec "$@"
 }
 
-probe_job() {
+test_job() {
   set -e
-  export BUNDLE_GEMFILE="$NO_AR_GEMFILE" DEX_PROBE_TESTS=1
-  unset DEX_MONGOID_TESTS DEX_MONGODB_URI
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest test/mongoid_only/test_without_active_record.rb
+  unset BUNDLE_GEMFILE DEX_MONGOID_TESTS DEX_PROBE_TESTS DEX_MONGODB_URI
+  bundle_with "$1" rake test
 }
 
-probe_runtime_job() {
+lint_job() {
   set -e
-  export BUNDLE_GEMFILE="$NO_AR_GEMFILE" DEX_PROBE_TESTS=1 DEX_MONGOID_TESTS=1
-  export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_no_ar_ci}"
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest test/mongoid_only/test_runtime_without_active_record.rb
+  unset BUNDLE_GEMFILE
+  bundle_with "$SINGLE_RUBY" rake rubocop
 }
 
 mongoid_job() {
   set -e
-  unset BUNDLE_GEMFILE DEX_PROBE_TESTS
-  export DEX_MONGOID_TESTS=1
+  unset BUNDLE_GEMFILE
   export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_ci}"
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle install --quiet
-  mise exec "ruby@${MONGOID_RUBY}" -- bundle exec ruby -Itest -e \
-    'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+  bundle_with "$SINGLE_RUBY" rake test:mongoid
+}
+
+probe_job() {
+  set -e
+  export BUNDLE_GEMFILE="$NO_AR_GEMFILE" DEX_MONGOID_TESTS=1
+  export DEX_MONGODB_URI="${DEX_MONGODB_URI:-mongodb://127.0.0.1:27017/dexkit_test_no_ar_ci}"
+  bundle_with "$SINGLE_RUBY" rake test:probe
+}
+
+docs_job() {
+  set -e
+  cd docs
+  npm ci --silent
+  npm run --silent docs:build
 }
 
 mongo_port_open() {
@@ -121,27 +127,34 @@ ensure_mongo() {
 }
 
 needed_rubies=("${MATRIX_RUBIES[@]}")
-if ((RUN_MONGOID)); then
-  needed_rubies+=("$MONGOID_RUBY")
+if ((RUN_ALL)); then
+  needed_rubies+=("$SINGLE_RUBY")
 fi
 for ruby in "${needed_rubies[@]}"; do
   mise where "ruby@${ruby}" >/dev/null 2>&1 || mise install "ruby@${ruby}"
 done
 
 for ruby in "${MATRIX_RUBIES[@]}"; do
-  run_job "Ruby ${ruby}" matrix_job "$ruby"
+  run_job "Ruby ${ruby}" test_job "$ruby"
 done
 
-if ((RUN_MONGOID)); then
-  run_job "Mongoid without ActiveRecord (Ruby ${MONGOID_RUBY})" probe_job
+if ((RUN_ALL)); then
+  run_job "RuboCop (Ruby ${SINGLE_RUBY})" lint_job
 
   if ensure_mongo; then
-    run_job "Mongoid without ActiveRecord + MongoDB (Ruby ${MONGOID_RUBY})" probe_runtime_job
-    run_job "Mongoid (Ruby ${MONGOID_RUBY})" mongoid_job
+    run_job "Mongoid (Ruby ${SINGLE_RUBY})" mongoid_job
+    run_job "Mongoid without ActiveRecord (Ruby ${SINGLE_RUBY})" probe_job
   else
     echo "MongoDB unavailable (no mongod on 27017 and docker is not running) - skipping MongoDB jobs" >&2
-    skipped+=("Mongoid without ActiveRecord + MongoDB (Ruby ${MONGOID_RUBY})")
-    skipped+=("Mongoid (Ruby ${MONGOID_RUBY})")
+    skipped+=("Mongoid (Ruby ${SINGLE_RUBY})")
+    skipped+=("Mongoid without ActiveRecord (Ruby ${SINGLE_RUBY})")
+  fi
+
+  if command -v npm >/dev/null 2>&1; then
+    run_job "Docs build" docs_job
+  else
+    echo "npm unavailable - skipping docs build" >&2
+    skipped+=("Docs build")
   fi
 fi
 

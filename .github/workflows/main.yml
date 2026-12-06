@@ -8,10 +8,11 @@ on:
   pull_request:
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     name: Ruby ${{ matrix.ruby }}
     strategy:
+      fail-fast: false
       matrix:
         ruby:
           - '3.2'
@@ -20,106 +21,87 @@ jobs:
           - '4.0'
 
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
-      - name: Run the default task
-        run: bundle exec rake
+      - run: bundle exec rake test
 
-  mongoid_no_active_record:
+  lint:
     runs-on: ubuntu-latest
-    name: Mongoid without ActiveRecord (Ruby 3.3)
-    env:
-      BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/mongoid_no_ar.gemfile
-      DEX_PROBE_TESTS: "1"
+    name: RuboCop
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: '3.3'
           bundler-cache: true
-
-      - name: Run mongoid-only boot probes
-        run: bundle exec ruby -Itest test/mongoid_only/test_without_active_record.rb
-
-  mongoid_no_active_record_runtime:
-    runs-on: ubuntu-latest
-    name: Mongoid without ActiveRecord + MongoDB (Ruby 3.3)
-    env:
-      BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/mongoid_no_ar.gemfile
-      DEX_PROBE_TESTS: "1"
-      DEX_MONGOID_TESTS: "1"
-      DEX_MONGODB_URI: mongodb://127.0.0.1:27017/dexkit_test_no_ar_ci
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.3"
-          bundler-cache: true
-
-      - name: Start MongoDB
-        run: |
-          docker run -d --name dexkit-mongo-no-ar -p 27017:27017 mongo:8.0 --bind_ip_all
-
-          ready=0
-          for _ in {1..60}; do
-            if docker exec dexkit-mongo-no-ar mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "${ready}" -ne 1 ]; then
-            echo "MongoDB failed to start"
-            exit 1
-          fi
-
-      - name: Run mongoid-only runtime suite
-        run: bundle exec ruby -Itest test/mongoid_only/test_runtime_without_active_record.rb
+      - run: bundle exec rake rubocop
 
   mongoid:
     runs-on: ubuntu-latest
     name: Mongoid (Ruby 3.3)
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
-      DEX_MONGOID_TESTS: "1"
       DEX_MONGODB_URI: mongodb://127.0.0.1:27017/dexkit_test_ci
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: '3.3'
           bundler-cache: true
+      - run: bundle exec rake test:mongoid
 
-      - name: Start MongoDB
-        run: |
-          docker run -d --name dexkit-mongo -p 27017:27017 mongo:8.0 --bind_ip_all
+  mongoid_no_active_record:
+    runs-on: ubuntu-latest
+    name: Mongoid without ActiveRecord (Ruby 3.3)
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/mongoid_no_ar.gemfile
+      DEX_MONGOID_TESTS: "1"
+      DEX_MONGODB_URI: mongodb://127.0.0.1:27017/dexkit_test_no_ar_ci
 
-          ready=0
-          for _ in {1..60}; do
-            if docker exec dexkit-mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "${ready}" -ne 1 ]; then
-            echo "MongoDB failed to start"
-            exit 1
-          fi
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      - run: bundle exec rake test:probe
 
-      - name: Run Mongoid test suite
-        run: >
-          bundle exec ruby -Itest -e
-          'Dir["test/form/test_mongoid_uniqueness.rb", "test/operation/test_mongoid_*.rb", "test/query/test_mongoid_*.rb", "test/webhook/test_mongoid_*.rb"].sort.each { |file| require File.expand_path(file) }'
+  docs:
+    runs-on: ubuntu-latest
+    name: Docs build
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+        working-directory: docs
+      - run: npm run docs:build
+        working-directory: docs
