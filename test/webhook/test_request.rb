@@ -48,8 +48,6 @@ class WebhookRequestTest < Minitest::Test
     assert_raises(Dex::Webhook::Request::Oversized) do
       webhook_request(body: "x" * 17)
     end
-  ensure
-    Dex.configure { |c| c.webhook_max_body_size = 1_048_576 }
   end
 
   def test_content_length_is_never_trusted
@@ -59,8 +57,6 @@ class WebhookRequestTest < Minitest::Test
     assert_raises(Dex::Webhook::Request::Oversized) do
       Dex::Webhook::Request.from(env, owner: nil)
     end
-  ensure
-    Dex.configure { |c| c.webhook_max_body_size = 1_048_576 }
   end
 
   def test_rack_input_is_rewound_for_downstream_middleware

@@ -28,11 +28,6 @@ class TestOperationScopedRefs < Minitest::Test
     Dex.configure { |c| c.authorize_with = @bridge }
   end
 
-  def teardown
-    Dex.configure { |c| c.authorize_with = nil }
-    super
-  end
-
   def owner(owns)
     { type: :user, id: 1, owns: owns }
   end

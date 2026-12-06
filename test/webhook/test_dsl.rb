@@ -234,8 +234,6 @@ class WebhookDslTest < Minitest::Test
     end
     assert_match(/custom `actor` with `mode :async`/, error.message)
     assert_match(/principal_loader/, error.message)
-  ensure
-    Dex.configure { |c| c.principal_loader = nil }
   end
 
   def test_async_custom_actor_with_principal_loader_is_accepted
@@ -245,8 +243,6 @@ class WebhookDslTest < Minitest::Test
       actor { { type: :tenant, id: "t_1" } }
     end
     assert webhook._webhook_actor
-  ensure
-    Dex.configure { |c| c.principal_loader = nil }
   end
 
   # --- discard and error ---
@@ -337,8 +333,6 @@ class WebhookDslTest < Minitest::Test
   def test_queue_falls_back_to_the_global_configuration
     Dex.configure { |c| c.webhook_queue = "global-webhooks" }
     assert_equal "global-webhooks", build_webhook._webhook_queue
-  ensure
-    Dex.configure { |c| c.webhook_queue = nil }
   end
 
   def test_queue_rejects_blank_names

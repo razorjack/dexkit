@@ -46,14 +46,6 @@ class TestAuthorizeActionPolicy < Minitest::Test
     Dex.configure { |c| c.authorize_with = Dex::Authorize::ActionPolicy.new }
   end
 
-  def teardown
-    Dex.configure do |c|
-      c.authorize_with = nil
-      c.authorization_context = nil
-    end
-    super
-  end
-
   def test_record_check_with_explicit_policy
     op = define_operation(:APUpdateOp) do
       prop :model, _Ref(TestModel)

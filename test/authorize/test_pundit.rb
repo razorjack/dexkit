@@ -46,11 +46,6 @@ class TestAuthorizePundit < Minitest::Test
     Dex.configure { |c| c.authorize_with = Dex::Authorize::Pundit.new }
   end
 
-  def teardown
-    Dex.configure { |c| c.authorize_with = nil }
-    super
-  end
-
   def test_record_check_through_conventional_policy
     op = define_operation(:PunditUpdateOp) do
       prop :model, _Ref(TestModel)

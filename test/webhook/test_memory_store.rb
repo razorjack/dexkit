@@ -16,7 +16,6 @@ class WebhookMemoryStoreTest < Minitest::Test
 
   def teardown
     @store.clear!
-    Dex.configure { |c| c.webhook_store = nil }
     super
   end
 

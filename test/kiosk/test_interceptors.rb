@@ -131,8 +131,6 @@ class TestKioskInterceptors < Minitest::Test
     assert_equal mine.id, seen[:model]
     refute_kind_of TestModel, seen[:model]
     assert seen.frozen?
-  ensure
-    Dex.configure { |c| c.authorize_with = nil }
   end
 
   def test_continuation_is_single_use
@@ -246,7 +244,5 @@ class TestKioskInterceptors < Minitest::Test
 
     assert_equal :rate_limited, result.code
     assert_equal 0, loads
-  ensure
-    Dex.configure { |c| c.authorize_with = nil }
   end
 end

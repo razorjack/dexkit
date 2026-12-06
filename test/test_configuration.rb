@@ -3,13 +3,7 @@
 require "test_helper"
 
 class TestConfiguration < Minitest::Test
-  def teardown
-    Dex.configure { |c| c.service_name = nil }
-    super
-  end
-
   def test_service_name_defaults_to_nil
-    Dex.configure { |c| c.service_name = nil }
     assert_nil Dex.configuration.service_name
   end
 

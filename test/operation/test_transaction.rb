@@ -8,11 +8,6 @@ class TestOperationTransaction < Minitest::Test
     Dex.configure { |c| c.transaction_adapter = :active_record }
   end
 
-  def teardown
-    Dex.configure { |c| c.transaction_adapter = nil }
-    super
-  end
-
   def test_transaction_enabled_by_default_and_explicit
     # Enabled by default (rollback on error)
     op1 = build_operation do

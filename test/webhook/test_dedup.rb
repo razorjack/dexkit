@@ -9,11 +9,6 @@ class WebhookDedupTest < Minitest::Test
     Dex.configure { |c| c.webhook_store = WebhookDeliveryRecord }
   end
 
-  def teardown
-    Dex.configure { |c| c.webhook_store = nil }
-    super
-  end
-
   def define_stripe(&perform_block)
     define_webhook(:StripeWebhook) do
       source :stripe

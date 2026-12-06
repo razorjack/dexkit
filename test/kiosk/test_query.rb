@@ -18,11 +18,6 @@ class TestKioskQuery < Minitest::Test
     Dex.configure { |c| c.authorize_with = RoleBridge.new }
   end
 
-  def teardown
-    Dex.configure { |c| c.authorize_with = nil }
-    super
-  end
-
   def actor(role)
     { type: :user, id: 1, role: role }
   end

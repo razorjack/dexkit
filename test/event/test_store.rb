@@ -51,8 +51,6 @@ class TestEventStore < Minitest::Test
       end
     end
     assert_mock store
-  ensure
-    Dex.configure { |c| c.event_store = nil }
   end
 
   def test_persists_innermost_actor_under_nesting
@@ -74,8 +72,6 @@ class TestEventStore < Minitest::Test
 
     assert_equal "admin", persisted[:actor_type]
     assert_equal "2", persisted[:actor_id]
-  ensure
-    Dex.configure { |c| c.event_store = nil }
   end
 
   def test_persistence_failure_does_not_halt_publish
@@ -98,7 +94,5 @@ class TestEventStore < Minitest::Test
       event_class.new(n: 1).publish
     end
     assert_equal 1, received.size
-  ensure
-    Dex.configure { |c| c.event_store = nil }
   end
 end

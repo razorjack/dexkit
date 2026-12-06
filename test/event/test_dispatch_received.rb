@@ -67,8 +67,6 @@ class TestDispatchReceived < Minitest::Test
     Dex::Event.dispatch_received(event, origin: "auth")
 
     assert_empty store_class.rows
-  ensure
-    Dex.configure { |c| c.event_store = nil }
   end
 
   def test_suppression_still_applies

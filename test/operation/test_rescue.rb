@@ -266,8 +266,6 @@ class TestOperationRescue < Minitest::Test
     result = op_instance.call
     assert result.error?
     assert_equal :vanished, result.code
-  ensure
-    Dex.configure { |c| c.transaction_adapter = nil }
   end
 
   # Validation

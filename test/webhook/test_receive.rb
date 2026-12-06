@@ -174,8 +174,6 @@ class WebhookReceiveTest < Minitest::Test
     assert_equal :oversized, receipt.status
     assert_equal 413, receipt.http_status
     refute verify_ran
-  ensure
-    Dex.configure { |c| c.webhook_max_body_size = 1_048_576 }
   end
 
   def test_an_unparseable_body_is_malformed

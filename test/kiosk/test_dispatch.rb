@@ -18,11 +18,6 @@ class TestKioskDispatch < Minitest::Test
     Dex.configure { |c| c.authorize_with = OwnerBridge.new }
   end
 
-  def teardown
-    Dex.configure { |c| c.authorize_with = nil }
-    super
-  end
-
   def staff
     { type: :user, id: 1, role: "staff", owns: "mine" }
   end

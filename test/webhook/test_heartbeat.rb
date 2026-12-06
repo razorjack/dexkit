@@ -17,10 +17,6 @@ class WebhookHeartbeatTest < Minitest::Test
 
   def teardown
     @store.clear!
-    Dex.configure do |c|
-      c.webhook_store = nil
-      c.webhook_lease = 300
-    end
     super
   end
 

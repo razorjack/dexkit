@@ -93,16 +93,12 @@ class TestWire < Minitest::Test
     Dex.configure { |c| c.service_name = "orders" }
     hash = Dex::Wire.execute(operation: "Orders::Place") { raise "boom" }
     assert_equal "orders", hash[:service]
-  ensure
-    Dex.configure { |c| c.service_name = nil }
   end
 
   def test_explicit_service_overrides_configuration_default
     Dex.configure { |c| c.service_name = "orders" }
     hash = Dex::Wire.execute(operation: "X", service: "custom") { raise "boom" }
     assert_equal "custom", hash[:service]
-  ensure
-    Dex.configure { |c| c.service_name = nil }
   end
 
   # --- encode ---

@@ -26,11 +26,6 @@ class TestTool < Minitest::Test
     Dex.configure { |c| c.authorize_with = StaffBridge.new }
   end
 
-  def teardown
-    Dex.configure { |c| c.authorize_with = nil }
-    super
-  end
-
   def staff
     { type: :user, id: 1, role: "staff" }
   end

@@ -157,8 +157,6 @@ class WebhookTestHelpersTest < Minitest::Test
     # body exceeds the limit rather than a pre-built request.
     Dex.configure { |c| c.webhook_max_body_size = 4 }
     assert_oversized deliver_verified(webhook_env(body: "toolong"), to: ChargeSucceeded)
-  ensure
-    Dex.configure { |c| c.webhook_max_body_size = 1_048_576 }
   end
 
   def test_failed_assertion_messages_carry_the_captured_exception

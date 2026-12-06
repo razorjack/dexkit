@@ -11,14 +11,6 @@ class WebhookAsyncTest < Minitest::Test
     Dex.configure { |c| c.webhook_store = WebhookDeliveryRecord }
   end
 
-  def teardown
-    Dex.configure do |c|
-      c.webhook_store = nil
-      c.principal_loader = nil
-    end
-    super
-  end
-
   def define_async_stripe(retries: nil, &perform_block)
     define_webhook(:StripeWebhook) do
       source :stripe

@@ -12,10 +12,5 @@ class WebhookStoreActiveRecordTest < Minitest::Test
     Dex.configure { |c| c.webhook_store = WebhookDeliveryRecord }
   end
 
-  def teardown
-    Dex.configure { |c| c.webhook_store = nil }
-    super
-  end
-
   def webhook_store = WebhookDeliveryRecord
 end

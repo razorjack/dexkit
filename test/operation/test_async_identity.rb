@@ -29,14 +29,6 @@ class TestOperationAsyncIdentity < Minitest::Test
     clear_performed_jobs
   end
 
-  def teardown
-    Dex.configure do |c|
-      c.principal_loader = nil
-      c.authorize_with = nil
-    end
-    super
-  end
-
   def with_loader
     Dex.configure do |c|
       c.principal_loader = ->(descriptor) { USERS[descriptor[:id]] }

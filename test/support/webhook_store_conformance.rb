@@ -197,8 +197,6 @@ module WebhookStoreConformance
       delivery.with_heartbeat(claim) { sleep 0.15 }
     end
     assert_operator renewals, :>=, 1
-  ensure
-    Dex.configure { |c| c.webhook_lease = 300 }
   end
 
   # --- recovery re-drives each abandoned state ---

@@ -14,10 +14,5 @@ class WebhookMongoidStoreTest < Minitest::Test
     Dex.configure { |c| c.webhook_store = MongoWebhookDelivery }
   end
 
-  def teardown
-    Dex.configure { |c| c.webhook_store = nil }
-    super
-  end
-
   def webhook_store = MongoWebhookDelivery
 end

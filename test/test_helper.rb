@@ -52,7 +52,10 @@ class Minitest::Test
   include WebhookHelpers
   include MongoidHelpers
 
+  # Every test starts from a fresh, default configuration; tests set what
+  # they need and never restore.
   def before_setup
+    Dex.instance_variable_set(:@configuration, Dex::Configuration.new)
     Dex::Trace.clear!
     Fiber[Dex::Identity::FIBER_KEY] = nil
     super
