@@ -289,7 +289,7 @@ active_users = User.where(active: true)
 UserSearch.call(scope: active_users, name: "ali")
 ```
 
-The injected scope is merged via `.merge` — model must match.
+The result is the intersection of the query's result and the injected scope (primary-key subquery on ActiveRecord, `$and` on Mongoid). It is applied last, after filters and sort, so a custom filter/sort block cannot return rows outside the injected scope. Model must match. With `scope:` injected, filter/sort blocks must return a queryable scope – an Array raises `ArgumentError`.
 
 ### Instance Usage
 

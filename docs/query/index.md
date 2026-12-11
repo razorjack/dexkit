@@ -154,7 +154,9 @@ Narrow the base scope at call time without modifying the query class:
 Employee::Query.call(scope: current_department.employees, name: "ali")
 ```
 
-The injected scope is merged with the base scope via `.merge`. Both must query the same model – a mismatch raises `ArgumentError`.
+The result is the intersection of the query's own result and the injected scope – a row is returned only if both include it. Dex applies the injected scope last, after filters and sort, so a custom filter or sort block that returns a different relation still cannot return rows outside it. That makes `scope:` safe for tenancy and authorization scopes such as `policy_scope(Employee)`.
+
+Both scopes must query the same model – a mismatch raises `ArgumentError`. When a scope is injected, filter and sort blocks must return a queryable scope; a block that returns an Array raises `ArgumentError`.
 
 ## Inheritance
 

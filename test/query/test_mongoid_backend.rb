@@ -197,6 +197,18 @@ class TestQueryMongoidBackend < Minitest::Test
     assert_equal 0, result.count
   end
 
+  def test_filter_block_cannot_replace_injected_scope
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :status, String
+      filter(:status) { |_scope, value| MongoQueryUser.where(status: value) }
+    end
+
+    result = query_class.call(scope: MongoQueryUser.where(role: "user"), status: "active")
+
+    assert_equal ["Bob"], result.map(&:name)
+  end
+
   def test_scope_injection_validates_queryable_scope
     query_class = build_query do
       scope { MongoQueryUser.all }

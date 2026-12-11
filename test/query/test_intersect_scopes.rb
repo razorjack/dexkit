@@ -106,4 +106,54 @@ class TestQueryIntersectScopes < Minitest::Test
 
     assert_equal ["Bob"], result.map(&:name)
   end
+
+  # The injected scope is applied to the final relation, so filter and
+  # sort blocks cannot return rows outside it.
+
+  def test_filter_block_cannot_replace_injected_scope
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :status, String
+      filter(:status) { |_scope, value| QueryUser.where(status: value) }
+    end
+
+    result = query_class.call(scope: QueryUser.where(role: "user"), status: "active")
+
+    assert_equal ["Bob"], result.map(&:name)
+  end
+
+  def test_filter_block_cannot_widen_injected_scope
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :status, String
+      filter(:status) { |scope, value| scope.or(QueryUser.where(status: value)) }
+    end
+
+    result = query_class.call(scope: QueryUser.where(role: "admin"), status: "inactive")
+
+    assert_equal ["Alice"], result.map(&:name)
+  end
+
+  def test_sort_block_cannot_replace_injected_scope
+    query_class = build_query(scope_model: QueryUser) do
+      sort(:recent) { |_scope| QueryUser.order(name: :desc) }
+    end
+
+    result = query_class.call(scope: QueryUser.where(role: "user"), sort: "recent")
+
+    assert_equal %w[Charlie Bob], result.map(&:name)
+  end
+
+  def test_injected_scope_requires_blocks_to_return_a_scope
+    query_class = define_query(:ArraySortSearch, scope_model: QueryUser) do
+      sort(:shuffled) { |scope| scope.to_a }
+    end
+
+    assert_equal 3, query_class.call(sort: "shuffled").size
+
+    error = assert_raises(ArgumentError) do
+      query_class.call(scope: QueryUser.where(role: "user"), sort: "shuffled")
+    end
+
+    assert_match(/ArraySortSearch cannot apply the injected scope/, error.message)
+    assert_match(/returned Array/, error.message)
+  end
 end

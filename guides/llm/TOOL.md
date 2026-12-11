@@ -147,7 +147,7 @@ query Order::Query,
   with: nil, namespace: nil         # explicit policy / lookup namespace
 ```
 
-- The query class must have a class-level `scope { Model.all }` block – the item's `scope:` **narrows** it (merged in), it does not replace it. Queries never run unscoped.
+- The query class must have a class-level `scope { Model.all }` block – the item's `scope:` **narrows** it (intersected with the final relation, after filters and sort), it does not replace it. Queries never run unscoped.
 - `scope: :authorized` asks the bridge for the principal's relation (`bridge.scope(request)`); requires an explicit `subject:`. A lambda takes zero args or the principal: `scope: ->(principal) { principal.orders }`.
 - `params:` may only name exposable query props – ref-backed and context-mapped props are never external input.
 - External callers additionally get `sort`, `limit`, `offset` params automatically. `only_sorts:` restricts which declared sorts are accepted; an out-of-projection sort is `:invalid_params`.

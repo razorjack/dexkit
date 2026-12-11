@@ -235,10 +235,9 @@ module Dex
         raise ArgumentError, "Scope block must return a queryable scope (ActiveRecord relation or Mongoid criteria), got #{base.class}."
       end
 
-      base = _merge_injected_scope(base)
-      base = _apply_filters(base)
-      base = Query::Backend.normalize_scope(base)
-      _apply_sort(base)
+      relation = _apply_filters(base)
+      relation = _apply_sort(Query::Backend.normalize_scope(relation))
+      _merge_injected_scope(relation)
     end
 
     def sort
@@ -287,11 +286,13 @@ module Dex
       instance_exec(&block)
     end
 
-    # Injected scopes intersect rather than AR-merge: an injected
-    # predicate can only narrow the result, never replace a conflicting
-    # base predicate. See Backend.intersect_scopes.
-    def _merge_injected_scope(base)
-      return base unless @_injected_scope
+    # The injected scope is intersected with the final relation, after
+    # filters and sort: a block that returns a replacement relation or
+    # widens it with `or` still cannot return rows outside the injected
+    # scope. Intersection (not AR merge) also keeps a conflicting base
+    # predicate. See Backend.intersect_scopes.
+    def _merge_injected_scope(relation)
+      return relation unless @_injected_scope
 
       injected_scope = Query::Backend.normalize_scope(@_injected_scope)
 
@@ -299,7 +300,16 @@ module Dex
         raise ArgumentError, "Injected scope must be a queryable scope (ActiveRecord relation or Mongoid criteria), got #{@_injected_scope.class}."
       end
 
-      Query::Backend.intersect_scopes(base, injected_scope)
+      relation = Query::Backend.normalize_scope(relation)
+
+      unless relation.respond_to?(:klass)
+        raise ArgumentError,
+          "#{Dex.label(self.class)} cannot apply the injected scope: a filter or sort block returned " \
+          "#{relation.class}. With scope: injected, filter and sort blocks must return a queryable scope " \
+          "(ActiveRecord relation or Mongoid criteria)."
+      end
+
+      Query::Backend.intersect_scopes(relation, injected_scope)
     end
   end
 end
