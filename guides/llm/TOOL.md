@@ -259,8 +259,10 @@ Rules (violations become `:dispatch_failed`, real error to instrumentation):
 ```
 
 - `authorized` – authorization checks pass for the current principal with these params. `callable` – guards pass. `executable` – both.
+- Guards are evaluated and reported only when `authorized` is true. Any denial returns `authorized: false, callable: false, executable: false, guards: []` – a caller who may not run the item learns nothing about business state.
+- Query target: `executable` is true when a call with these params would run – input valid (props, `sort`, `limit`, `offset`) and the authorized scope available. The query is built, never loaded.
 - Unknown, invisible, and explain-itself targets converge on `Err(:unknown_item)` – the same scrubbed branch as dispatch.
-- Not an oracle: invalid params or an unresolvable scoped ref yield `authorized: false` / `executable: false`, indistinguishable from a plain denial.
+- Not an oracle: invalid params, an unresolvable scoped ref, and a failed check all yield the same denial shape.
 
 ---
 

@@ -322,6 +322,43 @@ class TestKioskDispatch < Minitest::Test
     end
   end
 
+  def test_explain_reports_no_guard_state_after_a_denial
+    record = TestModel.create!(name: "mine")
+    guard_runs = 0
+    op = define_operation(:ExplainRecordOp) do
+      prop :model, _Ref(TestModel)
+      authorize :model, to: :cancel
+      guard(:already_cancelled, "Already cancelled") do
+        guard_runs += 1
+        true
+      end
+      def perform = :done
+    end
+    kiosk = build_kiosk do
+      operation(op, as: "target", visible: true, params: :all, serialize: :value,
+        errors: { already_cancelled: "Already cancelled" }, unscoped_refs: :allow)
+      explain true
+    end
+    params = { "name" => "target", "params" => { "model" => record.id } }
+
+    denied = Dex.with_actor({ type: :user, id: 2, role: "guest" }) do
+      kiosk.call("explain", params: params)
+    end
+
+    assert_equal(
+      { "item" => "target", "kind" => "operation", "authorized" => false,
+        "callable" => false, "executable" => false, "guards" => [] },
+      denied.value
+    )
+    assert_equal 0, guard_runs
+
+    allowed = Dex.with_actor(staff) { kiosk.call("explain", params: params) }
+
+    assert allowed.value["authorized"]
+    refute allowed.value["executable"]
+    assert_equal [{ "name" => "already_cancelled", "passed" => false }], allowed.value["guards"]
+  end
+
   def test_explain_converges_unknown_and_invisible
     op = define_operation(:ExplainHiddenOp) do
       authorize false

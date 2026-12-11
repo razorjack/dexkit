@@ -156,7 +156,17 @@ Items copy to subclasses; override in place by external name; `remove "cancel_or
 
 ## The explain item
 
-`explain true` adds a reserved `"explain"` item, dispatched like any other – protocol-neutral, same name lookup, same scoped-ref resolution (so it is **not** an oracle: unauthorized and nonexistent refs are indistinguishable through explain too). It returns `executable?` / `authorized?` / `callable?`, guard results, and context-resolution status for a candidate item.
+`explain true` adds a reserved `"explain"` item, dispatched like any other – protocol-neutral, same name lookup, same scoped-ref resolution (so it is **not** an oracle: unauthorized and nonexistent refs are indistinguishable through explain too). It reports `authorized`, `callable`, `executable`, and guard results for a candidate operation.
+
+Explain stops at the first thing that would stop the call. Guards describe business state, so Dex evaluates and reports them only when authorization passes – invalid params, an unresolved scoped ref, and a failed check all return the same answer:
+
+```ruby
+{ "item" => "cancel_order", "kind" => "operation",
+  "authorized" => false, "callable" => false,
+  "executable" => false, "guards" => [] }
+```
+
+For a query, `executable` is true when a call with those params would run: the input is valid and the authorized scope is available. Dex builds the query the way dispatch does and never loads it.
 
 ## What stays out of core
 

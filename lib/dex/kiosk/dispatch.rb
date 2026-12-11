@@ -264,7 +264,7 @@ module Dex
         case item.kind
         when :operation then execute_operation(kiosk, item, prepared, dispatch_id)
         when :query then execute_query(kiosk, item, prepared, dispatch_id)
-        when :explain then execute_explain(kiosk, item, prepared)
+        when :explain then execute_explain(kiosk, item, prepared, dispatch_id)
         end
       end
 
@@ -422,7 +422,7 @@ module Dex
 
       # --- explain item ---
 
-      def execute_explain(kiosk, item, prepared)
+      def execute_explain(kiosk, item, prepared, dispatch_id)
         params = prepared[:params]
         target_name = params[:name]
         target_params = params[:params] || {}
@@ -433,12 +433,12 @@ module Dex
         return unknown_item(kiosk, target_name) unless target_name && target &&
           !target.explain? && visible?(kiosk, target, nil)
 
-        info = explain_target(kiosk, target, target_params)
+        info = explain_target(kiosk, target, target_params, dispatch_id)
         Dex::Ok.new(Dex::Wire::Strict.call(info), source: kiosk)
       end
 
-      def explain_target(kiosk, target, target_params)
-        return { "item" => target.name, "kind" => "query", "executable" => true } if target.query?
+      def explain_target(kiosk, target, target_params, dispatch_id)
+        return explain_query(kiosk, target, target_params, dispatch_id) if target.query?
 
         prepared = begin
           Dex::Input.prepare(target.source, target_params, projection: target.params, values: :strict)
@@ -457,11 +457,14 @@ module Dex
         explain_operation(target, instance)
       end
 
+      # Guards are business state, so they are evaluated and reported only
+      # for an authorized caller. Every denial has the same shape, whatever
+      # its cause: invalid input, an unresolved scoped ref, a failed check.
       def explain_operation(target, instance)
         authorized = !instance.nil? && target.source.authorization != :undeclared &&
           Dex::Authorize::Evaluator.allowed?(instance)
 
-        guards = if instance
+        guards = if authorized
           Dex::Layer::Guard.new.evaluate_all(Dex::Execution.new(instance)).map do |result|
             { name: result[:name].to_s, passed: result[:passed] }
           end
@@ -469,16 +472,36 @@ module Dex
           []
         end
 
-        callable = guards.all? { |g| g[:passed] }
+        callable = authorized && guards.all? { |g| g[:passed] }
 
         {
           "item" => target.name,
           "kind" => "operation",
           "authorized" => authorized,
-          "callable" => instance ? callable : false,
-          "executable" => authorized && (instance ? callable : false),
+          "callable" => callable,
+          "executable" => callable,
           "guards" => guards
         }
+      end
+
+      # A query is executable when a call with these params would reach
+      # the database: the input is valid and the authorized scope is
+      # available. The relation is built the way dispatch builds it and
+      # never loaded.
+      def explain_query(kiosk, target, target_params, dispatch_id)
+        prepared = prepare_input(kiosk, target, target_params)
+
+        executable = !prepared[:error] && begin
+          build_query(target, prepared, query_scope(kiosk, target))
+          true
+        rescue Dex::InvalidInput
+          false
+        rescue => e
+          notify_failed(kiosk, dispatch_id, target.name, e)
+          false
+        end
+
+        { "item" => target.name, "kind" => "query", "executable" => executable }
       end
 
       # --- outcomes + instrumentation ---

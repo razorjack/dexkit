@@ -229,6 +229,50 @@ class TestKioskQuery < Minitest::Test
     end
   end
 
+  # --- explain ---
+
+  def explain(kiosk, params)
+    Dex.with_actor(actor("user")) do
+      kiosk.call("explain", params: { "name" => "search_users", "params" => params })
+    end
+  end
+
+  def explained_kiosk(**overrides)
+    build_kiosk(parent: search_kiosk(**overrides)) { explain true }
+  end
+
+  def test_explain_reports_a_query_as_executable_when_dispatch_would_run_it
+    result = explain(explained_kiosk, { "status" => "active", "sort" => "-name" })
+
+    assert_equal(
+      { "item" => "search_users", "kind" => "query", "executable" => true },
+      result.value
+    )
+  end
+
+  def test_explain_reports_invalid_query_input_as_not_executable
+    kiosk = explained_kiosk
+
+    refute explain(kiosk, { "role" => "admin" }).value["executable"]
+    refute explain(kiosk, { "sort" => "age" }).value["executable"]
+    refute explain(kiosk, { "limit" => 3 }).value["executable"]
+    refute explain(kiosk, { "status" => 1 }).value["executable"]
+  end
+
+  def test_explain_reports_an_unavailable_scope_as_not_executable
+    errors = []
+    subscriber = Dex::Instrumentation.subscribe(:kiosk_dispatch_failed) do |_name, payload|
+      errors << payload[:error_class]
+    end
+
+    result = explain(explained_kiosk(scope: -> {}), {})
+
+    refute result.value["executable"]
+    assert_equal ["Dex::Authorize::EvaluationError"], errors
+  ensure
+    Dex::Instrumentation.unsubscribe(subscriber)
+  end
+
   def test_count_failures_are_failures_never_silent_nil
     broken = search_kiosk(scope: -> { QueryUser.where("no_such_column = 1") })
 
