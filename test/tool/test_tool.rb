@@ -135,6 +135,17 @@ class TestTool < Minitest::Test
     assert_equal({ "status" => "placed" }, tool.execute(quantity: 1))
   end
 
+  def test_from_renders_nothing_for_an_invisible_item
+    op = place_op
+    options = { visible: ->(p) { p&.dig(:role) == "staff" }, params: :all,
+                serialize: :value, errors: {} }
+
+    assert_nil Dex::Tool.from(op, **options)
+
+    tool = Dex.with_actor(staff) { Dex::Tool.from(op, **options) }
+    assert_kind_of RubyLLM::Tool, tool
+  end
+
   def test_from_cannot_bypass_kiosk_validation
     error = assert_raises(ArgumentError) do
       Dex::Tool.from(place_op, params: :all, serialize: :value, errors: {})

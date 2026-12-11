@@ -325,6 +325,8 @@ search = Dex::Tool.from(Order::Query,
   serialize: ->(o) { { "id" => o.id } })
 ```
 
+Returns `nil` when `visible:` hides the item from the current principal (rendered from the actor-specific manifest, like `Tool.for`) – `.compact` a list built with conditional visibility.
+
 The external name derives from the class name (`Order::Place` → `"order_place"`). All item rules apply: stance required, `visible:`/`params:`/`serialize:` required, unscoped refs rejected, etc.
 
 ---

@@ -31,12 +31,15 @@ module Dex
     # Builds a single-item anonymous, unregistered kiosk around one
     # operation or query and renders it. Takes the full item projection —
     # visible:, params:, serialize:, errors:, ... — and cannot express an
-    # item Kiosk validation would reject.
+    # item Kiosk validation would reject. Returns nil when the item is not
+    # visible to the current principal: like Tool.for, it renders from the
+    # actor-specific manifest, so a hidden item's name, description, and
+    # schema are never rendered.
     def from(klass, **options)
       require_ruby_llm!
 
       kiosk = Class.new(Dex::Kiosk)
-      item = if klass.is_a?(Class) && klass < Dex::Query
+      if klass.is_a?(Class) && klass < Dex::Query
         kiosk.query(klass, **options)
       elsif klass.is_a?(Class) && klass < Dex::Operation
         kiosk.operation(klass, **options)
@@ -45,8 +48,8 @@ module Dex
           "Dex::Tool.from expects a Dex::Operation or Dex::Query subclass, got #{klass.inspect}"
       end
 
-      entry = Dex::Wire::Strict.call(Kiosk::Manifest.entry(kiosk, item))
-      build_tool(kiosk, entry)
+      entry = kiosk.manifest["items"].first
+      entry && build_tool(kiosk, entry)
     end
 
     def build_tool(kiosk, entry)

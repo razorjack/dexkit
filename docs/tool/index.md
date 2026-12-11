@@ -87,6 +87,17 @@ It takes the full item projection – `visible:`, `params:`, `serialize:`, `erro
 
 The tool name derives from the class name (`Order::Place` → `"order_place"`); pass `as:` to override.
 
+`Tool.from` renders for the current principal, just like `Tool.for`. When `visible:` hides the item from that principal it returns `nil` – no name, description, or schema is rendered – so `compact` the result when visibility is conditional:
+
+```ruby
+tools = Dex.with_actor(current_user) do
+  [
+    Dex::Tool.from(Order::Place, visible: true, **place_projection),
+    Dex::Tool.from(Order::Refund, visible: :authorized, **refund_projection)
+  ].compact
+end
+```
+
 `Tool.from` is for a quick single tool. The moment you have two, declare a kiosk – one place to read what your agent can do.
 
 ## Security model
