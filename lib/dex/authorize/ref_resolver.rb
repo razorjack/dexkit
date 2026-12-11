@@ -171,7 +171,8 @@ module Dex
 
         request = build_request(klass, prop_name, ref, bridge)
         scoped = ask_scope(bridge, request)
-        validated = validate_scope_result!(bridge, ref, scoped)
+        validated = Authorize.validate_scope!(scoped,
+          provider: "#{bridge.class}#scope", model: ref.model_class)
         Dex::Query::Backend.intersect_scopes(ref.model_class.all, validated)
       end
 
@@ -200,22 +201,6 @@ module Dex
         raise
       rescue => e
         raise EvaluationError, "#{bridge.class}#scope raised #{e.class}: #{e.message}"
-      end
-
-      def validate_scope_result!(bridge, ref, scoped)
-        normalized = Dex::Query::Backend.normalize_scope(scoped)
-        unless normalized.respond_to?(:klass)
-          raise EvaluationError,
-            "#{bridge.class}#scope must return a queryable scope (ActiveRecord relation or " \
-            "Mongoid criteria), got #{scoped.class}."
-        end
-        unless normalized.klass == ref.model_class
-          raise EvaluationError,
-            "#{bridge.class}#scope returned a #{normalized.klass} scope for a " \
-            "#{ref.model_class} ref."
-        end
-
-        normalized
       end
 
       def not_found_error?(exception)

@@ -141,6 +141,26 @@ module Dex
           "Remove the unsupported option(s) or switch to a bridge that honors them."
       end
 
+      # A scope provider (a bridge's scope, a Kiosk scope: lambda) must
+      # return a queryable scope. nil is a failure to decide and never
+      # means "unscoped"; an empty scope authorizes no rows. Returns the
+      # normalized scope.
+      def validate_scope!(scoped, provider:, model: nil)
+        normalized = Dex::Query::Backend.normalize_scope(scoped)
+        unless normalized.respond_to?(:klass)
+          raise EvaluationError,
+            "#{provider} must return a queryable scope (ActiveRecord relation or " \
+            "Mongoid criteria), got #{scoped.class}. Return an empty scope " \
+            "(Model.none) to authorize no rows."
+        end
+        if model && normalized.klass != model
+          raise EvaluationError,
+            "#{provider} returned a #{normalized.klass} scope, expected #{model}."
+        end
+
+        normalized
+      end
+
       # The action for a class when no explicit to: was given —
       # ActiveSupport underscore of the demodulized class name.
       def derived_action(klass)

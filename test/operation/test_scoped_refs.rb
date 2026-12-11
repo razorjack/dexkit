@@ -247,7 +247,7 @@ class TestOperationScopedRefs < Minitest::Test
     error = assert_raises(Dex::Authorize::EvaluationError) do
       Dex.with_actor(owner("mine")) { op.new(model: @mine.id) }
     end
-    assert_match(/TicketRecord scope for a\s+TestModel ref/m, error.message)
+    assert_match(/#scope returned a TicketRecord scope, expected TestModel/, error.message)
   end
 
   def test_scope_returning_non_queryable_raises_evaluation_error

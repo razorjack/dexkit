@@ -370,8 +370,14 @@ module Dex
         err(kiosk, :dispatch_failed, "Dispatch failed.")
       end
 
+      # The item's authorized scope, validated: a provider that returns
+      # nil (a policy scope with a missing branch) fails the dispatch
+      # instead of running the query unscoped.
       def query_scope(kiosk, item)
-        return instance_scope(item) if item.scope.is_a?(Proc)
+        if item.scope.is_a?(Proc)
+          return Dex::Authorize.validate_scope!(lambda_scope(item),
+            provider: "#{item.name.inspect} scope: lambda")
+        end
 
         bridge = Dex::Authorize.bridge_for(item.source)
         unless bridge.respond_to?(:scope)
@@ -392,10 +398,10 @@ module Dex
           policy_context: Dex::Authorize.context_snapshot(bridge),
           annotations: item.annotations
         )
-        bridge.scope(request)
+        Dex::Authorize.validate_scope!(bridge.scope(request), provider: "#{bridge.class}#scope")
       end
 
-      def instance_scope(item)
+      def lambda_scope(item)
         (item.scope.arity == 1) ? item.scope.call(Dex.principal) : item.scope.call
       end
 

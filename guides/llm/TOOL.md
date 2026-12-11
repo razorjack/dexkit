@@ -149,6 +149,7 @@ query Order::Query,
 
 - The query class must have a class-level `scope { Model.all }` block – the item's `scope:` **narrows** it (intersected with the final relation, after filters and sort), it does not replace it. Queries never run unscoped.
 - `scope: :authorized` asks the bridge for the principal's relation (`bridge.scope(request)`); requires an explicit `subject:`. A lambda takes zero args or the principal: `scope: ->(principal) { principal.orders }`.
+- The scope provider (bridge or lambda) must return a relation/criteria. `nil`, `false`, or any non-relation is `:dispatch_failed` – never an unscoped query. Return `Model.none` to authorize zero rows (a valid `Ok` with empty `records`). `records` and `total` both come from the final relation intersected with the authorized scope, so custom filter/sort blocks cannot return rows outside it.
 - `params:` may only name exposable query props – ref-backed and context-mapped props are never external input.
 - External callers additionally get `sort`, `limit`, `offset` params automatically. `only_sorts:` restricts which declared sorts are accepted; an out-of-projection sort is `:invalid_params`.
 - `limit:` is both the default and the maximum page size; exceeding it (or `max_offset:`) is `:invalid_params`.

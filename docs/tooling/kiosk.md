@@ -57,6 +57,14 @@ A kiosk is a class, inheritable and introspectable; defining one performs no I/O
 | `limit:`, `max_offset:`, `only_sorts:` | query | Bounded pagination and sort projection |
 | `unscoped_refs: :allow` | operation | A loud, greppable escape hatch for exposing an unscoped `_Ref` |
 
+### Query scopes
+
+A query item's `scope:` decides which rows the caller may see, and Dex holds the result to it:
+
+- The scope provider – the bridge for `scope: :authorized`, or your lambda – must return a relation or criteria. `nil`, `false`, or anything else is `dispatch_failed`, never an unscoped query. A policy scope with a missing branch fails loudly instead of returning every row.
+- An empty scope (`Order.none`) is a valid answer: `Ok` with no records.
+- Dex intersects the authorized scope with the query's final relation, after filters and sort. `records` and `total` both come from that relation, so a custom filter or sort block cannot return rows outside the authorized scope.
+
 ### Visibility
 
 `visible:` is required, with coherent forms only:

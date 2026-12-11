@@ -144,6 +144,91 @@ class TestKioskQuery < Minitest::Test
     assert_equal :dispatch_failed, result.code
   end
 
+  # --- the authorized scope governs the rows returned ---
+
+  def failed_dispatch(kiosk)
+    errors = []
+    subscriber = Dex::Instrumentation.subscribe(:kiosk_dispatch_failed) do |_name, payload|
+      errors << payload[:error_class]
+    end
+    result = Dex.with_actor(actor("user")) { kiosk.call("search_users", params: {}) }
+    [result, errors]
+  ensure
+    Dex::Instrumentation.unsubscribe(subscriber)
+  end
+
+  def test_bridge_scope_returning_nil_is_dispatch_failed
+    bridge = Object.new
+    def bridge.allowed?(_check) = true
+    def bridge.scope(_request) = nil
+    Dex.configure { |c| c.authorize_with = bridge }
+
+    result, errors = failed_dispatch(search_kiosk)
+
+    assert_equal :dispatch_failed, result.code
+    assert_equal ["Dex::Authorize::EvaluationError"], errors
+  end
+
+  def test_lambda_scope_returning_nil_or_false_is_dispatch_failed
+    [nil, false].each do |value|
+      result, errors = failed_dispatch(search_kiosk(scope: -> { value }))
+
+      assert_equal :dispatch_failed, result.code
+      assert_equal ["Dex::Authorize::EvaluationError"], errors
+    end
+  end
+
+  def test_scope_result_error_names_the_provider
+    error = assert_raises(Dex::Authorize::EvaluationError) do
+      Dex::Authorize.validate_scope!(nil, provider: "\"search_users\" scope: lambda")
+    end
+
+    assert_match(/"search_users" scope: lambda must return a queryable scope/, error.message)
+    assert_match(/got NilClass/, error.message)
+    assert_match(/Model\.none/, error.message)
+  end
+
+  def test_empty_scope_is_a_valid_answer
+    result = Dex.with_actor(actor("user")) do
+      search_kiosk(scope: -> { QueryUser.none }).call("search_users", params: {})
+    end
+
+    assert_instance_of Dex::Ok, result
+    assert_empty result.value["records"]
+    assert_equal 0, result.value["total"]
+  end
+
+  def test_scope_for_another_model_is_dispatch_failed
+    other_model = Class.new(ActiveRecord::Base) { self.table_name = "query_users" }
+    result, errors = failed_dispatch(search_kiosk(scope: -> { other_model.all }))
+
+    assert_equal :dispatch_failed, result.code
+    assert_equal ["ArgumentError"], errors
+  end
+
+  def test_filter_and_sort_blocks_cannot_leave_the_authorized_scope
+    query_class = define_query(:KioskLeakySearch, scope_model: QueryUser) do
+      prop? :status, String
+      filter(:status) { |_scope, value| QueryUser.where(status: value) }
+      sort(:recent) { |_scope| QueryUser.order(name: :desc) }
+    end
+    leaky = build_kiosk do
+      query(query_class, as: "search_users", visible: true, params: %i[status],
+        scope: :authorized, subject: QueryUser, to: :index,
+        serialize: ->(r) { { "name" => r.name } })
+    end
+
+    Dex.with_actor(actor("user")) do
+      filtered = leaky.call("search_users", params: { "status" => "active" })
+      assert_equal [{ "name" => "Bob" }], filtered.value["records"]
+      assert_equal 1, filtered.value["total"]
+
+      sorted = leaky.call("search_users", params: { "sort" => "recent" })
+      assert_equal [{ "name" => "Charlie" }, { "name" => "Bob" }], sorted.value["records"]
+      assert_equal 2, sorted.value["total"]
+    end
+  end
+
   def test_count_failures_are_failures_never_silent_nil
     broken = search_kiosk(scope: -> { QueryUser.where("no_such_column = 1") })
 
