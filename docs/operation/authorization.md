@@ -182,6 +182,8 @@ Order::Cancel.explain(order: 7)       # full introspection, incl. an :authorizat
 
 `authorized?` returns `false` for `:undeclared` operations – preflight never blesses a stanceless operation, even though direct internal `.call` of one still works. `explain` reports the stance, declarations (including block names), and per-check results, sharing one instance and one evaluation with `executable?`.
 
+Preflight evaluates the records execution would load. [Scoped references](#scoped-references) are re-resolved under the current principal, so passing an already-loaded record gives the same answer as passing its ID – an in-memory copy is never consulted. A scoped ref that doesn't resolve makes `authorized?` and `executable?` return `false`, on `:open` operations too.
+
 ## Scoped references
 
 `_Ref(Model, scope: :authorized)` resolves an id through the principal's authorized scope instead of a global `Model.find`:

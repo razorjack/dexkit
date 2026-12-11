@@ -276,6 +276,63 @@ class TestOperationScopedRefs < Minitest::Test
     end
   end
 
+  def test_preflight_reresolves_a_loaded_record_like_execution
+    op = scoped_op(:PreflightLoadedOp) do
+      authorize to: :run
+    end
+
+    Dex.with_actor(owner("mine")) do
+      assert op.authorized?(model: @mine)
+      assert op.executable?(model: @mine)
+
+      refute op.authorized?(model: @other)
+      refute op.executable?(model: @other)
+      assert_raises(Dex::Authorize::ScopedRefNotFound) { op.call!(model: @other) }
+    end
+  end
+
+  def test_preflight_checks_the_freshly_loaded_record
+    seen = []
+    op = scoped_op(:PreflightFreshOp) do
+      authorize do
+        seen << model.name
+        true
+      end
+    end
+    stale = TestModel.find(@mine.id)
+    stale.name = "mutated in memory"
+
+    Dex.with_actor(owner("mine")) { op.authorized?(model: stale) }
+
+    assert_equal ["mine"], seen
+  end
+
+  def test_open_operation_preflight_counts_scoped_refs
+    op = scoped_op(:PreflightOpenOp) do
+      authorize false
+    end
+
+    Dex.with_actor(owner("mine")) do
+      assert op.authorized?(model: @mine.id)
+      refute op.authorized?(model: @other.id)
+      refute op.executable?(model: @other)
+    end
+  end
+
+  def test_explain_reresolves_a_loaded_record
+    op = scoped_op(:ExplainLoadedOp) do
+      authorize false
+    end
+
+    Dex.with_actor(owner("mine")) do
+      assert op.explain(model: @mine)[:executable]
+
+      info = op.explain(model: @other)
+      refute info[:executable]
+      assert_match(/ScopedRefNotFound/, info[:error])
+    end
+  end
+
   # --- unscoped refs through the resolver ---
 
   def test_unscoped_nilable_and_array_refs_now_coerce_ids

@@ -18,7 +18,7 @@ module Dex
         def build(klass, **kwargs) # rubocop:disable Metrics/MethodLength
           error = nil
           instance = begin
-            klass.new(**kwargs)
+            Dex::Authorize::Evaluator.preflight_instance(klass, **kwargs)
           rescue Literal::TypeError, ArgumentError, Dex::Authorize::ScopedRefNotFound => e
             error = e
             nil

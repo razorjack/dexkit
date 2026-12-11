@@ -246,6 +246,6 @@ Order::Cancel.callable(order: order)      # guards, as Ok/Err with details
 
 `callable` and `callable?` evaluate guards only. They're optimized for the "should I show this button?" use case.
 
-`authorized?` asks whether the current principal (installed with `Dex.with_actor`) may run the operation: `false` for an `:undeclared` stance, `true` for `:open`, and the evaluated check results for `:protected`. A scoped ref that doesn't resolve under the principal's scope means `false`, not an exception. `executable?` is the full external answer: declared stance AND authorized AND guards pass. See [Authorization](/operation/authorization).
+`authorized?` asks whether the current principal (installed with `Dex.with_actor`) may run the operation: `false` for an `:undeclared` stance, `true` for `:open`, and the evaluated check results for `:protected`. A scoped ref that doesn't resolve under the principal's scope means `false`, not an exception – for every stance, and whether you pass an ID or a loaded record, because preflight re-resolves scoped refs the way execution does. `executable?` is the full external answer: declared stance AND authorized AND guards pass. See [Authorization](/operation/authorization).
 
 `explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?`, `explain[:authorization][:authorized]` matches `authorized?`, and `explain[:executable]` matches `executable?` – plus the full context, pipeline settings, and all other introspection data in a single call.

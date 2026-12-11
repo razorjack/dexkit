@@ -331,6 +331,8 @@ Order::Cancel.authorized?(order: 42)   # authorization only; :undeclared → fal
 Order::Cancel.executable?(order: 42)   # stance + authorization + guards, one instance
 ```
 
+Preflight (`authorized?`, `executable?`, `explain`) re-resolves scoped refs under the current principal, like execution: a loaded record and its ID give the same answer, and an unresolvable scoped ref means `false` for every stance (including `:open`).
+
 `explain` output includes `info[:authorization]` (`stance:`, `declarations:`, `checks:`, `authorized:`) and `info[:executable]`.
 
 **Testing:**

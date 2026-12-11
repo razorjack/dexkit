@@ -292,18 +292,15 @@ module Dex
 
       # Preflight: may the current principal run this? :undeclared is
       # never blessed by preflight — only direct internal calls work.
+      # Scoped refs count: one that does not resolve under the current
+      # principal is a denial, also on an :open operation.
       def authorized?(**kwargs)
-        case authorization
-        when :undeclared then false
-        when :open then true
-        else
-          instance = begin
-            new(**kwargs)
-          rescue Authorize::ScopedRefNotFound
-            return false
-          end
-          Authorize::Evaluator.check_results(instance).all? { |result| result[:allowed] }
-        end
+        return false if authorization == :undeclared
+        return true if authorization == :open && Authorize::RefResolver.scoped_ref_props(self).empty?
+
+        Authorize::Evaluator.allowed?(Authorize::Evaluator.preflight_instance(self, **kwargs))
+      rescue Authorize::ScopedRefNotFound
+        false
       end
 
       # Externally executable: declared stance AND authorized AND guards
@@ -312,17 +309,12 @@ module Dex
       def executable?(**kwargs)
         return false if authorization == :undeclared
 
-        instance = begin
-          new(**kwargs)
-        rescue Authorize::ScopedRefNotFound
-          return false
-        end
-
-        if authorization == :protected
-          return false unless Authorize::Evaluator.check_results(instance).all? { |result| result[:allowed] }
-        end
+        instance = Authorize::Evaluator.preflight_instance(self, **kwargs)
+        return false unless Authorize::Evaluator.allowed?(instance)
 
         Layer::Guard.new.evaluate(Execution.new(instance)).empty?
+      rescue Authorize::ScopedRefNotFound
+        false
       end
 
       private

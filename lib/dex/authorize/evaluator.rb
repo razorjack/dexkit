@@ -86,6 +86,24 @@ module Dex
         nil
       end
 
+      # Builds the instance that preflight evaluates. Scoped refs are
+      # re-resolved under the current principal, as call! does, so
+      # preflight checks the record execution would load and not an
+      # instance the caller passed in. Raises ScopedRefNotFound when a
+      # scoped ref does not resolve.
+      def preflight_instance(klass, **kwargs)
+        instance = klass.new(**kwargs)
+        RefResolver.rescope!(instance)
+        instance
+      end
+
+      # The preflight answer for an instance built by preflight_instance.
+      def allowed?(instance)
+        return true unless instance.class.authorization == :protected
+
+        check_results(instance).all? { |result| result[:allowed] }
+      end
+
       # Per-declaration boolean evaluation for preflight/explain — same
       # semantics as evaluate!, but collects results instead of raising
       # NotAuthorized. EvaluationError still propagates.

@@ -447,7 +447,9 @@ module Dex
         end
 
         instance = prepared && begin
-          target.source.new(**coerce_operation_params(target.source, prepared))
+          Dex::Authorize::Evaluator.preflight_instance(
+            target.source, **coerce_operation_params(target.source, prepared)
+          )
         rescue
           nil
         end
@@ -456,17 +458,8 @@ module Dex
       end
 
       def explain_operation(target, instance)
-        authorized = if instance.nil?
-          false
-        else
-          case target.source.authorization
-          when :open then true
-          when :protected
-            Dex::Authorize::Evaluator.check_results(instance).all? { |result| result[:allowed] }
-          else
-            false
-          end
-        end
+        authorized = !instance.nil? && target.source.authorization != :undeclared &&
+          Dex::Authorize::Evaluator.allowed?(instance)
 
         guards = if instance
           Dex::Layer::Guard.new.evaluate_all(Dex::Execution.new(instance)).map do |result|
