@@ -86,6 +86,25 @@ module Dex
         nil
       end
 
+      # The targetless (class-level) declarations, evaluated without an
+      # instance. Kiosk `visible: :authorized` asks this before params
+      # exist. The bridge, capability, and exact-boolean rules are the ones
+      # execution applies, so a misconfiguration raises EvaluationError
+      # here too.
+      def targetless_allowed?(klass)
+        declarations = klass._authorize_declarations.select { |declaration| declaration.kind == :class }
+        bridge = bridge_if_needed(klass, declarations)
+        policy_context = Authorize.context_snapshot(bridge || NULL_BRIDGE)
+
+        declarations.all? do |declaration|
+          subject = (declaration.subject == :self) ? klass : declaration.subject
+          action = declaration.action || Authorize.derived_action(klass)
+          check = build_check(klass, declaration, bridge, policy_context,
+            kind: :class, action: action, target: nil, subject: subject)
+          ask_bridge(bridge, check)
+        end
+      end
+
       # Builds the instance that preflight evaluates. Scoped refs are
       # re-resolved under the current principal, as call! does, so
       # preflight checks the record execution would load and not an
@@ -136,7 +155,7 @@ module Dex
           [evaluate_block(instance, declaration), nil]
         when :class
           subject = (declaration.subject == :self) ? klass : declaration.subject
-          check = build_check(instance, declaration, bridge, policy_context,
+          check = build_check(klass, declaration, bridge, policy_context,
             kind: :class, action: action, target: nil, subject: subject)
           [ask_bridge(bridge, check), subject]
         when :record
@@ -144,7 +163,7 @@ module Dex
           if record.nil?
             [true, nil]
           else
-            check = build_check(instance, declaration, bridge, policy_context,
+            check = build_check(klass, declaration, bridge, policy_context,
               kind: :record, action: action, target: record, subject: record.class)
             [ask_bridge(bridge, check), record]
           end
@@ -174,8 +193,7 @@ module Dex
         Authorize.validate_bridge!(bridge, "authorize bridge")
       end
 
-      def build_check(instance, declaration, bridge, policy_context, kind:, action:, target:, subject:)
-        klass = instance.class
+      def build_check(klass, declaration, bridge, policy_context, kind:, action:, target:, subject:)
         Authorize.validate_capabilities!(bridge,
           policy: declaration.policy, namespace: declaration.namespace)
 

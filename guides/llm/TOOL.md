@@ -84,6 +84,8 @@ Everything is explicit – there are no defaults for `visible:`, `params:`, `ser
 - `:authorized` – visible when the operation's *targetless* (class-level) authorize declarations pass for the current principal. Requires such a declaration; record-level checks can't run before params exist. Operations only.
 - `{ subject: SomeClass, to: :action }` – an explicit class-level bridge check.
 
+`:authorized` and `{ subject:, to: }` go through the operation evaluator's bridge rules: the bridge must return exactly `true`/`false`, a bridge must be configured, and declared `with:`/`namespace:` options must be supported by it. A violation is a `Dex::Authorize::EvaluationError`.
+
 A visibility check that raises fails closed (invisible) – the error goes to `:kiosk_dispatch_failed` instrumentation only, because reporting it would reveal the name exists.
 
 **`params:`** – the input projection. `:all` means every declared prop minus context-mapped ones. Rules, all enforced at declaration:

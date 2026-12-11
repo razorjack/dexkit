@@ -102,27 +102,19 @@ module Dex
         false
       end
 
+      # One decision for "may this principal run it at all": the
+      # evaluator's own targetless checks, not a second implementation.
       def authorized_visibility(item)
-        bridge = Dex::Authorize.bridge_for(item.source)
-        return false unless bridge
-
-        policy_context = Dex::Authorize.context_snapshot(bridge)
-        item.source._authorize_declarations.select { |d| d.kind == :class }.all? do |declaration|
-          subject = (declaration.subject == :self) ? item.source : declaration.subject
-          action = declaration.action || Dex::Authorize.derived_action(item.source)
-          check = Dex::Authorize::Check.new(
-            principal: Dex.principal, operation: item.source, kind: :class, action: action,
-            target: nil, subject: subject, policy: declaration.policy,
-            namespace: declaration.namespace, policy_context: policy_context,
-            prop: nil, annotations: item.source.annotations
-          )
-          bridge.allowed?(check) == true
-        end
+        Dex::Authorize::Evaluator.targetless_allowed?(item.source)
       end
 
       def check_visibility(kiosk, item)
         bridge = Dex::Authorize.bridge_for(item.source)
-        return false unless bridge
+        unless bridge
+          raise Dex::Authorize::EvaluationError,
+            "#{item.name.inspect} uses visible: { subject:, to: } but no bridge is configured. " \
+            "Set config.authorize_with."
+        end
 
         check = Dex::Authorize::Check.new(
           principal: Dex.principal, operation: item.source, kind: :class,
@@ -131,7 +123,7 @@ module Dex
           policy_context: Dex::Authorize.context_snapshot(bridge),
           prop: nil, annotations: item.annotations
         )
-        bridge.allowed?(check) == true
+        Dex::Authorize::Evaluator.ask_bridge(bridge, check)
       end
 
       def stance_ok?(item)

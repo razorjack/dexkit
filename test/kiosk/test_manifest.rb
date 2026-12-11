@@ -37,6 +37,84 @@ class TestKioskManifest < Minitest::Test
     assert_equal %w[place_order staff_only explain], staff["items"].map { |i| i["name"] }
   end
 
+  # --- visible: :authorized and visible: { subject:, to: } ---
+
+  def visibility_kiosk(visible)
+    op = @protected_op ||= define_operation(:ManifestProtectedOp) do
+      authorize to: :run
+      def perform = { "ok" => true }
+    end
+
+    build_kiosk do
+      operation(op, as: "run", visible: visible, params: :all, serialize: :value, errors: {})
+    end
+  end
+
+  def visible_names(kiosk)
+    errors = []
+    subscriber = Dex::Instrumentation.subscribe(:kiosk_dispatch_failed) do |_name, payload|
+      errors << payload[:error_class]
+    end
+    names = Dex.with_actor({ type: :user, id: 1, role: "staff" }) do
+      kiosk.manifest["items"].map { |item| item["name"] }
+    end
+    [names, errors]
+  ensure
+    Dex::Instrumentation.unsubscribe(subscriber)
+  end
+
+  def bridge_answering(answer)
+    Object.new.tap { |bridge| bridge.define_singleton_method(:allowed?) { |_check| answer } }
+  end
+
+  def test_bridge_visibility_follows_the_bridge_answer
+    [:authorized, { subject: TestModel, to: :index }].each do |visible|
+      Dex.configure { |c| c.authorize_with = bridge_answering(true) }
+      assert_equal [["run"], []], visible_names(visibility_kiosk(visible))
+
+      Dex.configure { |c| c.authorize_with = bridge_answering(false) }
+      assert_equal [[], []], visible_names(visibility_kiosk(visible))
+    end
+  end
+
+  def test_bridge_visibility_reports_a_non_boolean_answer
+    Dex.configure { |c| c.authorize_with = bridge_answering("yes") }
+
+    [:authorized, { subject: TestModel, to: :index }].each do |visible|
+      names, errors = visible_names(visibility_kiosk(visible))
+
+      assert_empty names
+      assert_equal ["Dex::Authorize::EvaluationError"], errors
+    end
+  end
+
+  def test_bridge_visibility_reports_a_missing_bridge
+    [:authorized, { subject: TestModel, to: :index }].each do |visible|
+      names, errors = visible_names(visibility_kiosk(visible))
+
+      assert_empty names
+      assert_equal ["Dex::Authorize::EvaluationError"], errors
+    end
+  end
+
+  def test_authorized_visibility_validates_bridge_capabilities
+    bridge = bridge_answering(true)
+    bridge.define_singleton_method(:capabilities) { [:policy] }
+    Dex.configure { |c| c.authorize_with = bridge }
+    op = define_operation(:ManifestNamespacedOp) do
+      authorize to: :run, namespace: Kernel
+      def perform = { "ok" => true }
+    end
+    kiosk = build_kiosk do
+      operation(op, as: "run", visible: :authorized, params: :all, serialize: :value, errors: {})
+    end
+
+    names, errors = visible_names(kiosk)
+
+    assert_empty names
+    assert_equal ["Dex::Authorize::EvaluationError"], errors
+  end
+
   def test_manifest_shape
     manifest = build.manifest
 

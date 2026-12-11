@@ -74,6 +74,8 @@ A query item's `scope:` decides which rows the caller may see, and Dex holds the
 - `visible: :authorized` – **operations only**, and only when the operation has a **targetless** `authorize` declaration (`authorize` or `authorize subject: X, to: :y`). Record-level declarations cannot be evaluated before params exist, so boot rejects this form without a targetless declaration. Rejected for queries.
 - `visible: { subject: Order, to: :index }` – an explicit bridge check.
 
+`visible: :authorized` runs the operation's targetless checks through the same evaluator as execution, so the manifest and `call` cannot disagree about them. Both bridge forms require an exact `true` / `false` from the bridge, a configured bridge, and options the bridge supports.
+
 A visibility check that raises or returns a non-boolean **fails closed** – the item is omitted from the manifest, or reported `unknown_item` on dispatch, and the real error goes to instrumentation. A dispatch-time visibility failure never maps to `dispatch_failed`; that would reveal the name exists.
 
 ### Error projection
