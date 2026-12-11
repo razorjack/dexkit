@@ -18,6 +18,11 @@ module Dex
       to_model to_key to_param to_partial_path
     ].to_set.freeze
 
+    # Default for scope:, so that an explicit nil is distinguishable from
+    # an omitted argument.
+    NO_SCOPE = Object.new.freeze
+    private_constant :NO_SCOPE
+
     include PropsSetup
     include Filtering
     include Sorting
@@ -72,7 +77,8 @@ module Dex
         superclass._scope_block if superclass.respond_to?(:_scope_block)
       end
 
-      def new(scope: nil, sort: nil, **kwargs)
+      def new(scope: NO_SCOPE, sort: nil, **kwargs)
+        scope = _injected_scope(scope)
         _inject_ambient_context(kwargs)
         sort_str = sort&.to_s
         sort_str = nil if sort_str&.empty?
@@ -83,7 +89,7 @@ module Dex
         instance
       end
 
-      def call(scope: nil, sort: nil, **kwargs)
+      def call(scope: NO_SCOPE, sort: nil, **kwargs)
         new(scope: scope, sort: sort, **kwargs).resolve
       end
 
@@ -138,7 +144,7 @@ module Dex
         Export.build_json_schema(self)
       end
 
-      def from_params(params, scope: nil, **overrides)
+      def from_params(params, scope: NO_SCOPE, **overrides)
         pk = model_name.param_key
         nested = _extract_nested_params(params, pk)
 
@@ -174,9 +180,8 @@ module Dex
 
         kwargs.merge!(overrides)
         kwargs[:sort] = sort_value if sort_value
-        kwargs[:scope] = scope if scope
 
-        new(**kwargs)
+        new(scope: scope, **kwargs)
       end
 
       # Strict sibling of from_params for serialized boundaries (agents,
@@ -186,7 +191,7 @@ module Dex
       # unparseable values, and invalid sorts raise Dex::InvalidInput.
       # Ref-backed and context-mapped props are not external input and are
       # rejected as unknown keys.
-      def from_serialized(hash, scope: nil)
+      def from_serialized(hash, scope: NO_SCOPE)
         projection = _serialized_projection
         prepared = Dex::Input.prepare(self, hash, projection: projection + [:sort], values: :strict)
 
@@ -212,9 +217,31 @@ module Dex
         end
 
         kwargs[:sort] = sort_value if sort_value
-        kwargs[:scope] = scope if scope
 
-        new(**kwargs)
+        new(scope: scope, **kwargs)
+      end
+
+      # Validates an explicit scope: at entry and returns it normalized, or
+      # nil when scope: was omitted. nil and false raise instead of meaning
+      # "unscoped": a policy scope or `team&.users` that evaluates to nil
+      # would otherwise return every row.
+      def _injected_scope(scope)
+        return nil if NO_SCOPE.equal?(scope)
+
+        # Truthiness only. Calling == on a Mongoid association runs a query.
+        unless scope
+          raise ArgumentError,
+            "#{Dex.label(self)} received scope: #{scope.inspect}. Omit scope: to query the base scope, " \
+            "or pass a queryable scope (use `.none` to return no rows)."
+        end
+
+        normalized = Query::Backend.normalize_scope(scope)
+
+        unless normalized.respond_to?(:klass)
+          raise ArgumentError, "Injected scope must be a queryable scope (ActiveRecord relation or Mongoid criteria), got #{scope.class}."
+        end
+
+        normalized
       end
 
       # External input projection: declared props minus ref-backed props
@@ -269,7 +296,8 @@ module Dex
     private
 
     # Called by Query.new — scope: and sort: live outside the Literal-built
-    # initializer because they are call options, not props.
+    # initializer because they are call options, not props. The scope
+    # arrives validated and normalized, or nil when none was injected.
     def _init_query_state(injected_scope, sort_value)
       @_injected_scope = injected_scope
       @_sort_value = sort_value
@@ -294,12 +322,6 @@ module Dex
     def _merge_injected_scope(relation)
       return relation unless @_injected_scope
 
-      injected_scope = Query::Backend.normalize_scope(@_injected_scope)
-
-      unless injected_scope.respond_to?(:klass)
-        raise ArgumentError, "Injected scope must be a queryable scope (ActiveRecord relation or Mongoid criteria), got #{@_injected_scope.class}."
-      end
-
       relation = Query::Backend.normalize_scope(relation)
 
       unless relation.respond_to?(:klass)
@@ -309,7 +331,7 @@ module Dex
           "(ActiveRecord relation or Mongoid criteria)."
       end
 
-      Query::Backend.intersect_scopes(relation, injected_scope)
+      Query::Backend.intersect_scopes(relation, @_injected_scope)
     end
   end
 end

@@ -21,7 +21,7 @@ Employee::Query.from_serialized(
 ).resolve
 ```
 
-The signature is `from_serialized(hash, scope: nil)`. The hash owns query props and `sort`, keyed by String or Symbol – there is no `param_key` nesting, no direction-param folding, no blank-string leniency.
+The signature is `from_serialized(hash, scope:)`, where `scope:` is optional. The hash owns query props and `sort`, keyed by String or Symbol – there is no `param_key` nesting, no direction-param folding, no blank-string leniency.
 
 ## Everything raises
 
@@ -100,6 +100,8 @@ LeaveRequest::Query.from_serialized(
   input, scope: current_department.leave_requests
 ).resolve
 ```
+
+An explicit `scope: nil` raises `ArgumentError` – see [Scope injection](/query/#scope-injection).
 
 ## When to use which
 

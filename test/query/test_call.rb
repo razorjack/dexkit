@@ -67,6 +67,38 @@ class TestQueryCall < Minitest::Test
     assert_match(/Injected scope must be a queryable scope/, err.message)
   end
 
+  def test_scope_injection_is_validated_at_construction
+    query_class = build_query(scope_model: QueryUser)
+
+    err = assert_raises(ArgumentError) { query_class.new(scope: "not a scope") }
+    assert_match(/Injected scope must be a queryable scope/, err.message)
+  end
+
+  def test_explicit_nil_or_false_scope_raises
+    query_class = define_query(:StrictScopeSearch, scope_model: QueryUser)
+
+    [nil, false].each do |value|
+      err = assert_raises(ArgumentError) { query_class.call(scope: value) }
+      assert_match(/StrictScopeSearch received scope: #{value.inspect}/, err.message)
+      assert_match(/Omit scope: to query the base scope/, err.message)
+      assert_match(/`\.none`/, err.message)
+    end
+
+    assert_raises(ArgumentError) { query_class.new(scope: nil) }
+    assert_raises(ArgumentError) { query_class.count(scope: nil) }
+    assert_raises(ArgumentError) { query_class.from_params({}, scope: nil) }
+    assert_raises(ArgumentError) { query_class.from_serialized({}, scope: nil) }
+  end
+
+  def test_omitted_scope_queries_the_base_scope
+    query_class = build_query(scope_model: QueryUser)
+
+    assert_equal 3, query_class.call.count
+    assert_equal 3, query_class.from_params({}).resolve.count
+    assert_equal 3, query_class.from_serialized({}).resolve.count
+    assert_equal 0, query_class.call(scope: QueryUser.none).count
+  end
+
   def test_scope_evaluated_per_call_with_props
     query_class = build_query do
       scope { QueryUser.where(role: role) }

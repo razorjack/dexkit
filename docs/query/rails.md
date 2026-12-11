@@ -31,6 +31,8 @@ Employee::Query.from_params(
 )
 ```
 
+`scope:` is optional, but an explicit `nil` raises `ArgumentError` instead of running unscoped – see [Scope injection](/query/#scope-injection).
+
 Here's what it does, in order:
 
 1. **Extracts** the nested hash from `params[param_key]` (e.g., `params[:employee_query]`). Falls back to flat params if the key is missing.

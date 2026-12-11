@@ -158,6 +158,24 @@ The result is the intersection of the query's own result and the injected scope 
 
 Both scopes must query the same model – a mismatch raises `ArgumentError`. When a scope is injected, filter and sort blocks must return a queryable scope; a block that returns an Array raises `ArgumentError`.
 
+An explicit `scope: nil` or `scope: false` raises `ArgumentError` on `new`, `call`, `from_params`, and `from_serialized`. A policy scope that returns `nil`, or `current_department&.employees` with no department, would otherwise return every row:
+
+```ruby
+Employee::Query.call(scope: nil)
+# => ArgumentError: Employee::Query received scope: nil. Omit scope:
+#    to query the base scope, or pass a queryable scope (use `.none`
+#    to return no rows).
+```
+
+Omit `scope:` to query the base scope, and pass `Employee.none` to return no rows. When narrowing is optional, spell out both branches:
+
+```ruby
+scope = department ? department.employees : Employee.all
+Employee::Query.call(scope: scope, name: "ali")
+```
+
+If a query needs that choice on every call, declare a prop and make the choice in the query's own `scope` block.
+
 ## Inheritance
 
 Subclasses inherit props, filters, sorts, the default sort, the scope, context mappings, and the param key. They can add new declarations, override inherited filters, sorts, and the default sort, or replace the scope:

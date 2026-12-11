@@ -291,6 +291,8 @@ UserSearch.call(scope: active_users, name: "ali")
 
 The result is the intersection of the query's result and the injected scope (primary-key subquery on ActiveRecord, `$and` on Mongoid). It is applied last, after filters and sort, so a custom filter/sort block cannot return rows outside the injected scope. Model must match. With `scope:` injected, filter/sort blocks must return a queryable scope – an Array raises `ArgumentError`.
 
+`scope:` is optional on `new`/`call`/`from_params`/`from_serialized`, but an explicit `scope: nil` or `scope: false` raises `ArgumentError` (a policy scope returning `nil`, or `team&.users` with no team, must not return every row). Omit `scope:` for the base scope; pass `Model.none` for no rows; for optional narrowing write both branches (`scope: team ? team.users : User.all`) or use a prop in the `scope` block.
+
 ### Instance Usage
 
 ```ruby
@@ -379,7 +381,7 @@ Rules (contrast with `from_params`):
 - Values are strict-normalized (JSON primitives only) then coerced; `coerce:` hooks run, but an unparseable or wrong-shaped value raises instead of dropping to nil (value-blind – the message names the path, e.g. `$.min_age`, `$.ages[1]`).
 - Invalid sorts raise (listing valid sorts) instead of falling back to the default.
 - Explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure.
-- `scope:` injects a scope, same as `call`/`from_params`.
+- `scope:` injects a scope, same as `call`/`from_params` (explicit `nil`/`false` raises).
 
 `Dex::Kiosk` query items dispatch through `from_serialized` – see `TOOL.md`.
 
