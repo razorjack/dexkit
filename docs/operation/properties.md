@@ -235,6 +235,8 @@ op = Shipment::Track.new(api_key: "sk-123")
 op.api_key  # => NoMethodError (private)
 ```
 
+Dex reads props through their reader whatever its visibility, so `reader: :private` and `reader: :protected` props work with `props_to_h` and async payloads, `explain`, record authorization, locked refs, and Query filters and `to_params`. A reader you override is used there too. With `reader: false`, Dex reads the instance variable.
+
 ## Property descriptions
 
 Add `desc:` to document what a property represents. Descriptions appear in [contract export](/tooling/registry#exporting-contracts), JSON Schema output, and LLM tool definitions:

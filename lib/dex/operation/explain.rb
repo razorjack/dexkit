@@ -89,7 +89,7 @@ module Dex
           return {} unless instance
 
           klass.literal_properties.each_with_object({}) do |prop, hash|
-            hash[prop.name] = instance.public_send(prop.name)
+            hash[prop.name] = PropsSetup.read(instance, prop)
           end
         end
 
@@ -102,7 +102,7 @@ module Dex
           source = {}
 
           mappings.each do |prop_name, context_key|
-            resolved[prop_name] = instance.public_send(prop_name) if instance
+            resolved[prop_name] = PropsSetup.read(instance, prop_name) if instance
             source[prop_name] = if explicit_kwargs.key?(prop_name)
               :explicit
             elsif ambient.key?(context_key)

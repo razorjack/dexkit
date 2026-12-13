@@ -399,4 +399,32 @@ class TestQueryFilters < Minitest::Test
     assert_equal %i[name email], query_class._filter_registry[:search].columns
     assert query_class._filter_registry[:search].columns.frozen?
   end
+
+  # --- private and overridden readers ---
+
+  def test_private_reader_props_filter_and_round_trip_through_to_params
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :role, String, reader: :private
+      prop? :status, String, reader: false
+      filter :role
+      filter :status
+    end
+
+    query = query_class.new(role: "admin", status: "active")
+    assert_equal %w[Alice], query.resolve.map(&:name)
+    assert_equal({ role: "admin", status: "active" }, query.to_params)
+    refute query.respond_to?(:role)
+  end
+
+  def test_overridden_reader_value_is_filtered
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :role, String, reader: :private
+      filter :role
+
+      private def role = super&.downcase
+    end
+
+    assert_equal %w[Alice], query_class.call(role: "ADMIN").map(&:name)
+    assert_equal({ role: "admin" }, query_class.new(role: "ADMIN").to_params)
+  end
 end

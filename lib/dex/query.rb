@@ -299,7 +299,7 @@ module Dex
         # they don't belong in URL params.
         next if RefType.ref?(prop.type)
 
-        value = public_send(prop.name)
+        value = PropsSetup.read(self, prop)
         result[prop.name] = value unless value.nil?
       end
 

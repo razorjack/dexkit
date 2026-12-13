@@ -79,6 +79,8 @@ Define typed inputs with `prop` (required) and `prop?` (optional — nilable, de
 
 Reserved names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`, `after_commit`.
 
+`reader: :private` (or `:protected`) hides the reader from callers; Dex still reads the prop through it (an override applies) in `props_to_h`/async, `explain`, record authorization, and locked refs. `reader: false` props are read from the instance variable.
+
 ### Literal Types Cheatsheet
 
 Types use `===` for validation. All constructors available in the operation class body:

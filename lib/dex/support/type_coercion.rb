@@ -139,7 +139,7 @@ module Dex
     def props_to_h
       result = {}
       self.class.literal_properties.each do |prop|
-        value = public_send(prop.name)
+        value = PropsSetup.read(self, prop)
         result[prop.name.to_s] = self.class.send(:_serialize_value, prop.type, value)
       end
       result

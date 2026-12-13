@@ -98,6 +98,8 @@ prop? :age_min, Integer              # optional integer
 
 Reserved prop names: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`, `to_model`, `to_key`, `to_param`, `to_partial_path`.
 
+`reader: :private` props work with filters and `to_params` (Dex reads them through the reader, honoring an override; `reader: false` reads the instance variable).
+
 ### Description
 
 ```ruby

@@ -53,6 +53,21 @@ module Dex
 
     private_class_method :literal_value?, :suggest_type
 
+    # Reads a declared prop the way the class reads it: through its reader
+    # method, whatever its visibility (so an overridden reader still
+    # applies), or from the instance variable when declared reader: false.
+    # Framework code that consumes prop values goes through here, so
+    # `reader: :private` props work everywhere. prop is a
+    # Literal::Property or a declared prop name.
+    def self.read(instance, prop)
+      prop = instance.class.literal_properties[prop] unless prop.is_a?(Literal::Property)
+      if prop.reader
+        instance.send(prop.name)
+      else
+        instance.instance_variable_get(:"@#{prop.name}")
+      end
+    end
+
     module ClassMethods
       def prop(name, type, kind = :keyword, desc: nil, **options, &block)
         if const_defined?(:RESERVED_PROP_NAMES) && self::RESERVED_PROP_NAMES.include?(name)

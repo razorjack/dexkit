@@ -146,7 +146,7 @@ module Dex
             reacquire_scoped_locked_ref(operation, prop, shape)
             rechecked_props << prop.name
           else
-            value = operation.public_send(prop.name)
+            value = PropsSetup.read(operation, prop)
             next if value.nil?
 
             if shape.array

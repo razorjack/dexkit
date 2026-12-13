@@ -159,7 +159,7 @@ module Dex
             kind: :class, action: action, target: nil, subject: subject)
           [ask_bridge(bridge, check), subject]
         when :record
-          record = instance.public_send(declaration.prop)
+          record = PropsSetup.read(instance, declaration.prop)
           if record.nil?
             [true, nil]
           else

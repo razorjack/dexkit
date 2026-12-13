@@ -107,7 +107,7 @@ module Dex
 
       def _apply_filters(scope)
         self.class._filter_registry.each_value do |filter_def|
-          value = public_send(filter_def.name)
+          value = PropsSetup.read(self, filter_def.name)
 
           next if value.nil? && filter_def.optional
           next if (filter_def.strategy == :in || filter_def.strategy == :not_in) && value.respond_to?(:empty?) && value.empty?
