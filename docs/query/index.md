@@ -191,6 +191,8 @@ end
 
 Subclass declarations never affect the parent.
 
+Inherited filters follow the effective prop: when a subclass redeclares a required prop as `prop?`, the inherited filter skips `nil` like any optional filter. A subclass that redeclares the sort its default refers to must keep that default valid – replacing a column sort with a one-argument block while the default is `"-name"` raises `ArgumentError`. Pass `default:` in the same declaration, or declare `sort default: ...` first.
+
 ## Your app's Query base class
 
 When several queries share configuration – a tenant context mapping, a shared filter, a base scope contract – hoist it onto a shared base. The canonical home is `app/queries/query.rb`, named just `Query`:
@@ -198,6 +200,7 @@ When several queries share configuration – a tenant context mapping, a shared 
 ```ruby
 # app/queries/query.rb
 class Query < Dex::Query
+  prop :tenant, _Ref(Tenant)   # a context mapping needs a declared prop
   context tenant: :current_tenant
 end
 

@@ -190,8 +190,7 @@ module Dex
       end
 
       def _prop_optional?(name)
-        prop = literal_properties.find { |p| p.name == name }
-        prop&.type.is_a?(Literal::Types::NilableType) || false
+        literal_properties[name]&.type.is_a?(Literal::Types::NilableType) || false
       end
 
       def _prop_desc_own

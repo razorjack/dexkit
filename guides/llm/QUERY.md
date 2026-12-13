@@ -44,6 +44,7 @@ Canonical path `app/queries/query.rb`, named `Query` — bare singular, no `Appl
 ```ruby
 # app/queries/query.rb
 class Query < Dex::Query
+  prop :tenant, _Ref(Tenant)          # declare the prop before mapping it
   context tenant: :current_tenant
 end
 
@@ -322,11 +323,16 @@ UserSearch.from_params(params, scope: current_team.users, project: current_proje
 2. Extracts `sort` from that hash
 3. Strips blank strings to nil for optional props (a blank field explicitly clears the value, overriding any prop default; absent params leave defaults intact)
 4. Compacts array blanks (`["admin", ""]` → `["admin"]`)
-5. Coerces strings to typed values (Integer, Date, etc.) — drops uncoercible to nil
+5. Converts each value to the declared type (see Value Conversion) — a value that doesn't convert is dropped as if absent, so the prop default applies; invalid array elements are dropped one by one
 6. Skips `_Ref` typed props (must be passed as keyword overrides)
 7. Drops invalid sort values (falls back to default)
-8. Applies keyword overrides (pinned values)
-9. Returns a query instance
+8. Applies keyword overrides (pinned values, passed to `new` unconverted – a wrong-typed override still raises)
+9. Raises `Dex::InvalidInput` (path `$.name`) when a required external prop is still missing; context-mapped and `_Ref` props are left to the constructor
+10. Returns a query instance
+
+### Value Conversion
+
+`from_params` and `from_serialized` share one per-value converter; only the failure handling differs (drop vs raise). For String input, the `coerce:` hook runs if declared, otherwise the built-in parser: Integer, Float, Symbol, Date, Time, DateTime, BigDecimal; `_Boolean` accepts `1`/`true`/`on` and `0`/`false`/`off` (case-insensitive); `_Union` tries each member (`"fast"` → `:fast` for `_Union(:fast, :full)`). Constrained types parse through their base class, then the full type is checked, so `"0"` fails `_Integer(1..)`. Non-String input must already match the type (`false` stays `false`). A hook or parser returning `nil` for a present value is a failure. Ordinary `new`/`call` kwargs never go through this converter.
 
 ### Controller Pattern
 
@@ -355,13 +361,13 @@ end
 
 ### Custom Coercion
 
-`from_params` coerces strings to typed values with a built-in switch (Integer, Float, Date, Time, DateTime, BigDecimal) and silently nils anything it can't parse. For non-default formats, declare a `coerce:` hook on the prop – it runs before the built-in switch:
+For non-default formats, declare a `coerce:` hook on the prop – it runs instead of the built-in parser for String input:
 
 ```ruby
 prop? :since, Date, coerce: ->(raw) { Date.strptime(raw, "%m/%d/%Y") }
 ```
 
-Returning `nil` drops the filter (same as a failed built-in coercion, now under your control). The proc runs at the params boundary only; a malformed value that raises `ArgumentError`/`TypeError` is caught and dropped to `nil`. For `_Array` props the proc runs per element. Validated as callable at declaration; inherited by subclasses.
+The hook's result is type-checked like a built-in parse. Returning `nil`, raising `ArgumentError`/`TypeError`, or returning a wrong-typed value is a conversion failure: `from_params` drops the value (the default applies), `from_serialized` raises at its path. For `_Array` props the proc runs per element. The proc runs at the params boundary only. Validated as callable at declaration; inherited by subclasses.
 
 ---
 
@@ -370,8 +376,8 @@ Returning `nil` drops the filter (same as a failed built-in coercion, now under 
 Strict sibling of `from_params` for serialized boundaries (agents, APIs, MCP). Where `from_params` is lenient (drops what it can't use), `from_serialized` fails fast: nothing is silently dropped, and every failure is a `Dex::InvalidInput` (an `ArgumentError` subclass) carrying `path`/`expected` but never the offending value.
 
 ```ruby
-UserSearch.from_serialized({ "role" => "admin", "sort" => "-name" })
-UserSearch.from_serialized({ role: "admin" }, scope: current_team.users)
+UserSearch.from_serialized({ "role" => ["admin"], "sort" => "-name" })
+UserSearch.from_serialized({ role: ["admin"] }, scope: current_team.users)
 # => query instance; chain .resolve
 ```
 
@@ -380,9 +386,9 @@ Rules (contrast with `from_params`):
 - No `param_key` nesting, no direction folding, no blank-string leniency.
 - Accepts only query props + `sort`. Unknown keys, duplicate String/Symbol keys, and non-String/Symbol keys raise.
 - Ref-backed and context-mapped props are NOT external input – rejected as unknown keys. Ambient `Dex.with_context` still injects context-mapped props.
-- Values are strict-normalized (JSON primitives only) then coerced; `coerce:` hooks run, but an unparseable or wrong-shaped value raises instead of dropping to nil (value-blind – the message names the path, e.g. `$.min_age`, `$.ages[1]`).
-- Invalid sorts raise (listing valid sorts) instead of falling back to the default.
-- Explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure.
+- Values are strict-normalized (JSON primitives only) then converted (see Value Conversion); an unparseable, wrong-shaped, constraint-violating, or hook-rejected value raises instead of being dropped (value-blind – the message names the path, e.g. `$.age_min`, `$.role[1]`). `_Array` props require an actual Array (`{ "role" => ["admin"] }`, not `"admin"`); each element is checked.
+- Invalid sorts raise (listing valid sorts) instead of falling back to the default; `sort: false` is invalid, `sort: nil` means the default.
+- Explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure. An omitted required external prop raises at `$.name`.
 - `scope:` injects a scope, same as `call`/`from_params` (explicit `nil`/`false` raises).
 
 `Dex::Kiosk` query items dispatch through `from_serialized` – see `TOOL.md`.
@@ -491,16 +497,16 @@ class UserSearchTest < Minitest::Test
 
   def test_from_params
     params = ActionController::Parameters.new(
-      user_search: { name: "ali", sort: "-name" }
+      user_search: { q: "ali", sort: "-name" }
     )
     query = UserSearch.from_params(params)
-    assert_equal "ali", query.name
+    assert_equal "ali", query.q
     assert_equal "-name", query.sort
   end
 
   def test_to_params
-    query = UserSearch.new(name: "ali", sort: "-name")
-    assert_equal({ name: "ali", sort: "-name" }, query.to_params)
+    query = UserSearch.new(q: "ali", sort: "-name")
+    assert_equal({ q: "ali", sort: "-name" }, query.to_params)
   end
 end
 ```

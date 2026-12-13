@@ -262,6 +262,7 @@ module Dex
 
       def execute_operation(kiosk, item, prepared, dispatch_id)
         coerced = coerce_operation_params(item.source, prepared[:params])
+        require_projected_params!(item, coerced)
 
         instance = item.source.new(**coerced)
         outcome = instance.call
@@ -276,6 +277,22 @@ module Dex
       rescue ArgumentError => e
         notify_failed(kiosk, dispatch_id, item.name, e)
         err(kiosk, :dispatch_failed, "Dispatch failed.")
+      end
+
+      # A required projected prop missing from the input is invalid input,
+      # not the constructor's missing-keyword ArgumentError, which the
+      # rescue below would report as a dispatch failure.
+      def require_projected_params!(item, coerced)
+        item.params.each do |name|
+          next if coerced.key?(name)
+
+          prop = item.source.literal_properties[name]
+          next unless prop.required?
+
+          expected = Dex::TypeSerializer.to_string(prop.type)
+          raise Dex::InvalidInput.new("#{item.name} requires #{name.to_s.inspect} (#{expected}).",
+            path: "$.#{name}", expected: expected)
+        end
       end
 
       def coerce_operation_params(source, params)

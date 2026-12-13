@@ -376,4 +376,22 @@ class TestKioskDispatch < Minitest::Test
     assert_equal :unknown_item, unknown.code
     assert_equal :unknown_item, invisible.code
   end
+
+  def test_missing_required_projected_param_is_invalid_params
+    result = place_kiosk.call("place_order", params: { "note" => "gift" })
+
+    assert_equal :invalid_params, result.code
+    assert_match(/requires "quantity"/, result.message)
+  end
+
+  def test_argument_error_from_perform_stays_dispatch_failed
+    op = define_operation(:KioskArgumentErrorOp) do
+      authorize false
+      prop :quantity, Integer
+      def perform = raise(ArgumentError, "bug in perform")
+    end
+    kiosk = build_kiosk { operation(op, as: "broken", visible: true, params: :all, serialize: :value, errors: {}) }
+
+    assert_equal :dispatch_failed, kiosk.call("broken", params: { "quantity" => 1 }).code
+  end
 end

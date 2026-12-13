@@ -86,7 +86,7 @@ Built-in strategies sanitize LIKE wildcards automatically. Block filters don't â
 
 ## Nil skipping
 
-Optional props (`prop?`) automatically skip their filter when the value is nil. No conditional logic needed:
+Optional props (`prop?`) automatically skip their filter when the value is nil. No conditional logic needed. The check uses the prop as the current class declares it, so a subclass that makes an inherited prop optional also makes the inherited filter optional:
 
 ```ruby
 prop? :status, String

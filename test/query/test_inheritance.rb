@@ -139,4 +139,38 @@ class TestQueryInheritance < Minitest::Test
     assert_equal [:role], parent.filters
     assert_equal [:name], parent.sorts
   end
+
+  # --- effective declarations ---
+
+  def test_inherited_filter_follows_the_effective_prop_optionality
+    parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
+      prop :name, String
+      filter :name
+    end
+    child = define_query(:ExtendedUserQuery, parent: parent) { prop? :name, String }
+
+    assert_equal 3, child.call.count
+    assert_equal ["Bob"], child.call(name: "Bob").map(&:name)
+  end
+
+  def test_redeclared_sort_must_keep_the_inherited_default_valid
+    parent = define_query(:BaseUserQuery, scope_model: QueryUser) do
+      sort :name, default: "-name"
+    end
+
+    error = assert_raises(ArgumentError) { Class.new(parent) { sort(:name) { |scope| scope.order(:name) } } }
+    assert_match(/invalidates the default sort "-name"/, error.message)
+
+    same_declaration = Class.new(parent) { sort(:name, default: "name") { |scope| scope.order(:name) } }
+    assert_equal "name", same_declaration.new.sort
+
+    default_first = Class.new(parent) do
+      sort default: "name"
+      sort(:name) { |scope| scope.order(name: :desc) }
+    end
+    assert_equal %w[Charlie Bob Alice], default_first.call.map(&:name)
+
+    direction_aware = Class.new(parent) { sort(:name) { |scope, desc| scope.order(name: desc ? :desc : :asc) } }
+    assert_equal %w[Charlie Bob Alice], direction_aware.call.map(&:name)
+  end
 end

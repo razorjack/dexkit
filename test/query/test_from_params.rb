@@ -346,4 +346,90 @@ class TestQueryFromParams < Minitest::Test
     params = ActionController::Parameters.new(child_search: { sort: "name", direction: "desc" })
     assert_equal "-name", child.from_params(params).sort
   end
+
+  # --- per-value conversion ---
+
+  def test_malformed_scalar_is_dropped_so_the_default_applies
+    query_class = build_query(scope_model: QueryUser) do
+      prop :status, String, default: "active"
+      prop :min_age, Integer, default: 18
+      prop? :age, Integer
+    end
+
+    query = query_class.from_params({ status: ["x"], min_age: "abc", age: [25] })
+    assert_equal "active", query.status
+    assert_equal 18, query.min_age
+    assert_nil query.age
+  end
+
+  def test_constrained_boolean_and_union_values
+    query_class = build_query(scope_model: QueryUser) do
+      prop :page, _Integer(1..), default: 1
+      prop? :admin, _Boolean
+      prop :mode, _Union(:fast, :full), default: :full
+    end
+
+    assert_equal 3, query_class.from_params({ page: "3" }).page
+    assert_equal 1, query_class.from_params({ page: "0" }).page
+    assert_equal :fast, query_class.from_params({ mode: "fast" }).mode
+    assert_equal :full, query_class.from_params({ mode: "other" }).mode
+
+    { "1" => true, "On" => true, "TRUE" => true, "0" => false, "off" => false, "False" => false }.each do |raw, value|
+      assert_equal value, query_class.from_params({ admin: raw }).admin
+    end
+    assert_nil query_class.from_params({ admin: "maybe" }).admin
+    assert_equal false, query_class.from_params({ admin: false }).admin
+  end
+
+  def test_invalid_array_elements_are_dropped_individually
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :ages, _Array(_Integer(1..))
+      prop? :flags, _Array(_Boolean)
+    end
+
+    assert_equal [1, 3], query_class.from_params({ ages: ["1", "x", "0", "3", "", nil] }).ages
+    assert_equal [true, false], query_class.from_params({ flags: %w[on maybe 0] }).flags
+  end
+
+  def test_hook_returning_nil_for_present_input_is_dropped
+    query_class = build_query(scope_model: QueryUser) do
+      prop :code, String, default: "none", coerce: ->(raw) { (raw == "valid") ? raw : nil }
+    end
+
+    assert_equal "none", query_class.from_params({ code: "invalid" }).code
+    assert_equal "valid", query_class.from_params({ code: "valid" }).code
+  end
+
+  def test_blank_string_still_clears_an_optional_default
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :status, String, default: "active"
+      prop? :age, Integer, default: 30
+    end
+
+    query = query_class.from_params({ status: "", age: "" })
+    assert_nil query.status
+    assert_nil query.age
+  end
+
+  def test_explicit_overrides_stay_strict
+    query_class = build_query(scope_model: QueryUser) { prop? :age, Integer }
+
+    assert_raises(Literal::TypeError) { query_class.from_params({}, age: "not an integer") }
+  end
+
+  def test_missing_or_malformed_required_prop_is_invalid_input
+    query_class = build_query(scope_model: QueryUser) do
+      prop :age, Integer
+      prop :tenant, String
+      context :tenant
+    end
+
+    error = assert_raises(Dex::InvalidInput) { query_class.from_params({ age: "abc" }) }
+    assert_equal "$.age", error.path
+    assert_match(/requires :age/, error.message)
+
+    context_error = assert_raises(ArgumentError) { query_class.from_params({ age: "3" }) }
+    refute_kind_of Dex::InvalidInput, context_error
+    Dex.with_context(tenant: "acme") { assert_equal 3, query_class.from_params({ age: "3" }).age }
+  end
 end

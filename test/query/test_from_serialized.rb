@@ -185,4 +185,66 @@ class TestQueryFromSerialized < Minitest::Test
     assert_equal :active, query.status
     assert_equal %w[Alice Bob], query.resolve.map(&:name).sort
   end
+
+  # --- per-value conversion and required props ---
+
+  def typed_class
+    build_query(scope_model: QueryUser) do
+      prop? :ages, _Array(_Integer(1..))
+      prop? :admin, _Boolean
+      prop? :mode, _Union(:fast, :full)
+      prop? :code, String, coerce: ->(raw) { (raw == "valid") ? raw : nil }
+      prop? :days, _Array(Date), coerce: ->(raw) { Date.strptime(raw, "%m/%d/%Y") }
+      sort :name, default: "name"
+    end
+  end
+
+  def assert_invalid_at(path, query_class, input)
+    error = assert_raises(Dex::InvalidInput) { query_class.from_serialized(input) }
+    assert_equal path, error.path
+    error
+  end
+
+  def test_array_failures_report_the_element_path
+    assert_invalid_at("$.ages[1]", typed_class, { "ages" => [1, false] })
+    assert_invalid_at("$.ages[1]", typed_class, { "ages" => [1, 0] })
+    assert_invalid_at("$.ages[2]", typed_class, { "ages" => ["1", 2, "x"] })
+    assert_invalid_at("$.ages[0]", typed_class, { "ages" => [nil] })
+    assert_invalid_at("$.days[1]", typed_class, { "days" => ["12/31/2020", "2020-12-31"] })
+    assert_invalid_at("$.ages", typed_class, { "ages" => "1" })
+    assert_equal [1, 2], typed_class.from_serialized({ "ages" => ["1", 2] }).ages
+  end
+
+  def test_booleans_unions_and_hooks
+    assert_equal true, typed_class.from_serialized({ "admin" => "ON" }).admin
+    assert_equal false, typed_class.from_serialized({ "admin" => "0" }).admin
+    assert_equal false, typed_class.from_serialized({ "admin" => false }).admin
+    assert_invalid_at("$.admin", typed_class, { "admin" => "maybe" })
+
+    assert_equal :full, typed_class.from_serialized({ "mode" => "full" }).mode
+    assert_invalid_at("$.mode", typed_class, { "mode" => "other" })
+
+    assert_invalid_at("$.code", typed_class, { "code" => "invalid" })
+    assert_nil typed_class.from_serialized({ "code" => nil }).code
+  end
+
+  def test_sort_false_is_invalid_and_nil_means_default
+    error = assert_invalid_at("$.sort", typed_class, { "sort" => false })
+    assert_match(/invalid sort/, error.message)
+    assert_equal "name", typed_class.from_serialized({ "sort" => nil }).sort
+  end
+
+  def test_missing_required_external_prop_is_invalid_input
+    query_class = build_query(scope_model: QueryUser) do
+      prop :name, String
+      prop :tenant, String
+      context :tenant
+    end
+
+    error = Dex.with_context(tenant: "acme") { assert_invalid_at("$.name", query_class, {}) }
+    assert_match(/requires :name/, error.message)
+
+    context_error = assert_raises(ArgumentError) { query_class.from_serialized({ "name" => "Bob" }) }
+    refute_kind_of Dex::InvalidInput, context_error
+  end
 end

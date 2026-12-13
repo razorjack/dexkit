@@ -282,4 +282,19 @@ class TestKioskQuery < Minitest::Test
 
     assert_equal :dispatch_failed, result.code
   end
+
+  def test_missing_required_query_param_is_invalid_params
+    query_class = define_query(:KioskRequiredSearch, scope_model: QueryUser) do
+      prop :status, String
+      filter :status
+    end
+    kiosk = build_kiosk do
+      query(query_class, as: "by_status", visible: true, params: %i[status], scope: :authorized,
+        subject: QueryUser, to: :index, serialize: ->(r) { { "name" => r.name } })
+    end
+
+    result = Dex.with_actor(actor("user")) { kiosk.call("by_status", params: {}) }
+    assert_equal :invalid_params, result.code
+    assert_match(/requires :status/, result.message)
+  end
 end

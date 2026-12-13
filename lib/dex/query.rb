@@ -189,16 +189,19 @@ module Dex
           next if raw.nil?
 
           # A blank string is an explicit "cleared field" — it overrides the
-          # prop default to nil. An absent param leaves the default intact.
+          # prop default to nil. An absent param leaves the default intact,
+          # and so does a malformed one: it is dropped as if absent.
           if raw.is_a?(String) && raw.empty? && _prop_optional?(pname)
             kwargs[pname] = nil
             next
           end
 
-          kwargs[pname] = _coerce_param(prop.type, raw, _coercion_for(pname))
+          value = _coerce_param(pname, prop.type, raw)
+          kwargs[pname] = value unless ParamCoercion::INVALID.equal?(value)
         end
 
         kwargs.merge!(overrides)
+        _require_external_props!(kwargs)
         kwargs[:sort] = sort_value if sort_value
 
         new(scope: scope, **kwargs)
@@ -215,8 +218,9 @@ module Dex
         projection = _serialized_projection
         prepared = Dex::Input.prepare(self, hash, projection: projection + [:sort], values: :strict)
 
+        # nil means the default sort; any other non-sort value is invalid.
         sort_value = prepared.delete(:sort)
-        if sort_value && !(sort_value.is_a?(String) && Sorting.valid?(self, sort_value))
+        if !sort_value.nil? && !(sort_value.is_a?(String) && Sorting.valid?(self, sort_value))
           raise Dex::InvalidInput.new(
             "#{Dex.label(self)} received an invalid sort. " \
             "Valid sorts: #{_sort_registry.keys.map(&:inspect).join(", ")} " \
@@ -225,16 +229,13 @@ module Dex
           )
         end
 
-        kwargs = {}
-        prepared.each do |pname, raw|
-          prop = literal_properties.find { |p| p.name == pname }
-          value = raw.nil? ? nil : _coerce_serialized_param(pname, prop.type, raw)
-          # Every type failure is a typed, value-blind InvalidInput —
-          # a wrong-shaped value must never escape as Literal's
-          # constructor error (which echoes the value).
-          _raise_invalid_query_value(pname, prop.type) unless prop.type === value
-          kwargs[pname] = value
+        # Every type failure is a typed, value-blind InvalidInput — a
+        # wrong-shaped value must never escape as Literal's constructor
+        # error (which echoes the value).
+        kwargs = prepared.to_h do |pname, raw|
+          [pname, _coerce_serialized_param(pname, literal_properties[pname].type, raw)]
         end
+        _require_external_props!(kwargs)
 
         kwargs[:sort] = sort_value if sort_value
 
@@ -262,6 +263,25 @@ module Dex
         end
 
         normalized
+      end
+
+      # A required external prop (see _serialized_projection) that the
+      # input does not supply is a typed input failure at its path, not
+      # Literal's missing-keyword error. Context-mapped and ref props are
+      # not external, so their absence is left to the constructor.
+      def _require_external_props!(kwargs)
+        _serialized_projection.each do |name|
+          next if kwargs.key?(name)
+
+          prop = literal_properties[name]
+          next unless prop.required?
+
+          expected = Dex::TypeSerializer.to_string(prop.type)
+          raise Dex::InvalidInput.new(
+            "#{Dex.label(self)} requires :#{name} (#{expected}), but the input does not supply a valid value.",
+            path: "$.#{name}", expected: expected
+          )
+        end
       end
 
       # External input projection: declared props minus ref-backed props

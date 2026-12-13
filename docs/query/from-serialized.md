@@ -34,7 +34,12 @@ All failures are `Dex::InvalidInput` – a subclass of `ArgumentError` carrying 
 | Unparseable value (`"ten"` for Integer) | dropped | raises |
 | Blank string for a typed prop | clears the prop | raises |
 | Invalid sort token | falls back to default | raises |
+| `sort: false` | falls back to default | raises (`nil` means the default) |
 | Wrong-typed value (`[25]` for Integer) | dropped | raises |
+| Value outside a constraint (`"0"` for `_Integer(1..)`) | dropped | raises |
+| `coerce:` hook returns `nil` for a present value | dropped | raises |
+| Invalid array element | that element dropped | raises at `$.name[index]` |
+| Required external prop missing | raises | raises |
 
 ```ruby
 Employee::Query.from_serialized({ "min_age" => "ten" })
@@ -52,18 +57,22 @@ Wrong-shaped values never escape as `Literal::TypeError` – Literal's message e
 
 ## Coercion
 
-Values coerce to their declared prop types with the same machinery as `from_params` – strings parse into `Integer`, `Float`, `Symbol`, `Date`, `Time`, `DateTime`, `BigDecimal`, and the per-prop `coerce:` hook takes precedence. The difference is failure mode: parse failures raise instead of dropping.
+Values convert to their declared prop types with the same rules as `from_params` (see [Value conversion](/query/rails#value-conversion)): strings parse into `Integer`, `Float`, `Symbol`, `Date`, `Time`, `DateTime`, `BigDecimal`, `_Boolean` tokens, `_Union` members, and constrained types, and the per-prop `coerce:` hook takes precedence. The converted value is then checked against the declared type. The difference is failure mode: every failure raises instead of dropping.
 
 Array props coerce element-wise with per-index paths – and require an actual Array, no Rails index-keyed hash normalization:
 
 ```ruby
-# Given prop? :ages, _Array(Integer)
+# Given prop? :ages, _Array(_Integer(1..))
 Employee::Query.from_serialized({ "ages" => %w[25 30] })   # fine
 Employee::Query.from_serialized({ "ages" => ["25", "x"] })
 # => raises Dex::InvalidInput, path: "$.ages[1]"
+Employee::Query.from_serialized({ "ages" => [25, 0] })
+# => raises Dex::InvalidInput, path: "$.ages[1]" (constraint)
+Employee::Query.from_serialized({ "ages" => "25" })
+# => raises Dex::InvalidInput, path: "$.ages" (not an Array)
 ```
 
-An explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure as any wrong-shaped value.
+An explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure as any wrong-shaped value. A required external prop that the hash omits raises `Dex::InvalidInput` at its path (`$.name`). Required context-mapped and `_Ref` props are not external input: when ambient context does not supply them, the constructor raises its own `ArgumentError`.
 
 ## What is external input
 

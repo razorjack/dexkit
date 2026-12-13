@@ -5,7 +5,7 @@ module Dex
     module Filtering
       extend Dex::Concern
 
-      FilterDef = Data.define(:name, :strategy, :column, :columns, :block, :optional)
+      FilterDef = Data.define(:name, :strategy, :column, :columns, :block)
 
       # Validates a filter, sort, or column name and returns it as a Symbol.
       def self.name!(klass, subject, value)
@@ -45,14 +45,12 @@ module Dex
                                  "Use column: for a single column, columns: for multi-column OR matching."
           end
 
-          optional = _prop_optional?(name)
-
           _filter_own[name] = if block
-            FilterDef.new(name: name, strategy: nil, column: nil, columns: nil, block: block, optional: optional)
+            FilterDef.new(name: name, strategy: nil, column: nil, columns: nil, block: block)
           elsif !columns.nil?
-            _multi_column_filter(name, strategy, columns, optional)
+            _multi_column_filter(name, strategy, columns)
           else
-            _single_column_filter(name, strategy, column, optional)
+            _single_column_filter(name, strategy, column)
           end
         end
 
@@ -62,7 +60,7 @@ module Dex
 
         private
 
-        def _single_column_filter(name, strategy, column, optional)
+        def _single_column_filter(name, strategy, column)
           strategy ||= :eq
 
           unless Backend::STRATEGIES.include?(strategy)
@@ -71,10 +69,10 @@ module Dex
           end
 
           column = column.nil? ? name : Filtering.name!(self, "filter :#{name} column:", column)
-          FilterDef.new(name: name, strategy: strategy, column: column, columns: nil, block: nil, optional: optional)
+          FilterDef.new(name: name, strategy: strategy, column: column, columns: nil, block: nil)
         end
 
-        def _multi_column_filter(name, strategy, columns, optional)
+        def _multi_column_filter(name, strategy, columns)
           unless columns.is_a?(Array) && !columns.empty?
             raise ArgumentError, "Filter :#{name} columns: must be a non-empty array, got #{columns.inspect}."
           end
@@ -92,10 +90,7 @@ module Dex
                                  "For negation across columns, use a custom block."
           end
 
-          FilterDef.new(
-            name: name, strategy: strategy, column: nil, columns: columns.map(&:to_sym).freeze, block: nil,
-            optional: optional
-          )
+          FilterDef.new(name: name, strategy: strategy, column: nil, columns: columns.map(&:to_sym).freeze, block: nil)
         end
 
         def _filter_own
@@ -105,11 +100,14 @@ module Dex
 
       private
 
+      # A nil value skips the filter when the effective prop is nilable,
+      # so a subclass that makes an inherited prop optional also makes
+      # the inherited filter optional.
       def _apply_filters(scope)
         self.class._filter_registry.each_value do |filter_def|
           value = PropsSetup.read(self, filter_def.name)
 
-          next if value.nil? && filter_def.optional
+          next if value.nil? && self.class.send(:_prop_optional?, filter_def.name)
           next if (filter_def.strategy == :in || filter_def.strategy == :not_in) && value.respond_to?(:empty?) && value.empty?
 
           result = if filter_def.block

@@ -94,7 +94,12 @@ module Dex
             _column_sorts(names, tiebreak)
           end
 
-          default = _checked_sort_default(default, _sort_registry.merge(additions)) unless default.nil?
+          registry = _sort_registry.merge(additions)
+          if default.nil?
+            _validate_kept_default!(registry, additions)
+          else
+            default = _checked_sort_default(default, registry)
+          end
 
           _sort_own.merge!(additions)
           @_sort_default = default unless default.nil?
@@ -174,17 +179,36 @@ module Dex
           end
 
           token = default.to_s
-          bare = token.delete_prefix("-").to_sym
-          sort_def = registry[bare]
-          unless sort_def
-            raise ArgumentError, "Default sort references unknown sort: #{bare.inspect}."
-          end
-
-          if token.start_with?("-") && sort_def.custom && !sort_def.accepts_direction
-            raise ArgumentError, Sorting._dash_on_custom_message(bare)
-          end
+          problem = _sort_default_problem(token, registry)
+          raise ArgumentError, problem if problem
 
           Dex::Deep.frozen_copy(token)
+        end
+
+        # A sort that replaces the one the effective default (inherited or
+        # this class's own) refers to must keep that default valid. To
+        # change both, pass default: in the same declaration, or set the
+        # new default first.
+        def _validate_kept_default!(registry, additions)
+          current = _sort_default
+          return if current.nil? || additions.empty?
+
+          problem = _sort_default_problem(current, registry)
+          return unless problem
+
+          raise ArgumentError,
+            "#{Dex.label(self)} redeclares sort #{additions.keys.map(&:inspect).join(", ")}, which " \
+            "invalidates the default sort #{current.inspect}: #{problem} Pass a valid default: in the " \
+            "same declaration, or declare `sort default: ...` before it."
+        end
+
+        def _sort_default_problem(token, registry)
+          bare = token.delete_prefix("-").to_sym
+          sort_def = registry[bare]
+          return "Default sort references unknown sort: #{bare.inspect}." unless sort_def
+          return unless token.start_with?("-") && sort_def.custom && !sort_def.accepts_direction
+
+          Sorting._dash_on_custom_message(bare)
         end
 
         def _sort_own

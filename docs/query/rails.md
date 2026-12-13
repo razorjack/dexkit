@@ -39,10 +39,26 @@ Here's what it does, in order:
 2. **Pulls out** the `sort` value and validates it against declared sorts. Invalid sorts are silently dropped (falls back to default).
 3. **Strips** blank strings to `nil` for optional props – a blank field explicitly clears the value, overriding any prop default. Absent params are left alone, so prop defaults still apply.
 4. **Compacts** array blanks – `["admin", ""]` becomes `["admin"]`.
-5. **Coerces** string values to their declared types (Integer, Float, Date, Time, DateTime, BigDecimal). Values that can't be coerced are dropped to `nil`.
+5. **Converts** each value to its declared type (see [Value conversion](#value-conversion)). A value that doesn't convert is dropped as if it were absent, so the prop default applies; an invalid array element is dropped on its own.
 6. **Skips** `_Ref` typed props entirely – they must be passed as keyword overrides. This prevents ID injection from user input.
-7. **Merges** keyword overrides last, so controller-pinned values always win.
-8. **Returns** a query instance (not a relation – call `.resolve` to execute).
+7. **Merges** keyword overrides last, so controller-pinned values always win. Overrides are passed to `new` as given, so a wrong-typed override still raises.
+8. **Checks** required props: a required external prop that is still missing (absent, or dropped as malformed) raises `Dex::InvalidInput` with `path: "$.name"`. Context-mapped and `_Ref` props are not external input, so their absence is left to the constructor.
+9. **Returns** a query instance (not a relation – call `.resolve` to execute).
+
+## Value conversion
+
+`from_params` and [`from_serialized`](/query/from-serialized) convert values with the same rules; only the failure handling differs – `from_params` drops, `from_serialized` raises. For String input:
+
+| Declared type | Accepted input |
+|---|---|
+| `Integer`, `Float`, `BigDecimal` | numeric strings (`Integer` is base 10) |
+| `Symbol` | any string |
+| `Date`, `Time`, `DateTime` | strings their `parse` understands |
+| `_Boolean` | `1`, `true`, `on` / `0`, `false`, `off`, case-insensitive |
+| `_Union(...)` | the first member the string converts to (`"fast"` → `:fast` for `_Union(:fast, :full)`) |
+| constrained types such as `_Integer(1..)` | the base type's input, then the constraint is checked (`"0"` fails) |
+
+A `coerce:` hook replaces the built-in parser. Whatever produced the value, the declared type is checked afterwards, and `nil` from a present value counts as a failure. Non-String input must already match the type, so `false` stays `false` and `[25]` for an `Integer` prop fails. Ordinary `new` / `call` kwargs never go through this conversion.
 
 ## Sort direction param
 
@@ -66,9 +82,9 @@ This is purely a second input encoding. The sort surface is unchanged: you still
 
 ## Custom coercion
 
-`from_params` coerces strings to their declared types with a built-in switch – `Integer`, `Float`, `Date`, `Time`, `DateTime`, `BigDecimal` – and silently nils anything it can't parse. The built-in `Date.parse` only understands ISO-ish formats, so a localized input like `12/31/2020` gets dropped, taking its filter with it.
+The built-in `Date.parse` only understands ISO-ish formats, so a localized input like `12/31/2020` gets dropped, taking its filter with it.
 
-Declare a `coerce:` hook on the prop to handle non-default formats. It runs before the built-in switch:
+Declare a `coerce:` hook on the prop to handle non-default formats. It runs instead of the built-in parser for String input:
 
 ```ruby
 class Order::Query < Dex::Query
@@ -79,7 +95,7 @@ class Order::Query < Dex::Query
 end
 ```
 
-Returning `nil` drops the filter – the same silent-nil contract as a failed built-in coercion, now under your control. A value that raises `ArgumentError` or `TypeError` is caught and dropped to `nil` too, so a malformed param never crashes the controller. For an `_Array` prop the hook runs on each element. The hook is validated as callable at declaration time and inherited by subclasses.
+The hook's result is type-checked like a built-in parse. Returning `nil`, raising `ArgumentError` or `TypeError`, or returning a wrong-typed value is a failed conversion: `from_params` drops the value so the prop default applies (and a malformed param never crashes the controller), while `from_serialized` raises `Dex::InvalidInput` at the value's path. For an `_Array` prop the hook runs on each element. The hook is validated as callable at declaration time and inherited by subclasses.
 
 The hook only fires at the params boundary. A value passed straight to `.new` or `.call` is already typed and skips coercion entirely.
 

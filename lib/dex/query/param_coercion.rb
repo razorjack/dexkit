@@ -61,69 +61,129 @@ module Dex
         (raw.to_s.strip.downcase == "desc") ? "-#{sort_value}" : sort_value
       end
 
-      def _coerce_param(type, raw, coercion = nil)
-        inner = type.is_a?(Literal::Types::NilableType) ? type.type : type
+      # --- per-value conversion shared by from_params and from_serialized ---
+      #
+      # One external value becomes the declared prop type, or INVALID. The
+      # entry point decides what INVALID means: from_params drops the key
+      # (or the array element), from_serialized raises Dex::InvalidInput
+      # with the value's path. Ordinary Ruby kwargs never come through here.
 
-        if inner.is_a?(Literal::Types::ArrayType)
-          # Rails index-keyed array params arrive as {"0" => "a", "1" => "b"}
-          values = raw.is_a?(Hash) ? raw.values : Array(raw)
-          values = values.reject { |v| v.is_a?(String) && v.empty? }
-          return values.map { |v| _coerce_single(inner.type, v, coercion) }.compact
-        end
+      INVALID = Object.new.freeze
+      BOOLEAN_TOKENS = {
+        "1" => true, "true" => true, "on" => true,
+        "0" => false, "false" => false, "off" => false
+      }.freeze
 
-        _coerce_single(inner, raw, coercion)
+      # Lenient conversion for from_params: Rails index-keyed array params
+      # and blank array entries are normalized, and elements that cannot
+      # be converted are dropped one by one.
+      def _coerce_param(name, type, raw)
+        coercion = _coercion_for(name)
+        inner = _without_nilable(type)
+        return _convert_element(inner, raw, coercion) unless inner.is_a?(Literal::Types::ArrayType)
+
+        values = raw.is_a?(Hash) ? raw.values : Array(raw)
+        values
+          .reject { |v| v.nil? || (v.is_a?(String) && v.empty?) }
+          .map { |v| _convert_element(inner.type, v, coercion) }
+          .reject { |v| INVALID.equal?(v) }
       end
 
-      def _coerce_single(type, value, coercion = nil)
-        _coerce_single!(type, value, coercion)
-      rescue ArgumentError, TypeError
-        nil
-      end
-
-      # Raising twin of _coerce_single: parse failures propagate so strict
-      # boundaries (from_serialized) can convert them into typed
-      # Dex::InvalidInput instead of silently dropping the value.
-      def _coerce_single!(type, value, coercion = nil)
-        return value unless value.is_a?(String)
-        return coercion.call(value) if coercion
-
-        base = _resolve_coercion_class(type)
-        return value unless base
-
-        Dex::TypeCoercion.parse_scalar(base, value)
-      end
-
-      def _resolve_coercion_class(type)
-        return type if type.is_a?(Class)
-        return _resolve_coercion_class(type.type) if type.respond_to?(:type)
-
-        nil
-      end
-
-      # Strict coercion for from_serialized: no Rails index-keyed array
-      # normalization, no blank-string dropping, and parse failures raise
-      # Dex::InvalidInput (path and expected type, never the value).
+      # Strict conversion for from_serialized: arrays must be Arrays, and
+      # the first failure raises with its path ($.name or $.name[index]).
       def _coerce_serialized_param(name, type, raw)
         coercion = _coercion_for(name)
-        inner = type.is_a?(Literal::Types::NilableType) ? type.type : type
+        inner = _without_nilable(type)
 
-        if inner.is_a?(Literal::Types::ArrayType)
-          unless raw.is_a?(Array)
-            _raise_invalid_query_value(name, type)
-          end
+        if raw.nil?
+          _raise_invalid_query_value(name, type) unless _allows_nil?(type)
+          return nil
+        end
 
-          raw.each_with_index.map do |value, index|
-            _coerce_serialized_single(name, inner.type, type, value, coercion, "$.#{name}[#{index}]")
-          end
-        else
-          _coerce_serialized_single(name, inner, type, raw, coercion, "$.#{name}")
+        unless inner.is_a?(Literal::Types::ArrayType)
+          value = _convert_element(inner, raw, coercion)
+          _raise_invalid_query_value(name, type) if INVALID.equal?(value)
+          return value
+        end
+
+        _raise_invalid_query_value(name, type) unless raw.is_a?(Array)
+
+        raw.each_with_index.map do |element, index|
+          value = _convert_element(inner.type, element, coercion)
+          _raise_invalid_query_value(name, type, path: "$.#{name}[#{index}]") if INVALID.equal?(value)
+          value
         end
       end
 
-      def _coerce_serialized_single(name, type, declared_type, value, coercion, path)
-        _coerce_single!(type, value, coercion)
+      # Converts one scalar: the coerce: hook or the built-in String parser
+      # for String input, then the type check, which also enforces
+      # constraints such as _Integer(1..). Non-null input that converts to
+      # nil is a failure; nil itself is valid only for a nilable type.
+      def _convert_element(type, raw, coercion)
+        return _allows_nil?(type) ? nil : INVALID if raw.nil?
+
+        value = if raw.is_a?(String)
+          coercion ? coercion.call(raw) : _parse_string(type, raw)
+        else
+          raw
+        end
+        return INVALID if value.nil?
+
+        (type === value) ? value : INVALID
       rescue ArgumentError, TypeError
-        _raise_invalid_query_value(name, declared_type, path: path)
+        INVALID
+      end
+
+      def _parse_string(type, raw)
+        return raw if type === raw
+
+        case type
+        when Literal::Types::BooleanType
+          BOOLEAN_TOKENS.fetch(raw.strip.downcase, INVALID)
+        when Literal::Types::UnionType
+          _parse_union_member(type, raw)
+        when Symbol, Integer, Float
+          # A primitive member of a _Union, e.g. :asc in _Union(:asc, :desc).
+          (type.to_s == raw) ? type : INVALID
+        else
+          base = _coercion_class(type)
+          base ? Dex::TypeCoercion.parse_scalar(base, raw) : INVALID
+        end
+      end
+
+      def _parse_union_member(type, raw)
+        (type.primitives.to_a + type.types).each do |member|
+          value = begin
+            _parse_string(member, raw)
+          rescue ArgumentError, TypeError
+            INVALID
+          end
+          return value if !INVALID.equal?(value) && member === value
+        end
+        INVALID
+      end
+
+      def _coercion_class(type)
+        return type if type.is_a?(Class)
+        return _coercion_class(type.type) if type.respond_to?(:type)
+
+        if type.is_a?(Literal::Types::ConstraintType)
+          type.object_constraints.each do |constraint|
+            base = _coercion_class(constraint)
+            return base if base
+          end
+        end
+
+        nil
+      end
+
+      # Type membership of nil (nilable types, unions with nil), not a nil test.
+      def _allows_nil?(type)
+        type === nil # rubocop:disable Style/NilComparison
+      end
+
+      def _without_nilable(type)
+        type.is_a?(Literal::Types::NilableType) ? type.type : type
       end
 
       def _raise_invalid_query_value(name, declared_type, path: "$.#{name}")

@@ -103,7 +103,7 @@ Four codes are **reserved protocol codes**: `unknown_item`, `invalid_params`, `n
 | Condition | Result |
 |---|---|
 | Unknown name, invisible item, or visibility-check failure | `Err(:unknown_item)` – one converged branch |
-| Input outside the projection, coercion failure, invalid sort/limit/offset | `Err(:invalid_params)` – path and expected type, never values |
+| Input outside the projection, coercion failure, a missing required projected param, invalid sort/limit/offset | `Err(:invalid_params)` – path and expected type, never values |
 | Denial (any phase) | `Err(:not_authorized)` |
 | Projected business error | `Err(code)` with the projected message/details |
 | Unprojected code, serializer/`returns:` violation, interceptor misbehavior, any exception | `Err(:dispatch_failed)` + narrow instrumentation |
