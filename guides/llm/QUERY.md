@@ -257,7 +257,7 @@ sort :name, :created_at, default: "-created_at"
 sort default: "-created_at"   # standalone form, references a declared sort
 ```
 
-Only one default per class; subclasses can override the inherited default. Applied when no sort is provided. A `-` default is valid for column sorts, compound sorts, and direction-aware blocks, but not for arity-1 custom blocks.
+Only one default per class; subclasses can override the inherited default. Applied when no sort is provided. Sort names are non-blank Symbols/Strings without a leading `-`; `default:` must be a Symbol/String naming a declared sort. A declaration is validated whole before anything registers (`sort :a, :b, default: :unknown` adds nothing). A `-` default is valid for column sorts, compound sorts, and direction-aware blocks, but not for arity-1 custom blocks.
 
 ---
 

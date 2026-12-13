@@ -7,6 +7,17 @@ module Dex
 
       FilterDef = Data.define(:name, :strategy, :column, :columns, :block, :optional)
 
+      # Validates a filter, sort, or column name and returns it as a Symbol.
+      def self.name!(klass, subject, value)
+        named = (value.is_a?(Symbol) || value.is_a?(String)) && !value.to_s.strip.empty?
+        unless named
+          raise ArgumentError,
+            "#{Dex.label(klass)} #{subject} must be a non-blank Symbol or String, got #{value.inspect}."
+        end
+
+        value.to_sym
+      end
+
       module ClassMethods
         def _filter_registry
           parent = superclass.respond_to?(:_filter_registry) ? superclass._filter_registry : {}
@@ -14,7 +25,7 @@ module Dex
         end
 
         def filter(name, strategy = nil, column: nil, columns: nil, &block)
-          name = name.to_sym
+          name = Filtering.name!(self, "filter name", name)
 
           if _filter_own.key?(name)
             raise ArgumentError, "Filter :#{name} is already declared."
@@ -24,26 +35,24 @@ module Dex
             raise ArgumentError, "Filter :#{name} requires a prop with the same name."
           end
 
-          if block && (strategy || column || columns)
+          if block && (!strategy.nil? || !column.nil? || !columns.nil?)
             raise ArgumentError, "Filter :#{name} cannot combine a block with a strategy, column:, or columns:. " \
                                  "The block owns the filtering logic."
           end
 
-          if column && columns
+          if !column.nil? && !columns.nil?
             raise ArgumentError, "Filter :#{name} cannot combine column: with columns:. " \
                                  "Use column: for a single column, columns: for multi-column OR matching."
           end
 
           optional = _prop_optional?(name)
 
-          if block
-            _filter_own[name] = FilterDef.new(
-              name: name, strategy: nil, column: nil, columns: nil, block: block, optional: optional
-            )
-          elsif columns
-            _declare_multi_column_filter(name, strategy, columns, optional)
+          _filter_own[name] = if block
+            FilterDef.new(name: name, strategy: nil, column: nil, columns: nil, block: block, optional: optional)
+          elsif !columns.nil?
+            _multi_column_filter(name, strategy, columns, optional)
           else
-            _declare_single_column_filter(name, strategy, column, optional)
+            _single_column_filter(name, strategy, column, optional)
           end
         end
 
@@ -53,7 +62,7 @@ module Dex
 
         private
 
-        def _declare_single_column_filter(name, strategy, column, optional)
+        def _single_column_filter(name, strategy, column, optional)
           strategy ||= :eq
 
           unless Backend::STRATEGIES.include?(strategy)
@@ -61,23 +70,18 @@ module Dex
                                  "Valid strategies: #{Backend::STRATEGIES.to_a.inspect}"
           end
 
-          _filter_own[name] = FilterDef.new(
-            name: name,
-            strategy: strategy,
-            column: (column || name).to_sym,
-            columns: nil,
-            block: nil,
-            optional: optional
-          )
+          column = column.nil? ? name : Filtering.name!(self, "filter :#{name} column:", column)
+          FilterDef.new(name: name, strategy: strategy, column: column, columns: nil, block: nil, optional: optional)
         end
 
-        def _declare_multi_column_filter(name, strategy, columns, optional)
+        def _multi_column_filter(name, strategy, columns, optional)
           unless columns.is_a?(Array) && !columns.empty?
             raise ArgumentError, "Filter :#{name} columns: must be a non-empty array, got #{columns.inspect}."
           end
 
-          unless columns.all? { |c| c.is_a?(Symbol) || c.is_a?(String) }
-            raise ArgumentError, "Filter :#{name} columns: entries must be Symbols or Strings, got #{columns.inspect}."
+          unless columns.all? { |c| (c.is_a?(Symbol) || c.is_a?(String)) && !c.to_s.strip.empty? }
+            raise ArgumentError, "Filter :#{name} columns: entries must be non-blank Symbols or Strings, " \
+                                 "got #{columns.inspect}."
           end
 
           strategy ||= :eq
@@ -88,12 +92,8 @@ module Dex
                                  "For negation across columns, use a custom block."
           end
 
-          _filter_own[name] = FilterDef.new(
-            name: name,
-            strategy: strategy,
-            column: nil,
-            columns: columns.map(&:to_sym).freeze,
-            block: nil,
+          FilterDef.new(
+            name: name, strategy: strategy, column: nil, columns: columns.map(&:to_sym).freeze, block: nil,
             optional: optional
           )
         end

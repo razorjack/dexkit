@@ -118,6 +118,7 @@ end
 
 Filters are validated at class definition time:
 
+- Filter names and `column:` must be non-blank Symbols or Strings
 - Every filter must reference a declared prop with the same name
 - Strategy must be one of the built-in strategies (or use a block instead)
 - A filter uses a strategy or a block, never both – combining them raises `ArgumentError`

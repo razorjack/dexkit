@@ -21,6 +21,10 @@ class Order::Place < Dex::Operation
 end
 ```
 
+## Choosing the adapter
+
+`transaction :active_record` and `transaction adapter: :active_record` are equivalent. Passing both forms, an adapter that isn't a Symbol or String, or `adapter:` together with `transaction false` raises `ArgumentError`.
+
 ## Disabling transactions
 
 For read-only operations or cases where you manage transactions yourself:

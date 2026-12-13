@@ -30,13 +30,24 @@ module Dex
 
           case enabled_or_options
           when false
+            if options.key?(:adapter)
+              raise ArgumentError,
+                "#{Dex.label(self)} declares `transaction false` with adapter: #{options[:adapter].inspect}. " \
+                "A disabled transaction uses no adapter; remove adapter:."
+            end
             set :transaction, enabled: false
           when true, nil
             Transaction.send(:validate_adapter!, options[:adapter]) if options.key?(:adapter)
             set :transaction, enabled: true, **options
           when Symbol
+            if options.key?(:adapter)
+              raise ArgumentError,
+                "#{Dex.label(self)} declares the transaction adapter twice: " \
+                "`transaction #{enabled_or_options.inspect}, adapter: #{options[:adapter].inspect}`. " \
+                "Use either `transaction #{enabled_or_options.inspect}` or `transaction adapter: ...`."
+            end
             Transaction.send(:validate_adapter!, enabled_or_options)
-            set :transaction, enabled: true, adapter: enabled_or_options, **options
+            set :transaction, enabled: true, adapter: enabled_or_options
           else
             raise ArgumentError,
               "transaction expects true, false, nil, or a Symbol adapter, got: #{enabled_or_options.inspect}"

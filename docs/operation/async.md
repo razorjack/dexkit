@@ -27,6 +27,8 @@ Order::SendConfirmation.new(order_id: 123).async(in: 5.minutes).call
 Order::SendConfirmation.new(order_id: 123).async(at: 1.hour.from_now).call
 ```
 
+`queue:` takes a non-blank Symbol or String, `in:` a non-negative number of seconds or an `ActiveSupport::Duration`, and `at:` a `Time`, `DateTime`, or `ActiveSupport::TimeWithZone`. `nil` clears a class-level default. Other values raise `ArgumentError` when the option is passed, at the class or at the call.
+
 ## Class-level defaults
 
 Set default async options for all instances:
@@ -49,7 +51,7 @@ Order::SendConfirmation.new(order_id: 123).async.call
 Order::SendConfirmation.new(order_id: 123).async(queue: "urgent").call
 ```
 
-`in:` and `at:` are mutually exclusive. Because async settings merge across every `async` declaration and inherited defaults, `async in: 5.minutes` followed by `async at: 1.hour.from_now` (or a parent `in:` and a child `at:`) conflict once merged and raise `ArgumentError` at declaration. A class default plus a runtime option that collide raise at the `.async(...)` call. Pass `in: nil` (or `at: nil`) to clear an inherited value.
+`in:` and `at:` are mutually exclusive. Because async settings merge across every `async` declaration and inherited defaults, `async in: 5.minutes` followed by `async at: 1.hour.from_now` (or a parent `in:` and a child `at:`) conflict once merged and raise `ArgumentError` at declaration. A class default plus a runtime option that collide raise at the `.async(...)` call. Pass `in: nil` (or `at: nil`) to clear an inherited value. A rejected declaration leaves the class's async settings unchanged.
 
 ## Serialization
 

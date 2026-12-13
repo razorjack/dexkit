@@ -68,11 +68,18 @@ module Dex
 
       module DSL
         def success(type)
+          PropsSetup.validate_type!(type, "#{Dex.label(self)} success")
           @_success_type = type
         end
 
         def error(*codes)
           message = codes.pop if codes.last.is_a?(String)
+
+          if codes.empty?
+            raise ArgumentError,
+              "#{Dex.label(self)} error requires at least one Symbol code, e.g. `error :not_found` " \
+              "or `error :not_found, \"No such order\"`#{" (got only a message)" if message}."
+          end
 
           invalid = codes.reject { |c| c.is_a?(Symbol) }
           if invalid.any?

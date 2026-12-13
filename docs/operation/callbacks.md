@@ -84,7 +84,7 @@ end
 
 ## Callback forms
 
-All three callbacks accept a Symbol (method name), a block, or a callable (lambda/proc):
+All three callbacks accept exactly one of a Symbol (method name), a block, or a callable (lambda/proc). Passing a Symbol or callable together with a block raises `ArgumentError`:
 
 ```ruby
 class Order::Process < Dex::Operation

@@ -162,4 +162,104 @@ class TestQueryDefinition < Minitest::Test
     assert_equal %i[q], exported[:filters]
     assert_equal %i[role], exported[:sorts]
   end
+
+  # --- prescriptive and atomic declarations ---
+
+  def test_filter_and_sort_names_must_be_symbols_or_strings
+    [42, nil, "", " "].each do |bad|
+      error = assert_raises(ArgumentError) { build_query { filter bad } }
+      assert_match(/filter name must be a non-blank Symbol or String/, error.message)
+
+      error = assert_raises(ArgumentError) { build_query { sort bad } }
+      assert_match(/sort name must be a non-blank Symbol or String/, error.message)
+    end
+  end
+
+  def test_sort_names_cannot_start_with_a_dash
+    error = assert_raises(ArgumentError) { build_query { sort :"-name" } }
+    assert_match(/must not start with "-"/, error.message)
+    assert_match(/sort :name/, error.message)
+  end
+
+  def test_filter_column_must_be_a_name
+    error = assert_raises(ArgumentError) do
+      build_query do
+        prop? :name, String
+        filter :name, column: 42
+      end
+    end
+    assert_match(/column: must be a non-blank Symbol or String, got 42/, error.message)
+  end
+
+  def test_filter_rejects_string_strategy_and_false_columns
+    error = assert_raises(ArgumentError) do
+      build_query do
+        prop? :name, String
+        filter :name, "eq"
+      end
+    end
+    assert_match(/Unknown filter strategy: "eq"/, error.message)
+
+    error = assert_raises(ArgumentError) do
+      build_query do
+        prop? :name, String
+        filter :name, columns: false
+      end
+    end
+    assert_match(/columns: must be a non-empty array/, error.message)
+  end
+
+  def test_sort_default_must_name_a_sort
+    [false, 42, "", "-"].each do |bad|
+      error = assert_raises(ArgumentError) { build_query { sort :name, default: bad } }
+      assert_match(/default: must name a declared sort/, error.message)
+    end
+  end
+
+  def test_rejected_sort_declaration_registers_nothing
+    query_class = build_query(scope_model: QueryUser) { sort :name }
+
+    assert_raises(ArgumentError) { query_class.sort :age, :email, default: :unknown }
+    assert_raises(ArgumentError) { query_class.sort :age, :name }
+    assert_raises(ArgumentError) { query_class.sort :age, :age }
+    assert_equal [:name], query_class.sorts
+    assert_nil query_class.new.sort
+
+    query_class.sort :age, :email, default: "-age"
+    assert_equal %i[name age email], query_class.sorts
+    assert_equal "-age", query_class.new.sort
+  end
+
+  def test_param_key_and_sort_param_reject_wrong_types
+    [false, 42, " "].each do |bad|
+      error = assert_raises(ArgumentError) { build_query { param_key bad } }
+      assert_match(/param_key must not be blank/, error.message)
+    end
+
+    error = assert_raises(ArgumentError) { build_query { sort_param direction: " " } }
+    assert_match(/must not be blank/, error.message)
+  end
+
+  def test_rejected_prop_keeps_previous_coercion_and_description
+    hook = ->(value) { value.upcase }
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :role, String, desc: "Role", coerce: hook
+      filter :role
+    end
+
+    child = Class.new(query_class)
+
+    assert_raises(Literal::ArgumentError) do
+      child.prop? :role, String, desc: "Changed", coerce: ->(v) { v }, reader: :bogus
+    end
+    assert_raises(ArgumentError) { child.prop? :role, 42, desc: "Changed", coerce: ->(v) { v } }
+
+    assert_same hook, child._coercion_for(:role)
+    assert_equal "Role", child.prop_descriptions[:role]
+
+    child.prop? :role, String, desc: "Corrected"
+    assert_nil child._coercion_for(:role)
+    assert_equal "Corrected", child.prop_descriptions[:role]
+    assert_same hook, query_class._coercion_for(:role)
+  end
 end

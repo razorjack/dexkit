@@ -385,7 +385,7 @@ class TestQueryFilters < Minitest::Test
         filter :q, :contains, columns: [123]
       end
     end
-    assert_match(/must be Symbols or Strings/, err.message)
+    assert_match(/must be non-blank Symbols or Strings/, err.message)
   end
 
   def test_filter_columns_are_frozen

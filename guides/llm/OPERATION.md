@@ -135,7 +135,7 @@ Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead o
 
 Optional declarations documenting intent and catching mistakes at runtime.
 
-**`success(type)`** — validates return value (raises `ArgumentError` on mismatch). `nil` is validated too: if the declared type doesn't accept `nil`, returning `nil` raises — declare `success _Nilable(User)` when `nil` is valid. Validation runs after the transaction commits — a violation reports a broken contract, it does not roll back completed work:
+**`success(type)`** — takes a type like `prop` does (`nil`, `false`, and literal values such as `123` raise at declaration); validates return value (raises `ArgumentError` on mismatch). `nil` is validated too: if the declared type doesn't accept `nil`, returning `nil` raises — declare `success _Nilable(User)` when `nil` is valid. Validation runs after the transaction commits — a violation reports a broken contract, it does not roll back completed work:
 
 ```ruby
 success _Ref(User)             # perform must return a User
@@ -516,6 +516,7 @@ end
 ```
 
 - **Order:** `around` wraps → `before` → `perform` → `after`
+- Each declaration takes exactly one of a Symbol, a Proc, or a block; a Symbol/Proc plus a block raises
 - `around` with proc/lambda: receives continuation arg, call `cont.call`
 - `around` return value is ignored — the operation always returns `perform`'s result. Not yielding skips `perform` (operation returns nil)
 - `before` calling `error!` stops everything; `after` skipped on error
@@ -533,7 +534,7 @@ transaction false        # disable
 transaction :active_record  # explicit adapter
 ```
 
-Child classes can re-enable: `transaction true`.
+Child classes can re-enable: `transaction true`. Passing the adapter twice (`transaction :active_record, adapter: ...`), `adapter:` with `transaction false`, or a non-Symbol/String adapter raises.
 
 ### after_commit
 
@@ -603,7 +604,7 @@ ticket = CreateUser.new(email: "a@b.com", name: "Alice").async(in: 5.minutes).ca
 ticket = CreateUser.new(email: "a@b.com", name: "Alice").async(at: 1.hour.from_now).call
 ```
 
-Class-level defaults: `async queue: "mailers"`. Runtime options override.
+Class-level defaults: `async queue: "mailers"`. Runtime options override. `queue:` is a non-blank Symbol/String, `in:` a non-negative number of seconds or `ActiveSupport::Duration`, `at:` a `Time`/`DateTime`/`TimeWithZone`; `nil` clears a default. Invalid values and merged `in:`+`at:` conflicts raise `ArgumentError` before the class settings change.
 
 Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref` — all handled). Serialized props and `meta` are checked with `Dex::Wire::Strict` at enqueue: anything the queue can't carry (non-primitive objects, NaN/Infinity, non-String/Symbol keys, cycles) raises `ArgumentError` naming the path.
 
@@ -786,7 +787,7 @@ class Operation < Dex::Operation
 end
 ```
 
-Layers can optionally define a `DSL` module (class-level declarations, extended onto Operation), an `InstanceMethods` module (included into Operation), and an `explain(ctx)` method (appears in `explain` output). `use` accepts `at: :outer | :inner`, `before: :step`, `after: :step`, and `as: :name`.
+Layers can optionally define a `DSL` module (class-level declarations, extended onto Operation), an `InstanceMethods` module (included into Operation), and an `explain(ctx)` method (appears in `explain` output). `use` accepts `at: :outer | :inner`, `before: :step`, `after: :step`, and `as: :name` (a Symbol). Step names are unique: reusing one raises – pass a distinct `as:`.
 
 ### Layer Primitives
 

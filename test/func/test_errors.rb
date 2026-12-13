@@ -106,4 +106,16 @@ class TestFuncErrors < Minitest::Test
     child = Class.new(parent) { def perform = 7 }
     assert_equal 7, child.call!
   end
+
+  def test_success_rejects_nil_false_and_literal_values
+    [nil, false, 1].each do |type|
+      error = assert_raises(ArgumentError) { build_func { success type } }
+      assert_match(/success/, error.message)
+    end
+  end
+
+  def test_error_requires_a_code
+    message_only = assert_raises(ArgumentError) { build_func { error "Just a message" } }
+    assert_match(/requires at least one Symbol code/, message_only.message)
+  end
 end

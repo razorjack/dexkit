@@ -135,6 +135,8 @@ Layer names are derived from the class name (converting `CamelCase` to `snake_ca
 use Layers::Telemetry, as: :rate_limit
 ```
 
+Step names must be unique within a pipeline, because `before:`, `after:`, and `remove` refer to them. Adding a second step under an existing name raises `ArgumentError`; pass a distinct `as:` to use the same layer class twice.
+
 ## Removing middleware
 
 Pipeline layers can be removed by name:

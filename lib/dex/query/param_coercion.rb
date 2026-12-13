@@ -29,13 +29,15 @@ module Dex
         nested.transform_keys(&:to_sym)
       end
 
-      def _register_coercion(name, coerce)
-        if !coerce.nil? && !coerce.respond_to?(:call)
-          raise ArgumentError, "Property :#{name} coerce: must respond to #call, got #{coerce.inspect}."
-        end
+      def _validate_coercion!(name, coerce)
+        return if coerce.nil? || coerce.respond_to?(:call)
 
-        # Record even nil so a redeclared prop shadows an inherited coercion in
-        # _coercion_for rather than walking up the superclass chain to it.
+        raise ArgumentError, "Property :#{name} coerce: must respond to #call, got #{coerce.inspect}."
+      end
+
+      # Record even nil so a redeclared prop shadows an inherited coercion in
+      # _coercion_for rather than walking up the superclass chain to it.
+      def _register_coercion(name, coerce)
         _coercions[name.to_sym] = coerce
       end
 

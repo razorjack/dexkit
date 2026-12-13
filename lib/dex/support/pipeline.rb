@@ -18,6 +18,12 @@ module Dex
 
     def add(name, layer:, before: nil, after: nil, at: nil)
       validate_positioning!(before, after, at)
+      if find(name)
+        raise ArgumentError,
+          "pipeline step :#{name} already exists (#{find(name).layer}). Step names must be unique, " \
+          "since before:, after:, and remove refer to them. Pass a distinct as: to use the layer " \
+          "under another name, or remove :#{name} first."
+      end
       entry = Entry.new(name: name, layer: layer)
 
       if at == :outer then @entries.unshift(entry)

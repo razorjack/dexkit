@@ -18,6 +18,11 @@ module Dex
       end
 
       def self.validate!(callable, block)
+        if callable && block
+          raise ArgumentError,
+            "callback takes a Symbol, a Proc, or a block, not both a #{callable.class} and a block. " \
+            "Pass one, e.g. `before :load_order` or `before { load_order }`."
+        end
         return if callable.is_a?(Symbol)
         return if callable.nil? && block
         return if callable.is_a?(Proc)

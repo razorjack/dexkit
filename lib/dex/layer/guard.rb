@@ -67,6 +67,11 @@ module Dex
       module DSL
         def guard(code, message = nil, requires: nil, &block)
           raise ArgumentError, "guard code must be a Symbol, got: #{code.inspect}" unless code.is_a?(Symbol)
+          unless message.nil? || message.is_a?(String)
+            raise ArgumentError,
+              "guard :#{code} message must be a String, got: #{message.inspect}. " \
+              "Declare it as guard(:#{code}, \"Human-readable message\") { ... }."
+          end
           raise ArgumentError, "guard requires a block" unless block
 
           Guard.send(:validate_unique!, self, code)
@@ -98,24 +103,22 @@ module Dex
             raise ArgumentError, "callable? accepts at most one guard name, got #{args.size} arguments"
           end
 
-          if args.first
-            guard_name = args.first
-            unless guard_name.is_a?(Symbol)
-              raise ArgumentError, "guard name must be a Symbol, got: #{guard_name.inspect}"
-            end
-            defs = Guard.definitions(self)
-            unless defs.any? { |g| g.name == guard_name }
-              raise ArgumentError,
-                "unknown guard :#{guard_name}. Declared: #{defs.map(&:name).map(&:inspect).join(", ")}"
-            end
-            # A guard skipped because a `requires:` dependency failed never
-            # ran, so the operation is not callable through it. Only a guard
-            # that actually passed counts as callable.
-            results = Layer::Guard.new.evaluate_all(Execution.new(new(**kwargs)))
-            results.find { |r| r[:name] == guard_name }[:passed] == true
-          else
-            callable(**kwargs).ok?
+          return callable(**kwargs).ok? if args.empty?
+
+          guard_name = args.first
+          unless guard_name.is_a?(Symbol)
+            raise ArgumentError, "guard name must be a Symbol, got: #{guard_name.inspect}"
           end
+          defs = Guard.definitions(self)
+          unless defs.any? { |g| g.name == guard_name }
+            raise ArgumentError,
+              "unknown guard :#{guard_name}. Declared: #{defs.map(&:name).map(&:inspect).join(", ")}"
+          end
+          # A guard skipped because a `requires:` dependency failed never
+          # ran, so the operation is not callable through it. Only a guard
+          # that actually passed counts as callable.
+          results = Layer::Guard.new.evaluate_all(Execution.new(new(**kwargs)))
+          results.find { |r| r[:name] == guard_name }[:passed] == true
         end
       end
 

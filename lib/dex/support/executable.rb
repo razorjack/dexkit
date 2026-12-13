@@ -27,6 +27,10 @@ module Dex
         unless layer_class.is_a?(Class) && layer_class <= Dex::Layer
           raise ArgumentError, "use expects a Dex::Layer subclass, got: #{layer_class.inspect}"
         end
+        unless as.nil? || as.is_a?(Symbol)
+          raise ArgumentError, "use as: must be a Symbol, got: #{as.inspect}"
+        end
+
         layer_name = as || _derive_layer_name(layer_class)
         pipeline.add(layer_name, layer: layer_class, before: before, after: after, at: at)
         extend(layer_class::DSL) if defined?(layer_class::DSL)

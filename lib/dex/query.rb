@@ -43,10 +43,13 @@ module Dex
       # so the shared PropsSetup never sees it. prop? routes through prop, so
       # both forms are covered by this single override. Every declaration
       # records its coercion (nil when absent) so a subclass that redeclares a
-      # prop shadows the inherited hook instead of leaking it onto a retyped prop.
+      # prop shadows the inherited hook instead of leaking it onto a retyped
+      # prop. The hook is recorded only after the prop itself is accepted.
       def prop(name, type, kind = :keyword, coerce: nil, **options, &block)
+        _validate_coercion!(name, coerce)
+        result = super(name, type, kind, **options, &block)
         _register_coercion(name, coerce)
-        super(name, type, kind, **options, &block)
+        result
       end
 
       def scope(&block)
@@ -62,7 +65,7 @@ module Dex
           unless direction.is_a?(Symbol) || direction.is_a?(String)
             raise ArgumentError, "sort_param direction: must be a Symbol or String, got #{direction.inspect}."
           end
-          raise ArgumentError, "sort_param direction: must not be blank." if direction.to_s.empty?
+          raise ArgumentError, "sort_param direction: must not be blank." if direction.to_s.strip.empty?
 
           @_sort_direction_param = direction.to_sym
         end
@@ -106,11 +109,14 @@ module Dex
       end
 
       def param_key(key = nil)
-        if key
-          str = key.to_s
-          raise ArgumentError, "param_key must not be blank." if str.empty?
+        unless key.nil?
+          named = (key.is_a?(Symbol) || key.is_a?(String)) && !key.to_s.strip.empty?
+          unless named
+            raise ArgumentError,
+              "#{Dex.label(self)} param_key must not be blank: pass a non-blank Symbol or String, got #{key.inspect}."
+          end
 
-          @_param_key = Dex::Deep.frozen_copy(str)
+          @_param_key = Dex::Deep.frozen_copy(key.to_s)
           @_model_name = nil
         end
         return @_param_key if defined?(@_param_key)

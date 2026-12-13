@@ -208,7 +208,7 @@ class TestQuerySorting < Minitest::Test
         sort :role, then: [123]
       end
     end
-    assert_match(/must be Symbols or Strings/, err.message)
+    assert_match(/must be non-blank Symbols or Strings/, err.message)
   end
 
   def test_then_with_multiple_primary_columns_raises

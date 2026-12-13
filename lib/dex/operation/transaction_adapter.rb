@@ -17,6 +17,12 @@ module Dex
       def self.normalize_name(adapter_name)
         return nil if adapter_name.nil?
 
+        unless adapter_name.is_a?(Symbol) || adapter_name.is_a?(String)
+          raise ArgumentError,
+            "transaction adapter must be a Symbol or String, got #{adapter_name.inspect}. " \
+            "Known: #{KNOWN_ADAPTERS.map(&:inspect).join(", ")}"
+        end
+
         normalized = adapter_name.to_sym
         return normalized if KNOWN_ADAPTERS.include?(normalized)
 

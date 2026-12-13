@@ -46,8 +46,9 @@ module Dex
 
         entries = value.is_a?(Array) ? value : [value]
         entries.map do |entry|
-          unless entry.is_a?(Symbol) || entry.is_a?(String)
-            raise ArgumentError, "`then:` entries must be Symbols or Strings, got #{entry.inspect}."
+          named = (entry.is_a?(Symbol) || entry.is_a?(String)) && !entry.to_s.strip.empty?
+          unless named
+            raise ArgumentError, "`then:` entries must be non-blank Symbols or Strings, got #{entry.inspect}."
           end
 
           entry.to_sym
@@ -71,22 +72,32 @@ module Dex
           superclass.respond_to?(:_sort_default) ? superclass._sort_default : nil
         end
 
+        # Builds every sort the declaration adds and validates the default
+        # against them before registering anything, so a rejected
+        # declaration leaves the registry and default unchanged.
         def sort(*columns, default: nil, then: nil, &block)
           tiebreak = binding.local_variable_get(:then)
+          names = columns.map { |column| _sort_name!(column) }
+          _validate_default_type!(default)
 
-          if block
-            _declare_block_sort(columns, tiebreak, block)
-          elsif columns.empty?
+          additions = if block
+            _block_sort(names, tiebreak, block)
+          elsif names.empty?
             unless tiebreak.nil?
               raise ArgumentError, "`then:` requires a sort column. Declare it as `sort :column, then: ...`."
             end
 
             raise ArgumentError, "sort requires at least one column name or a default:." if default.nil?
+
+            {}
           else
-            _declare_column_sorts(columns, tiebreak)
+            _column_sorts(names, tiebreak)
           end
 
-          _set_sort_default(default) if default
+          default = _checked_sort_default(default, _sort_registry.merge(additions)) unless default.nil?
+
+          _sort_own.merge!(additions)
+          @_sort_default = default unless default.nil?
         end
 
         def sorts
@@ -95,69 +106,85 @@ module Dex
 
         private
 
-        def _declare_block_sort(columns, tiebreak, block)
-          raise ArgumentError, "Block sort requires exactly one column name." unless columns.size == 1
+        def _sort_name!(column)
+          name = Filtering.name!(self, "sort name", column)
+          return name unless name.start_with?("-")
 
-          name = columns.first.to_sym
+          raise ArgumentError,
+            "#{Dex.label(self)} sort name #{column.inspect} must not start with \"-\". The \"-\" prefix " \
+            "requests descending order at call time; declare the bare name, e.g. sort :#{name.to_s.delete_prefix("-")}."
+        end
+
+        def _validate_default_type!(default)
+          return if default.nil?
+          return if (default.is_a?(Symbol) || default.is_a?(String)) && !default.to_s.delete_prefix("-").strip.empty?
+
+          raise ArgumentError,
+            "#{Dex.label(self)} sort default: must name a declared sort as a Symbol or String " \
+            "(prefix with \"-\" for descending), got #{default.inspect}."
+        end
+
+        def _block_sort(names, tiebreak, block)
+          raise ArgumentError, "Block sort requires exactly one column name." unless names.size == 1
+
+          name = names.first
 
           unless tiebreak.nil?
             raise ArgumentError, "Sort :#{name} cannot combine `then:` with a block. The block owns the full ordering."
           end
 
-          if _sort_own.key?(name)
-            raise ArgumentError, "Sort :#{name} is already declared."
-          end
+          _reject_declared_sorts!(names)
 
-          _sort_own[name] = SortDef.new(
-            name: name,
-            custom: true,
-            block: block,
-            tiebreak: EMPTY_TIEBREAK,
-            accepts_direction: Sorting.block_accepts_direction?(block)
-          )
+          {
+            name => SortDef.new(
+              name: name,
+              custom: true,
+              block: block,
+              tiebreak: EMPTY_TIEBREAK,
+              accepts_direction: Sorting.block_accepts_direction?(block)
+            )
+          }
         end
 
-        def _declare_column_sorts(columns, tiebreak)
-          if !tiebreak.nil? && columns.size > 1
-            raise ArgumentError, "`then:` requires exactly one primary sort column, got #{columns.size}. " \
+        def _column_sorts(names, tiebreak)
+          if !tiebreak.nil? && names.size > 1
+            raise ArgumentError, "`then:` requires exactly one primary sort column, got #{names.size}. " \
                                  "Declare separate sorts if each needs its own tiebreak."
           end
 
           tiebreak_cols = Sorting.tiebreak_columns(tiebreak)
+          _reject_declared_sorts!(names)
 
-          columns.each do |col|
-            col = col.to_sym
-
-            if _sort_own.key?(col)
-              raise ArgumentError, "Sort :#{col} is already declared."
-            end
-
-            _sort_own[col] = SortDef.new(
-              name: col,
-              custom: false,
-              block: nil,
-              tiebreak: tiebreak_cols,
-              accepts_direction: false
-            )
+          names.to_h do |name|
+            [name, SortDef.new(name: name, custom: false, block: nil, tiebreak: tiebreak_cols, accepts_direction: false)]
           end
         end
 
-        def _set_sort_default(default)
+        def _reject_declared_sorts!(names)
+          duplicate = names.find { |name| names.count(name) > 1 }
+          raise ArgumentError, "Sort :#{duplicate} is listed more than once." if duplicate
+
+          declared = names.find { |name| _sort_own.key?(name) }
+          raise ArgumentError, "Sort :#{declared} is already declared." if declared
+        end
+
+        def _checked_sort_default(default, registry)
           if defined?(@_sort_default) && @_sort_default
             raise ArgumentError, "Default sort is already set to #{@_sort_default.inspect}."
           end
 
-          bare = default.to_s.delete_prefix("-").to_sym
-          sort_def = _sort_registry[bare]
+          token = default.to_s
+          bare = token.delete_prefix("-").to_sym
+          sort_def = registry[bare]
           unless sort_def
             raise ArgumentError, "Default sort references unknown sort: #{bare.inspect}."
           end
 
-          if default.to_s.start_with?("-") && sort_def.custom && !sort_def.accepts_direction
+          if token.start_with?("-") && sort_def.custom && !sort_def.accepts_direction
             raise ArgumentError, Sorting._dash_on_custom_message(bare)
           end
 
-          @_sort_default = Dex::Deep.frozen_copy(default.to_s)
+          Dex::Deep.frozen_copy(token)
         end
 
         def _sort_own

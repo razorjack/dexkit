@@ -133,10 +133,11 @@ end
 
 ### Declaring success type
 
-**`success(type)`** — validates return value (`nil` always allowed; raises `ArgumentError` on mismatch):
+**`success(type)`** — takes a type like `prop` does (`nil`, `false`, and literal values such as `123` raise at declaration) and validates the return value, raising `ArgumentError` on mismatch. `nil` is checked too; declare `success _Nilable(ShippingPlan)` when `nil` is valid:
 
 ```ruby
-success ShippingPlan   # perform must return a ShippingPlan (or nil)
+success ShippingPlan             # perform must return a ShippingPlan
+success _Nilable(ShippingPlan)   # perform may return a ShippingPlan or nil
 ```
 
 Success type inherits from parent class.

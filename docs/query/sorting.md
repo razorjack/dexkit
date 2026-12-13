@@ -88,10 +88,13 @@ Employee::Query.sorts   # => [:name, :created_at, :salary, :relevance]
 
 Sorts are validated at class definition time:
 
-- Duplicate sort names raise `ArgumentError`
+- Sort names must be non-blank Symbols or Strings and can't start with `-` (the prefix selects descending order at call time)
+- Duplicate sort names raise `ArgumentError`, including a name listed twice in one declaration
 - Block sorts require exactly one column name, and can't take `then:`
-- `then:` entries must be Symbols or Strings, and pair with exactly one primary column
-- Default must reference an existing sort
+- `then:` entries must be non-blank Symbols or Strings, and pair with exactly one primary column
+- Default must be a Symbol or String that references an existing sort, including one added by the same declaration
 - A one-argument custom sort can't be a `-` default (direction-aware blocks can)
+
+A declaration is validated as a whole before anything is registered, so `sort :age, :email, default: :unknown` raises without adding `:age` or `:email`.
 
 Sort values are validated when the query is built: `new` and `call` raise `ArgumentError` for unknown sorts, while [`from_params`](/query/rails#from-params) drops invalid user input and falls back to the default.
