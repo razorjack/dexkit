@@ -258,13 +258,30 @@ end
 
 ## AI coding agents
 
-Install LLM-optimized guides as `AGENTS.md` files in your app directories:
+dexkit ships guides for coding agents inside the gem, and `bin/rails dex:guides` lists them with their paths and sizes. Tell your agent about them by pasting this block into your app's root `AGENTS.md` (or `CLAUDE.md`):
 
-```bash
-rake dex:guides
+```markdown
+## dexkit
+
+This app uses [dexkit](https://dex.razorjack.net) for the patterns listed
+below. Your training data may not cover dexkit, and its API changes between
+releases. Before you write, call or test code that uses one of these
+patterns, run `bin/rails dex:guides` and read the guide named next to it.
+
+- `Dex::Operation` – `OPERATION.md`
+- `Dex::Func` – `FUNC.md`
+- `Dex::Event` and `Dex::Event::Handler` – `EVENT.md`
+- `Dex::Form` – `FORM.md`
+- `Dex::Query` – `QUERY.md`
+- `Dex::Webhook` – `WEBHOOK.md`
+- `Dex::Kiosk` and `Dex::Tool` – `TOOL.md`
+- Wire formats, strict input, instrumentation – `PRIMITIVES.md`
+
+This list is complete. Do not introduce a dexkit pattern that is missing
+from it.
 ```
 
-This copies reference docs into `app/operations/`, `app/events/`, `app/event_handlers/`, `app/forms/`, `app/queries/`, and `app/webhooks/` (only directories that exist). Re-run after upgrading dexkit. See [LLM Guides](/tooling/llm-guides) for details.
+Delete the line for every pattern your app doesn't use – the closing sentence then keeps agents from introducing it. See [LLM Guides](/tooling/llm-guides) for details.
 
 ## Setup checklist
 
@@ -281,4 +298,4 @@ A quick reference for what each feature needs:
 | Webhooks | `bin/rails generate dex:webhook <provider>` | Only if you receive webhooks; store needed for dedup/async |
 | LLM tools | `gem "ruby_llm"` | Only if you use `Dex::Tool` |
 | Test helpers | `include Dex::Operation::TestHelpers`, `Dex::Event::TestHelpers`, or both via `Dex::TestHelpers` | Recommended |
-| AI coding agents | `rake dex:guides` | Optional |
+| AI coding agents | dexkit block in `AGENTS.md` | Optional |

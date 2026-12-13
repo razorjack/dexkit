@@ -95,7 +95,7 @@ rake dex:export SECTION=webhooks FORMAT=json_schema FILE=tmp/webhooks.json
 
 The task eager-loads first, so the registry is complete regardless of autoloading state.
 
-`rake dex:guides` installs the LLM-optimized webhook reference as `app/webhooks/AGENTS.md` (alongside the guides for the other primitives) – so AI coding agents working in your app know the webhook DSL without leaving the repo. See [LLM Guides](/tooling/llm-guides).
+`bin/rails dex:guides` lists the LLM guides that ship with dexkit, the webhook reference `WEBHOOK.md` among them – so AI coding agents working in your app read the webhook DSL for the installed version. See [LLM Guides](/tooling/llm-guides).
 
 ## What's next
 

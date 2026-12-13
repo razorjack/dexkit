@@ -2,7 +2,7 @@
 
 Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/query/ · Source: https://github.com/razorjack/dexkit
 
-Install with `rake dex:guides` or copy manually to `app/queries/AGENTS.md`.
+This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
 
 ---
 

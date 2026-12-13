@@ -53,8 +53,7 @@ Cover valid and invalid declarations for every DSL method. Assert the error mess
 
 - For new features or significant changes, update `README.md`, the affected site pages and the corresponding guides in `guides/llm/`. Keep example code and testing guidance in sync with behavior. Read `docs/AGENTS.md` before editing the site.
 - For new patterns or concepts, update `docs/guide/introduction.md`. Document each integration primitive at its natural location and link it from `docs/tooling/integration.md`. Test primitives to the same standard as core features.
-- **Installed guides** are `OPERATION.md`, `EVENT.md`, `FORM.md`, `QUERY.md` and `WEBHOOK.md`. The `dex:guides` task in `lib/dex/railtie.rb` maps them to existing app directories. Event covers both events and handlers.
-- **Reference-only guides** are `FUNC.md`, `TOOL.md` (Kiosk and Tool) and `PRIMITIVES.md`. They ship with the gem for manual use. When adding a guide, classify it here and in `docs/tooling/llm-guides.md`.
+- The guides in `guides/llm/` ship inside the gem. The `dex:guides` task prints `Dex::Guides.index` from `lib/dex/guides.rb`, which lists each guide with its path and size. Event covers both events and handlers, and Tool covers Kiosk and Tool. When adding a guide, add it to `Dex::Guides::ALL`, to the table in `docs/tooling/llm-guides.md`, and to the `AGENTS.md` block published in that page, `docs/guide/installation.md` and `README.md`.
 - Update `CHANGELOG.md` for every behavior change or new feature. Consolidate `[Unreleased]` into the net change since the last release. Remove superseded entries. Under `### Breaking`, explain what unchanged user code did before, what it does now and what users need to adjust. Include changed defaults, callback timing and return values.
 
 ## Verification by task

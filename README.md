@@ -255,8 +255,29 @@ end
 gem "dexkit"
 ```
 
-```bash
-rake dex:guides  # install LLM-optimized guides as AGENTS.md in your app directories
+### Tell your coding agent
+
+dexkit ships guides for coding agents inside the gem. `bin/rails dex:guides` lists them with their paths and sizes. Paste this block into your app's root `AGENTS.md` (or `CLAUDE.md`), then delete the line for every pattern your app doesn't use:
+
+```markdown
+## dexkit
+
+This app uses [dexkit](https://dex.razorjack.net) for the patterns listed
+below. Your training data may not cover dexkit, and its API changes between
+releases. Before you write, call or test code that uses one of these
+patterns, run `bin/rails dex:guides` and read the guide named next to it.
+
+- `Dex::Operation` – `OPERATION.md`
+- `Dex::Func` – `FUNC.md`
+- `Dex::Event` and `Dex::Event::Handler` – `EVENT.md`
+- `Dex::Form` – `FORM.md`
+- `Dex::Query` – `QUERY.md`
+- `Dex::Webhook` – `WEBHOOK.md`
+- `Dex::Kiosk` and `Dex::Tool` – `TOOL.md`
+- Wire formats, strict input, instrumentation – `PRIMITIVES.md`
+
+This list is complete. Do not introduce a dexkit pattern that is missing
+from it.
 ```
 
 ## License

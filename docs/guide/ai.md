@@ -14,7 +14,7 @@ With dexkit, that research phase almost disappears. The DSL *is* the convention 
 
 ## Guides for coding agents
 
-Run `rake dex:guides` to put the relevant `AGENTS.md` in each existing app directory that the task supports. For example, an agent working on an order operation can read the operation DSL and its test helpers in `app/operations/AGENTS.md`. Re-run the task after upgrading dexkit. [LLM Guides](/tooling/llm-guides) lists the installation paths and the reference-only guides for Func, Tool and integration primitives.
+The gem ships a compact guide for each pattern, written for agents. `bin/rails dex:guides` lists the guides with their paths and sizes, and a short block in your `AGENTS.md` tells agents which patterns your app uses and when to read each guide. The guides stay in the gem, so they always match the installed dexkit version. [LLM Guides](/tooling/llm-guides) has the block and the full list.
 
 ## Code as documentation
 
