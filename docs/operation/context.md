@@ -119,6 +119,10 @@ end
 
 In practice, nesting is rarely needed. Set context once in the controller, pass explicit kwargs for one-off overrides.
 
+## Snapshots
+
+`Dex.with_context` copies Hash, Array, and String values and freezes the copies, and `Dex.context` returns a frozen Hash. Mutating the original after the block starts does not change what operations see, and mutating a value read from `Dex.context` raises `FrozenError` instead of changing what sibling and nested scopes see. A prop filled from context receives the frozen copy; `dup` it when the operation needs to change it. Models and other objects are shared as-is and are never frozen, so `Dex.context[:current_customer]` is the same record you passed. A `HashWithIndifferentAccess` stays one, so Symbol lookups still work.
+
 ## Nested operations
 
 Operations called inside another operation inherit the same ambient context:

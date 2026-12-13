@@ -110,4 +110,35 @@ class TestOperationError < Minitest::Test
     err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal "Account is suspended", err.message
   end
+
+  # --- message isolation ---
+
+  def test_error_result_message_cannot_rewrite_later_errors
+    op = build_operation do
+      error :taken, "Already taken"
+      def perform = error!(:taken)
+    end
+
+    message = op.call.message
+    assert_raises(FrozenError) { message << "!" }
+    assert_equal "Already taken", op.call.message
+  end
+
+  def test_guard_and_rescue_messages_are_frozen_copies
+    guard_text = +"Closed"
+    rescue_text = +"Unavailable"
+    op = build_operation do
+      prop :fail, _Boolean, default: false
+      guard(:closed, guard_text) { fail }
+      rescue_from RuntimeError, as: :unavailable, message: rescue_text
+      def perform = raise("boom")
+    end
+
+    guard_text << "!"
+    rescue_text << "!"
+    assert_equal "Closed", op.call(fail: true).message
+    assert_equal "Unavailable", op.call.message
+    refute guard_text.frozen?
+    refute rescue_text.frozen?
+  end
 end

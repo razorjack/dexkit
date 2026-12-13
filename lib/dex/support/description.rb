@@ -12,7 +12,7 @@ module Dex
       else
         raise ArgumentError, "description must be a String, got #{text.inspect}" unless text.is_a?(String)
 
-        @_description = text
+        @_description = Dex::Deep.frozen_copy(text)
       end
     end
   end

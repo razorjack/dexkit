@@ -233,4 +233,59 @@ class TestOperationContract < Minitest::Test
     assert_equal [:lookup_failed], codes
     assert_equal({ "KeyError" => :lookup_failed }, child.explain[:rescue_from])
   end
+
+  # --- isolation ---
+
+  def test_contract_containers_are_frozen
+    op = build_operation do
+      prop :name, String
+      error :taken, "Taken"
+      guard(:closed, "Closed") { false }
+      guard(:late, requires: :closed) { false }
+    end
+
+    c = op.contract
+    assert c.params.frozen?
+    assert c.errors.frozen?
+    assert c.guards.frozen?
+    assert c.guards.all?(&:frozen?)
+    assert c.error_definitions.all?(&:frozen?)
+    assert_raises(FrozenError) { c.guards.first[:requires] << :late }
+    assert_raises(FrozenError) { c.guards.last[:requires] << :closed }
+  end
+
+  def test_guard_requires_is_copied_from_the_caller
+    deps = [:first]
+    op = build_operation do
+      guard(:first) { false }
+      guard(:second, requires: deps) { false }
+    end
+
+    refute deps.frozen?
+    deps << :second
+    assert_equal [:first], op.contract.guards.last[:requires]
+  end
+
+  def test_declared_strings_are_frozen_copies
+    text = +"Places an order"
+    desc = +"Customer email"
+    message = +"Already taken"
+    op = build_operation do
+      description text
+      prop :email, String, desc: desc
+      error :taken, message
+    end
+
+    [text, desc, message].each { |s| refute s.frozen? }
+    text << "!"
+    desc << "!"
+    message << "!"
+
+    assert_equal "Places an order", op.description
+    assert_equal "Customer email", op.prop_descriptions[:email]
+    assert_equal "Already taken", op.contract.error_definitions.first[:message]
+    assert op.description.frozen?
+    assert op.prop_descriptions.frozen?
+    assert_raises(FrozenError) { op.contract.to_h[:description] << "!" }
+  end
 end

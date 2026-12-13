@@ -387,4 +387,16 @@ class TestQueryFilters < Minitest::Test
     end
     assert_match(/must be Symbols or Strings/, err.message)
   end
+
+  def test_filter_columns_are_frozen
+    columns = %i[name email]
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :search, String
+      filter :search, :contains, columns: columns
+    end
+
+    columns << :role
+    assert_equal %i[name email], query_class._filter_registry[:search].columns
+    assert query_class._filter_registry[:search].columns.frozen?
+  end
 end

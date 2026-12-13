@@ -4,6 +4,7 @@ module Dex
   class Layer
     class Guard < Layer
       GuardDefinition = Data.define(:name, :message, :requires, :block)
+      EMPTY_REQUIRES = [].freeze
 
       # Deduplicates by name, with a child's redeclaration replacing the
       # parent's in place (keeping the parent's evaluation position). Ruby
@@ -29,9 +30,9 @@ module Dex
       end
 
       def self.normalize_requires!(klass, code, requires) # rubocop:disable Metrics/MethodLength
-        return [] if requires.nil?
+        return EMPTY_REQUIRES if requires.nil?
 
-        deps = Array(requires)
+        deps = Array(requires).dup
         invalid = deps.reject { |d| d.is_a?(Symbol) }
         if invalid.any?
           raise ArgumentError,
@@ -70,6 +71,7 @@ module Dex
 
           Guard.send(:validate_unique!, self, code)
           requires = Guard.send(:normalize_requires!, self, code, requires)
+          message = Dex::Deep.frozen_copy(message)
           Guard.send(:register, self, GuardDefinition.new(name: code, message: message, requires: requires,
             block: block))
 

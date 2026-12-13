@@ -126,4 +126,16 @@ class TestQueryFormBinding < Minitest::Test
     assert_equal "admin", query.role
     assert_equal "active", query.status
   end
+
+  def test_param_key_and_model_name_strings_are_frozen
+    key = +"search"
+    query_class = build_query(scope_model: QueryUser) { param_key key }
+
+    key << "x"
+    assert_equal "search", query_class.param_key
+    assert_equal "search", query_class.model_name.param_key
+    assert_raises(FrozenError) { query_class.model_name.param_key << "x" }
+    assert_raises(FrozenError) { query_class.model_name.singular << "x" }
+    refute key.frozen?
+  end
 end

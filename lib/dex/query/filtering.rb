@@ -92,7 +92,7 @@ module Dex
             name: name,
             strategy: strategy,
             column: nil,
-            columns: columns.map(&:to_sym),
+            columns: columns.map(&:to_sym).freeze,
             block: nil,
             optional: optional
           )

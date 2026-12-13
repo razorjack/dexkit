@@ -24,7 +24,7 @@ module Dex
         if !desc.nil?
           raise ArgumentError, "desc: must be a String, got #{desc.class}" unless desc.is_a?(String)
 
-          _prop_desc_own[name] = desc
+          _prop_desc_own[name] = Dex::Deep.frozen_copy(desc)
         elsif superclass.respond_to?(:prop_descriptions) && superclass.prop_descriptions.key?(name)
           _prop_desc_own[name] = nil
         end
@@ -49,7 +49,7 @@ module Dex
 
       def prop_descriptions
         parent = superclass.respond_to?(:prop_descriptions) ? superclass.prop_descriptions : {}
-        parent.merge(_prop_desc_own).compact
+        parent.merge(_prop_desc_own).compact.freeze
       end
 
       def _Ref(model_class, **options) # rubocop:disable Naming/MethodName

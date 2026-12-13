@@ -188,6 +188,8 @@ Order::Place.new(product: product, customer: customer, locale: :en).call
 
 **Nesting** supported — inner blocks merge with outer, restore on exit. Nested operations inherit the same ambient context.
 
+**Snapshots** — `with_context` stores frozen copies of Hash/Array/String values (a `HashWithIndifferentAccess` keeps its class); `Dex.context` is frozen. A context-filled prop gets the frozen copy (`dup` before mutating). Models and other objects are shared unfrozen.
+
 **Works with guards** — context-mapped props are available in guard blocks and `callable?`:
 
 ```ruby

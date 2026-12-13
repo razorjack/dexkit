@@ -364,4 +364,14 @@ class TestKioskDefinition < Minitest::Test
     end
     assert_match(/JSON-safe/, error.message)
   end
+
+  def test_annotations_do_not_freeze_caller_strings
+    op = open_op
+    audience = +"agents"
+    opts = base_options.merge(annotations: { audience: audience })
+    kiosk = build_kiosk { operation(op, **opts) }
+
+    refute audience.frozen?
+    assert kiosk.items.first.annotations[:audience].frozen?
+  end
 end

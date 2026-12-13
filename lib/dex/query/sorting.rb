@@ -6,6 +6,7 @@ module Dex
       extend Dex::Concern
 
       SortDef = Data.define(:name, :custom, :block, :tiebreak, :accepts_direction)
+      EMPTY_TIEBREAK = [].freeze
 
       # Splits a sort value into [bare_name, descending?].
       def self.parse(value)
@@ -41,7 +42,7 @@ module Dex
       end
 
       def self.tiebreak_columns(value)
-        return [] if value.nil?
+        return EMPTY_TIEBREAK if value.nil?
 
         entries = value.is_a?(Array) ? value : [value]
         entries.map do |entry|
@@ -50,7 +51,7 @@ module Dex
           end
 
           entry.to_sym
-        end
+        end.freeze
       end
 
       def self._dash_on_custom_message(name)
@@ -111,7 +112,7 @@ module Dex
             name: name,
             custom: true,
             block: block,
-            tiebreak: [],
+            tiebreak: EMPTY_TIEBREAK,
             accepts_direction: Sorting.block_accepts_direction?(block)
           )
         end
@@ -156,7 +157,7 @@ module Dex
             raise ArgumentError, Sorting._dash_on_custom_message(bare)
           end
 
-          @_sort_default = default.to_s
+          @_sort_default = Dex::Deep.frozen_copy(default.to_s)
         end
 
         def _sort_own

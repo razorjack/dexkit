@@ -705,4 +705,16 @@ class TestOperationAuthorize < Minitest::Test
     assert_equal({ audience: "agents" }, contract.annotations)
     assert_equal :protected, contract.authorization
   end
+
+  def test_annotate_does_not_freeze_caller_strings
+    audience = +"internal"
+    tags = [+"billing"]
+    op = build_operation { annotate audience: audience, tags: tags }
+
+    refute audience.frozen?
+    refute tags.first.frozen?
+    audience << "!"
+    assert_equal({ audience: "internal", tags: ["billing"] }, op.annotations)
+    assert op.annotations[:tags].frozen?
+  end
 end

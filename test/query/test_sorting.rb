@@ -278,4 +278,37 @@ class TestQuerySorting < Minitest::Test
     end
     assert_match(/Custom sorts cannot use the "-" prefix/, err.message)
   end
+
+  # --- token isolation ---
+
+  def test_default_sort_token_is_a_frozen_copy
+    default = +"-name"
+    query_class = build_query(scope_model: QueryUser) { sort :name, default: default }
+
+    default.replace("name")
+    assert_equal "-name", query_class.new.sort
+    assert_raises(FrozenError) { query_class.new.to_params[:sort] << "x" }
+    assert_equal %w[Charlie Bob Alice], query_class.call.map(&:name)
+  end
+
+  def test_explicit_sort_token_is_a_frozen_copy
+    query_class = build_query(scope_model: QueryUser) { sort :name, :age }
+    token = +"name"
+
+    query = query_class.new(sort: token)
+    token.replace("age")
+    assert_equal "name", query.sort
+    assert query.sort.frozen?
+    refute token.frozen?
+  end
+
+  def test_tiebreak_columns_are_frozen
+    query_class = build_query(scope_model: QueryUser) do
+      sort :name, then: %i[id]
+      sort :age
+    end
+
+    assert query_class._sort_registry[:name].tiebreak.frozen?
+    assert query_class._sort_registry[:age].tiebreak.frozen?
+  end
 end

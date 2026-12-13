@@ -27,7 +27,8 @@ module Dex
       # Shared registration path for `error` (source :declared) and guard
       # auto-declaration (source :guard).
       def self.register_error(klass, code, message, source:)
-        own_list(klass, :@_error_definitions) << { code: code, message: message, source: source }
+        own_list(klass, :@_error_definitions) <<
+          { code: code, message: Dex::Deep.frozen_copy(message), source: source }.freeze
       end
 
       # The complete public error catalog: every code the class can

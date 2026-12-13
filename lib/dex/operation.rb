@@ -47,11 +47,11 @@ module Dex
     class << self
       def contract
         Contract.new(
-          params: literal_properties.to_h { |prop| [prop.name, prop.type] },
+          params: literal_properties.to_h { |prop| [prop.name, prop.type] }.freeze,
           success: Layer::Result.success_type(self),
-          errors: Layer::Result.declared_errors(self),
+          errors: Layer::Result.declared_errors(self).freeze,
           guards: _contract_guards,
-          error_definitions: Layer::Result.error_definitions(self),
+          error_definitions: Layer::Result.error_definitions(self).each(&:freeze).freeze,
           authorization: authorization,
           annotations: annotations,
           source_class: self
@@ -66,8 +66,8 @@ module Dex
 
       def _contract_guards
         Layer::Guard.definitions(self).map do |g|
-          { name: g.name, message: g.message, requires: g.requires }
-        end
+          { name: g.name, message: g.message, requires: g.requires }.freeze
+        end.freeze
       end
     end
 

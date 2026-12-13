@@ -26,9 +26,9 @@ module Dex
 
       def contract
         Contract.new(
-          params: literal_properties.to_h { |prop| [prop.name, prop.type] },
+          params: literal_properties.to_h { |prop| [prop.name, prop.type] }.freeze,
           success: Layer::Result.success_type(self),
-          errors: Layer::Result.declared_errors(self),
+          errors: Layer::Result.declared_errors(self).freeze,
           source_class: self
         )
       end

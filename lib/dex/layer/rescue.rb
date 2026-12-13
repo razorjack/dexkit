@@ -91,7 +91,7 @@ module Dex
           raise ArgumentError, "rescue_from :as must be a Symbol, got: #{as.inspect}" unless as.is_a?(Symbol)
 
           exception_classes.each do |klass|
-            Rescue.send(:register, self, { exception_class: klass, code: as, message: message })
+            Rescue.send(:register, self, { exception_class: klass, code: as, message: Dex::Deep.frozen_copy(message) })
           end
         end
       end

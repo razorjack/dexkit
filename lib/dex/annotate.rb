@@ -15,9 +15,9 @@ module Dex
         raise ArgumentError, "annotate values must be JSON-safe: #{e.message}"
       end
 
-      symbolized = normalized.to_h { |key, value| [key.to_sym, value] }
+      # Strict returns the caller's Strings as-is; copy before freezing.
+      symbolized = normalized.to_h { |key, value| [key.to_sym, Dex::Deep.frozen_copy(value)] }
       _annotations_own.merge!(symbolized)
-      Dex::Deep.freeze!(symbolized)
       nil
     end
 

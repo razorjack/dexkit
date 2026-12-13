@@ -18,9 +18,16 @@ module Dex
     # A frozen copy of the Hash, Array, and String structure. Other objects
     # (models, mocks, domain objects) are shared as-is and stay unfrozen:
     # they are usually unsafe to dup and are not this structure's to freeze.
+    # A Hash subclass keeps its class, so a HashWithIndifferentAccess still
+    # answers Symbol lookups.
     def frozen_copy(value)
       case value
-      when Hash then value.to_h { |key, nested| [key, frozen_copy(nested)] }.freeze
+      when Hash
+        if value.instance_of?(Hash)
+          value.to_h { |key, nested| [key, frozen_copy(nested)] }.freeze
+        else
+          value.dup.transform_values! { |nested| frozen_copy(nested) }.freeze
+        end
       when Array then value.map { |nested| frozen_copy(nested) }.freeze
       when String then value.frozen? ? value : value.dup.freeze
       else value

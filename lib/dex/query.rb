@@ -80,7 +80,7 @@ module Dex
       def new(scope: NO_SCOPE, sort: nil, **kwargs)
         scope = _injected_scope(scope)
         _inject_ambient_context(kwargs)
-        sort_str = sort&.to_s
+        sort_str = Dex::Deep.frozen_copy(sort&.to_s)
         sort_str = nil if sort_str&.empty?
         Sorting.validate!(self, sort_str) if sort_str
 
@@ -110,7 +110,7 @@ module Dex
           str = key.to_s
           raise ArgumentError, "param_key must not be blank." if str.empty?
 
-          @_param_key = str
+          @_param_key = Dex::Deep.frozen_copy(str)
           @_model_name = nil
         end
         return @_param_key if defined?(@_param_key)
@@ -123,7 +123,7 @@ module Dex
         return @_model_name if @_model_name
 
         pk = param_key
-        @_model_name = if pk
+        model_name = if pk
           ActiveModel::Name.new(self, nil, pk.to_s.camelize).tap do |mn|
             mn.define_singleton_method(:param_key) { pk }
           end
@@ -132,7 +132,21 @@ module Dex
         else
           ActiveModel::Name.new(self, nil, "Query")
         end
+        @_model_name = _freeze_name_strings(model_name)
       end
+
+      # ActiveModel::Name keeps its derived names as mutable Strings, and
+      # several readers share one object (param_key is singular). The Name
+      # is cached on the class, so freeze them to keep form and URL
+      # helpers from changing it.
+      def _freeze_name_strings(model_name)
+        model_name.instance_variables.each do |ivar|
+          value = model_name.instance_variable_get(ivar)
+          value.freeze if value.is_a?(String)
+        end
+        model_name
+      end
+      private :_freeze_name_strings
 
       # Export
 

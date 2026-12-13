@@ -411,8 +411,7 @@ module Dex
           raise ArgumentError,
             "#{Dex.label(kiosk)} item #{name.inspect} annotations: must be JSON-safe: #{e.message}"
         end
-        symbolized = normalized.to_h { |key, value| [key.to_sym, value] }
-        Dex::Deep.freeze!(symbolized)
+        Dex::Deep.frozen_copy(normalized.to_h { |key, value| [key.to_sym, value] })
       end
     end
   end

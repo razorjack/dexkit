@@ -243,4 +243,14 @@ class TestFuncExport < Minitest::Test
   def test_export_unknown_format_raises
     assert_raises(ArgumentError) { Dex::Func.export(format: :xml) }
   end
+
+  def test_contract_containers_are_frozen
+    fn = build_func do
+      prop :x, Integer
+      error :bad
+    end
+
+    assert fn.contract.params.frozen?
+    assert fn.contract.errors.frozen?
+  end
 end

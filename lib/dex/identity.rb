@@ -146,7 +146,7 @@ module Dex
           end
 
         descriptor = merge_extra(descriptor, extra) unless extra.empty?
-        Dex::Deep.freeze!(descriptor)
+        Dex::Deep.frozen_copy(descriptor)
       end
 
       private

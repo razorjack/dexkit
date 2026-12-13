@@ -279,9 +279,12 @@ module Dex
       Fiber[CONTEXT_KEY] || EMPTY_CONTEXT
     end
 
+    # Hash, Array, and String values are copied and frozen on entry, so
+    # neither the caller nor a reader of Dex.context can change what
+    # sibling or nested scopes see. Models and other objects are shared.
     def with_context(**values)
       previous = Fiber[CONTEXT_KEY]
-      Fiber[CONTEXT_KEY] = (previous || {}).merge(values)
+      Fiber[CONTEXT_KEY] = (previous || EMPTY_CONTEXT).merge(Dex::Deep.frozen_copy(values)).freeze
       yield
     ensure
       Fiber[CONTEXT_KEY] = previous

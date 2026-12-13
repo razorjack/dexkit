@@ -44,7 +44,8 @@ module Dex
         am_options = options.dup
         am_options[:default] = default unless default.equal?(FIELD_DEFAULT_UNSET)
         attribute name, type, **am_options
-        _field_registry[name] = FieldDef.new(name: name, type: type, desc: desc, required: true, default: default)
+        _field_registry[name] = FieldDef.new(name: name, type: type, desc: Dex::Deep.frozen_copy(desc), required: true,
+          default: default)
       end
 
       def field?(name, type, desc: nil, default: FIELD_DEFAULT_UNSET, **options)
@@ -54,7 +55,8 @@ module Dex
 
         actual_default = default.equal?(FIELD_DEFAULT_UNSET) ? nil : default
         attribute name, type, default: actual_default, **options
-        _field_registry[name] = FieldDef.new(name: name, type: type, desc: desc, required: false, default: default)
+        _field_registry[name] = FieldDef.new(name: name, type: type, desc: Dex::Deep.frozen_copy(desc), required: false,
+          default: default)
       end
 
       def model(klass = nil)

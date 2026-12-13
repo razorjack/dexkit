@@ -37,6 +37,17 @@ class TestActor < Minitest::Test
     assert_nil Dex.actor
   end
 
+  def test_with_actor_does_not_freeze_caller_strings
+    label = +"Support"
+    principal = { type: "staff", id: "7", label: label }
+
+    Dex.with_actor(principal) do
+      assert Dex.actor[:label].frozen?
+      assert_equal "Support", Dex.actor[:label]
+    end
+    refute label.frozen?
+  end
+
   def test_with_actor_nests_innermost_wins
     outer = ApiKey.new(1)
     inner = ApiKey.new(2)
