@@ -250,6 +250,7 @@ class TestOperationContract < Minitest::Test
     assert c.guards.frozen?
     assert c.guards.all?(&:frozen?)
     assert c.error_definitions.all?(&:frozen?)
+    assert_raises(FrozenError) { c.to_h[:error_definitions].first[:sources] << :rescue }
     assert_raises(FrozenError) { c.guards.first[:requires] << :late }
     assert_raises(FrozenError) { c.guards.last[:requires] << :closed }
   end

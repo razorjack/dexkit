@@ -55,7 +55,7 @@ module Dex
           end
 
         entries.group_by { |entry| entry[:code] }.map do |code, group|
-          sources = group.map { |entry| entry[:source] }.uniq.sort_by { |s| ERROR_SOURCE_ORDER.fetch(s, 99) }
+          sources = group.map { |entry| entry[:source] }.uniq.sort_by { |s| ERROR_SOURCE_ORDER.fetch(s) }.freeze
           declared = declared_message(klass, code)
           next { code: code, message: declared, sources: sources, ambiguous: false } if declared
 
