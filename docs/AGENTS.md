@@ -6,6 +6,7 @@
 - Documentation pages live under `docs/` as Markdown files.
 - Sidebar and top nav are defined in `themeConfig` inside `docs/.vitepress/config.ts`.
 - SEO metadata and sitemap generation also live in `docs/.vitepress/config.ts`.
+- `vitepress-plugin-llms` runs during the build. It writes a Markdown copy of each page next to its HTML file, plus `llms.txt` and `llms-full.txt`. `llms.txt` takes its sections from the sidebar and its link text from each page's `description`. Pages missing from the sidebar appear under "Other".
 
 ## Adding a New Page
 
@@ -14,7 +15,7 @@
 3. If needed, add or update a top-nav entry in `themeConfig.nav`.
 4. Make sure the page is not excluded by `srcExclude`. Built docs pages are included in the sitemap automatically.
 5. If adding a page to the Operation section, add it to the "What's next" list in `docs/operation/index.md` with a short description.
-6. Add a `description` field in the page's YAML frontmatter. This is used for the `<meta name="description">` tag, Open Graph/Twitter cards, and JSON-LD structured data. Keep it under 160 characters, specific to the page content, and include relevant class names (e.g., `Dex::Operation`). Lead with the class name, then describe what it does — not a feature shopping list. Example:
+6. Add a `description` field in the page's YAML frontmatter. This is used for the `<meta name="description">` tag, Open Graph/Twitter cards, JSON-LD structured data, and the page's entry in `llms.txt`. Keep it under 160 characters, specific to the page content, and include relevant class names (e.g., `Dex::Operation`). Lead with the class name, then describe what it does — not a feature shopping list. Example:
 
    ```yaml
    ---

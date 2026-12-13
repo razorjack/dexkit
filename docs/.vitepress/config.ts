@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineConfig, type HeadConfig, type PageData } from 'vitepress'
+import llmstxt from 'vitepress-plugin-llms'
 
 const SITE_URL = 'https://dex.razorjack.net/'
 const SITE_NAME = 'dexkit'
@@ -162,6 +163,14 @@ export default defineConfig({
   appearance: 'dark',
   srcExclude: ['**/AGENTS.md', '**/CLAUDE.md'],
   lastUpdated: true,
+  vite: {
+    plugins: [
+      llmstxt({
+        domain: new URL(SITE_URL).origin,
+        ignoreFiles: ['operation/llm-tools.md']
+      })
+    ]
+  },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
     ['meta', { name: 'application-name', content: SITE_NAME }],

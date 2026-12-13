@@ -35,6 +35,19 @@ The task writes one file per existing target directory and stamps each file with
 | `TOOL.md` | `Dex::Kiosk` declarations and `Dex::Tool` integration with RubyLLM |
 | `PRIMITIVES.md` | Integration APIs including identity, authorization, instrumentation and wire formats |
 
+## Docs as Markdown
+
+This site publishes a Markdown copy of every page for agents that fetch documentation. Replace `.html` with `.md`, or append `.md` to a section index without its trailing slash:
+
+| HTML | Markdown |
+|---|---|
+| `https://dex.razorjack.net/operation/callbacks.html` | `https://dex.razorjack.net/operation/callbacks.md` |
+| `https://dex.razorjack.net/operation/` | `https://dex.razorjack.net/operation.md` |
+
+[llms.txt](https://dex.razorjack.net/llms.txt) lists every page with its description. [llms-full.txt](https://dex.razorjack.net/llms-full.txt) holds the whole site in one file of about 120k tokens.
+
+The site documents the current dexkit. The guides in the gem match the version in your `Gemfile.lock`, so prefer the guides when your app is on an older release.
+
 ## Keeping guides in sync
 
 Re-run `rake dex:guides` after upgrading dexkit. It replaces files with the dexkit marker on the first line and skips hand-written files unless you pass `FORCE=1`. Review any sections you copied manually when you upgrade.
