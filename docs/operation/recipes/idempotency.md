@@ -1,25 +1,25 @@
 ---
-description: Dex::Operation recipe — a run-once idempotency layer that claims a scoped key before running, replays the original success or business error, and supports expiry.
+description: Dex::Operation recipe – claim a scoped key before running and replay the original success or business error until expiry.
 ---
 
 # Idempotency
 
 ## What it does
 
-Ensures an operation runs at most once for a given scoped key. The first call claims the key, runs, and stores its outcome. A repeat call with the same key skips the guards and `perform` and gives the original answer: the same success value, or the same business error (including a guard rejection). A crash is not stored – the claim is released, so a retry runs again.
+The first call claims a key and stores its success or business error, including a guard rejection. A repeat call replays that outcome before guards run. If another call still holds the key, the layer raises `InProgress`. An unhandled exception releases the claim so a retry can run again.
 
-Built on two `Dex::Layer` primitives: `capture_outcome` (to record what happened) and `replay_outcome` (to replay it on subsequent calls).
+The layer uses `capture_outcome` to record what happened and `replay_outcome` to reconstruct the result. A process exit or a failed write can leave a claim pending. See [Limits](#limits) before using this for external side effects.
 
 ## When to reach for it
 
 - Webhook handlers that can be delivered more than once – payment provider callbacks, partner notifications.
 - HTTP endpoints with retry-safe semantics – clients resending the same `Idempotency-Key` header.
-- Cron jobs whose trigger is not guaranteed unique – belt-and-suspenders safety against double-fires.
+- Scheduled work where two workers might pick up the same task.
 - Background jobs retried by the job framework – a retry after a stored success or business error replays it instead of running again.
 
 ## How it works
 
-1. **Claim.** Before anything else runs, the layer inserts a `pending` row for the key. The unique index decides the race: exactly one execution creates the row.
+1. **Claim.** Before guards run, the layer inserts a `pending` row for the key. The unique index allows only one execution to create the row.
 2. **Run.** The claiming execution runs the rest of the pipeline – guards, transaction, `perform`.
 3. **Finish.** A success or business error turns the row into `completed` or `error` with the outcome. A crash (any other exception) deletes the row and re-raises.
 4. **Repeat.** A later call finds the row. `completed` and `error` rows are replayed. A `pending` row means another execution holds the key, and the layer raises `Layers::Idempotency::InProgress`.
@@ -270,8 +270,8 @@ end
 
 - **JSON round trip.** A replayed value has gone through JSON. With a `success` type, the value is rebuilt from that type (a `_Ref` is reloaded by ID, a `Date` is parsed). Without one, or inside a `Hash`, values come back as JSON data: Hash keys become Symbols, but Symbols, Times, and other objects nested inside come back as Strings. Business error details are stored through `Dex::Wire::Sanitizer`, so a guard failure's `guard: :already_paid` replays as `guard: "already_paid"` and an exception in details replays as `"Class: message"`. Declare a `success` type and keep results and details JSON-shaped.
 - **Every business error is replayed.** That includes transient codes such as `:lock_timeout` from a layer inside this one. Put such layers outside the idempotency layer, or delete the row in `finish` for codes you want to retry.
-- **A crash before finishing leaves the key held.** If the process dies after claiming, or `finish` fails to write (the failure is logged with `Dex.warn` and the operation's outcome still reaches the caller), the row stays `pending` and every repeat raises `InProgress`. Recover by deleting `pending` rows older than your longest expected run – from a scheduled job, or by hand after checking what happened.
-- **External side effects are not undone.** A crash after `perform` charged a card releases the claim, and the retry charges again. Pass a provider idempotency key (derived from the same key or `ctx.id`) to external APIs.
+- **Stale claims need reconciliation.** If the process exits after claiming or `finish` fails to persist the outcome, a row can stay `pending`. Observer failures are logged through `Dex.warn`. Check that the worker has stopped and whether its work committed before releasing a claim. Deleting a row on age alone can let a second worker repeat the work.
+- **Retries can repeat committed work.** For example, an exception in `after_commit` can release the claim after the database write succeeded. Pass a stable idempotency key to external providers and enforce uniqueness for local writes where needed. A fresh call gets a new `ctx.id`, so that ID cannot deduplicate separate calls.
 - **Ambient transactions.** When the operation runs inside a transaction it doesn't own, the claim row is part of that transaction: other connections can't see it until commit (PostgreSQL makes a concurrent claim wait on the unique index), and a rollback removes the claim and the stored outcome together. Call idempotent operations outside transactions where possible.
 - **Expiry is per key, at claim time.** `expires_in:` is measured from when the outcome was stored (`updated_at`). Expired rows are deleted lazily, by the next call with that key; prune old rows separately if the table grows.
 
@@ -279,4 +279,4 @@ end
 
 - **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key` from the props' serialized values. A block gives you full control – `once { meta[:idempotency_key] }` picks up `op.meta(idempotency_key: "wh-123")`.
 - **Ticket vs idempotency** – don't confuse this with [async ticket tracking](/operation/async). Tickets persist every async execution for status polling. Idempotency persists keyed executions to deduplicate repeats. They solve different problems; they can coexist.
-- **In-flight duplicates** – `InProgress` is an ordinary exception, so a job framework retries it with backoff. In a controller, rescue it and answer `409 Conflict`.
+- **In-flight duplicates** – configure the job framework to retry `InProgress` with backoff. In a controller, rescue it and answer `409 Conflict`.

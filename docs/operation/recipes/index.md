@@ -6,13 +6,11 @@ description: Dex::Operation recipes — copy-ready extensions built on the publi
 
 Operation recipes are extensions built on dexkit's public operation APIs. Copy them, modify them to fit, or read them as case studies for designing your own layers. They are starting points, not drop-in guarantees: each page states its pipeline position and its limits, and you own the code once it is in your app. Review it against your database, concurrency, and failure requirements. dexkit's test suite runs the schema, model, and layer code from the idempotency and recording pages against SQLite.
 
-Each recipe is a complete dish – ingredients, steps, and plating. A reader who only wants to copy scrolls to the code block; a reader who wants to learn reads the narrative.
-
 ## Available recipes
 
 - [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks. ActiveRecord-backed, with a note on the Mongoid swap.
-- [Idempotency](/operation/recipes/idempotency) – run-once semantics: claim a scoped key before running, replay the original success or business error on repeat calls.
-- [Outcome Recording](/operation/recipes/recording) – persist every operation execution (params, result, error) to a database table for audit or debugging.
+- [Idempotency](/operation/recipes/idempotency) – claim a scoped key before running and replay stored successes and business errors on repeat calls.
+- [Outcome Recording](/operation/recipes/recording) – record pipeline attempts in a database table for debugging and analytics.
 
 ## The shared shape
 
@@ -37,7 +35,17 @@ class Operation < Dex::Operation
 end
 ```
 
-Position matters: each recipe names the step it belongs next to (`before: :transaction` for the advisory lock, `after: :trace` for idempotency and recording). If only some operations need a layer, `use` it inside those operations directly, with the same position.
+Each recipe names the step it belongs next to (`before: :transaction` for the advisory lock, `after: :trace` for idempotency and recording). If only some operations need a layer, `use` it inside those operations directly, with the same position.
+
+To record both original calls and replays, place the recorder outside the idempotency layer. Use `after: :idempotency` instead if you only want to record attempts that run beyond the replay check.
+
+```ruby
+class Operation < Dex::Operation
+  use Layers::Idempotency, after: :trace
+  use Layers::Recording, before: :idempotency
+  record
+end
+```
 
 ## Building your own
 

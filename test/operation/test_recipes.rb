@@ -196,6 +196,23 @@ class TestOperationRecipes < Minitest::Test
     assert_equal [%w[IdempotentCharge/order_id=7 completed]], Claims.pluck(:idempotency_key, :status)
   end
 
+  def test_recording_outside_idempotency_includes_replays
+    op = define_operation(:RecordedCharge) do
+      use RecipeSandbox::Layers::Idempotency, after: :trace
+      use RecipeSandbox::Layers::Recording, before: :idempotency
+      record
+      prop :order_id, Integer
+      once :order_id
+      def perform = TestModel.create!(name: "charge").id
+    end
+
+    2.times { op.call!(order_id: 7) }
+
+    assert_equal 1, TestModel.count
+    assert_equal 1, Claims.count
+    assert_equal %w[completed completed], Records.pluck(:status)
+  end
+
   def test_idempotency_replays_before_guards_after_state_changes
     op, runs = idempotent_operation
 

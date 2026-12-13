@@ -1,27 +1,24 @@
 ---
-description: Dex::Operation recipe — persist every operation execution to a database table. Params, result, error, and timing for audit and replay.
+description: Dex::Operation recipe – record pipeline attempts, including guard rejections, business errors, and exceptions.
 ---
 
 # Outcome Recording
 
 ## What it does
 
-Writes a row to a database table for every operation execution – params, outcome, error details, timestamps. Every successful call, every business error, every crash gets a permanent trail.
+The layer records each attempt that reaches it, including successes, guard rejections, business errors, and exceptions. It writes the row after the operation's own transaction ends.
 
-Uses `capture_outcome` from `Dex::Layer` to observe (but not intercept) the pipeline outcome.
+Recording is best effort. A failure before the pipeline starts produces no row, a recording failure is logged, and a rollback of an enclosing transaction removes the row.
 
 ## When to reach for it
 
-- **Audit trail** – regulatory or compliance requirements ("show me every time we ran `Payment::Capture`").
-- **Debugging production incidents** – replay a failed call with its exact inputs and see what the outcome was.
+- **Debugging production incidents** – inspect the serialized props and failure details from an attempt. The layer reads props at the end of execution, so they can reflect changes made in `perform`.
 - **Analytics on operational events** – count, time, and aggregate business actions without reaching into the domain model.
 - **Customer support** – "what did we do when user 123 hit the retry button three times yesterday?"
 
 ## Ticket vs record
 
-Dexkit ships [async ticket tracking](/operation/async) via `Dex.configure { |c| c.ticket_class = ... }`. That persists async executions for lifecycle polling and `wait`/`wait!`. The recording layer here persists *all* operations synchronous or async, whether or not ticket tracking is enabled. The two can coexist – a recorded synchronous call gets one row in `operation_records`; a recorded async call gets one row in `operation_records` *and* one in `operation_tickets`.
-
-If you only need async status tracking, use ticket tracking. If you need a full audit trail across every operation, use the recording recipe.
+[Async tickets](/operation/async) track the current status of an enqueued operation for polling and `wait`/`wait!`. Recording works for both synchronous and asynchronous calls. A job that runs twice can have one ticket and two records with the same `execution_id`.
 
 ## The schema
 
