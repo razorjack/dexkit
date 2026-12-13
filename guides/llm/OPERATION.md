@@ -149,7 +149,7 @@ error :email_taken, :invalid_email
 error :not_found, "No such order"   # optional default message
 ```
 
-A trailing String is a default message for that code, used by `error!(:code)` when no message is passed (an explicit `error!` message still wins; a subclass redeclaring the code overrides the message). A message takes exactly one code — `error :a, :b, "msg"` raises. Both inherit from parent class. Without `error` declaration, any code is accepted. Guards auto-declare their code with their message, so `error!(:guard_code)` inherits the guard's copy.
+A trailing String is a default message for that code, used by `error!(:code)` when no message is passed (an explicit `error!` message still wins; a subclass redeclaring the code overrides the message). A message takes exactly one code — `error :a, :b, "msg"` raises. Both inherit from parent class. Without `error` declaration, any code is accepted. Guards auto-declare their code with their message. `error!(code)` message precedence: call-site message → nearest `error code, "msg"` → effective guard's message (a child guard redeclared without a message does not inherit the parent's) → `code.to_s`. A failing guard uses its own message → declared message → code (same in `callable`, `explain`, and `call`). `rescue_from message:` applies only to converted exceptions (default: the exception's message), never to manual `error!`.
 
 **Introspection:** `MyOp.contract` returns a frozen `Data` with `params`, `success`, `errors`, `guards` fields. Supports pattern matching and `to_h`.
 

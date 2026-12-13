@@ -209,7 +209,7 @@ Guards answer a feasibility question: "can this run for these inputs?" – busin
 
 ## Guards auto-declare errors
 
-A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. It also carries the guard's message, so `error!(:guard_code)` from `perform` inherits the guard's copy. The guard code is usable with `error!` in `perform`:
+A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. It also carries the guard's message, so `error!(:guard_code)` from `perform` inherits the guard's copy unless an `error :guard_code, "…"` declaration gives a message, which takes precedence. A guard declared without a message fails with the declared message, or with the code. See [Default messages](/operation/errors#default-messages). The guard code is usable with `error!` in `perform`:
 
 ```ruby
 guard :out_of_stock do

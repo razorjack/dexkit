@@ -141,4 +141,122 @@ class TestOperationError < Minitest::Test
     refute guard_text.frozen?
     refute rescue_text.frozen?
   end
+
+  # --- message precedence ---
+
+  def catalog_message(op, code)
+    op.contract.error_definitions.find { |d| d[:code] == code }[:message]
+  end
+
+  def test_declared_message_wins_over_guard_message_in_either_order
+    declared_first = build_operation do
+      error :bad, "declared"
+      guard(:bad, "guard") { false }
+      def perform = error!(:bad)
+    end
+    guard_first = build_operation do
+      guard(:bad, "guard") { false }
+      error :bad, "declared"
+      def perform = error!(:bad)
+    end
+
+    [declared_first, guard_first].each do |op|
+      assert_equal "declared", op.call.message
+      assert_equal "declared", catalog_message(op, :bad)
+      assert_equal [:bad], op.contract.errors
+    end
+  end
+
+  def test_guard_message_is_the_default_without_a_declared_message
+    op = build_operation do
+      guard(:bad, "guard") { false }
+      def perform = error!(:bad)
+    end
+
+    assert_equal "guard", op.call.message
+    assert_equal "guard", catalog_message(op, :bad)
+  end
+
+  def test_call_site_message_wins
+    op = build_operation do
+      error :bad, "declared"
+      def perform = error!(:bad, "call site")
+    end
+
+    assert_equal "call site", op.call.message
+  end
+
+  def test_failing_guard_uses_own_message_then_declared_then_code
+    own = build_operation do
+      error :bad, "declared"
+      guard(:bad, "guard") { true }
+    end
+    declared = build_operation do
+      error :bad, "declared"
+      guard(:bad) { true }
+    end
+    bare = build_operation { guard(:bad) { true } }
+
+    { own => "guard", declared => "declared", bare => "bad" }.each do |op, expected|
+      assert_equal expected, op.call.message
+      assert_equal expected, op.callable.message
+      assert_equal expected, op.explain[:guards][:results].first[:message]
+    end
+  end
+
+  def test_redeclared_guard_without_message_does_not_revive_parent_message
+    parent = build_operation do
+      prop :blocked, _Boolean, default: false
+      guard(:bad, "parent guard") { blocked }
+      def perform = error!(:bad)
+    end
+    child = Class.new(parent) { guard(:bad) { blocked } }
+
+    assert_equal "parent guard", parent.call.message
+    assert_equal "bad", child.call.message
+    assert_equal "bad", child.call(blocked: true).message
+    assert_nil catalog_message(child, :bad)
+    refute child.contract.error_definitions.first[:ambiguous]
+  end
+
+  def test_child_declaration_overrides_parent_guard_message
+    parent = build_operation do
+      guard(:bad, "parent guard") { false }
+      def perform = error!(:bad)
+    end
+    child = Class.new(parent) { error :bad, "child declared" }
+
+    assert_equal "child declared", child.call.message
+    assert_equal "child declared", catalog_message(child, :bad)
+  end
+
+  def test_rescue_message_applies_only_to_converted_exceptions
+    op = build_operation do
+      prop :manual, _Boolean, default: false
+      error :unavailable
+      rescue_from IOError, as: :unavailable, message: "try later"
+      rescue_from KeyError, as: :unavailable
+      prop :raise_key, _Boolean, default: false
+      def perform
+        error!(:unavailable) if manual
+        raise(KeyError, "no key") if raise_key
+        raise IOError
+      end
+    end
+
+    assert_equal "unavailable", op.call(manual: true).message
+    assert_equal "try later", op.call.message
+    assert_equal "no key", op.call(raise_key: true).message
+    assert_equal [:unavailable], op.contract.errors
+  end
+
+  def test_rescue_only_code_is_not_declared
+    op = build_operation do
+      error :other
+      rescue_from IOError, as: :unavailable, message: "try later"
+    end
+
+    assert_equal [:other], op.contract.errors
+    assert_equal "try later", catalog_message(op, :unavailable)
+  end
 end

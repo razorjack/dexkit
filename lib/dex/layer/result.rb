@@ -11,14 +11,25 @@ module Dex
         inherited_list(klass, :@_error_definitions).map { |entry| entry[:code] }.uniq
       end
 
-      # The message declared alongside a code (`error code, "message"` or a
-      # guard's message), nearest definition winning. nil when the code was
-      # declared without a message.
+      # The default message for a code, shared by error! and the catalog:
+      # the nearest `error code, "message"` declaration, then the effective
+      # guard's message. nil when neither gives one. A subclass guard that
+      # replaces an inherited one without a message does not fall back to
+      # the replaced guard's text. rescue_from messages are not defaults:
+      # they apply only to the exceptions their handler converts.
       def self.error_message(klass, code)
+        declared_message(klass, code) || guard_message(klass, code)
+      end
+
+      def self.declared_message(klass, code)
         inherited_list(klass, :@_error_definitions)
           .reverse_each
-          .find { |entry| entry[:code] == code && entry[:message] }
+          .find { |entry| entry[:code] == code && entry[:source] == :declared && entry[:message] }
           &.fetch(:message)
+      end
+
+      def self.guard_message(klass, code)
+        Guard.definitions(klass).find { |guard| guard.name == code }&.message
       end
 
       # Canonical ordering for a code's sources in the catalog.
@@ -32,46 +43,28 @@ module Dex
       end
 
       # The complete public error catalog: every code the class can
-      # produce, with its static message (nearest explicit `error code,
-      # "message"` winning) and the sources it is reachable from
-      # (:declared, :guard, :rescue). A code with conflicting static
-      # messages and no explicit declared message is flagged ambiguous.
+      # produce, in declaration order, with its static message and the
+      # sources it is reachable from (:declared, :guard, :rescue). A
+      # declared message wins. Otherwise the effective guard message and
+      # the rescue_from messages are the candidates: one distinct message
+      # is reported, and conflicting ones flag the code ambiguous.
       def self.error_definitions(klass)
-        entries = effective_error_entries(klass) +
+        entries = inherited_list(klass, :@_error_definitions) +
           Rescue.handlers(klass).map do |handler|
             { code: handler[:code], message: handler[:message], source: :rescue }
           end
 
         entries.group_by { |entry| entry[:code] }.map do |code, group|
           sources = group.map { |entry| entry[:source] }.uniq.sort_by { |s| ERROR_SOURCE_ORDER.fetch(s, 99) }
-          declared = group.filter_map { |entry| entry[:message] if entry[:source] == :declared }
+          declared = declared_message(klass, code)
+          next { code: code, message: declared, sources: sources, ambiguous: false } if declared
 
-          if declared.any?
-            { code: code, message: declared.last, sources: sources, ambiguous: false }
-          else
-            static = group.filter_map { |entry| entry[:message] }.uniq
-            {
-              code: code,
-              message: (static.size == 1) ? static.first : nil,
-              sources: sources,
-              ambiguous: static.size > 1
-            }
-          end
+          static = group.filter_map { |entry| entry[:message] if entry[:source] == :rescue }
+          static.unshift(guard_message(klass, code)) if sources.include?(:guard)
+          static = static.compact.uniq
+          { code: code, message: (static.size == 1) ? static.first : nil, sources: sources, ambiguous: static.size > 1 }
         end
       end
-
-      # A subclass guard that redeclares an inherited one replaces it, so
-      # every guard entry for that code reports the effective guard's message.
-      def self.effective_error_entries(klass)
-        guards = Guard.definitions(klass).to_h { |guard| [guard.name, guard] }
-        inherited_list(klass, :@_error_definitions).map do |entry|
-          next entry unless entry[:source] == :guard
-
-          entry.merge(message: guards.fetch(entry[:code]).message)
-        end
-      end
-
-      private_class_method :effective_error_entries
 
       module DSL
         def success(type)

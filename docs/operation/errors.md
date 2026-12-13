@@ -118,6 +118,14 @@ end
 
 An explicit message at the call site (`error!(:not_found, "…")`) still wins. A subclass redeclaring the code with a new message overrides the inherited one. Messages are declared one code at a time – `error :a, :b, "msg"` raises `ArgumentError`. The multi-code form `error :a, :b` (no message) is unchanged.
 
+`error!(code)` without a message picks the first of:
+
+1. the nearest `error code, "message"` declaration, in this class or an ancestor;
+2. the message of the guard that currently owns the code. A subclass guard that replaces an inherited one without a message has none, so the parent guard's text does not come back;
+3. the code as a string.
+
+A failing guard reports its own message first, then the declared message, then the code; `callable`, `explain`, and the actual `Err` agree. A `rescue_from` message applies only to the exceptions its handler converts (a handler without `message:` uses the exception's message), so `error!(code)` never borrows it.
+
 ### The full error catalog
 
 `contract.error_definitions` is the complete public error catalog: every code the operation can produce, whatever declared it – `error`, a guard, or a `rescue_from` mapping:
@@ -145,7 +153,7 @@ Order::Refund.contract.error_definitions
 # ]
 ```
 
-Each entry carries the code, its static message, and every source it's reachable from (`:declared`, `:guard`, `:rescue`). When a code appears in several places, the sources merge into one entry; an explicit `error code, "message"` declaration wins the message, nearest declaration first. A code with conflicting static messages and no explicit declared message gets `message: nil` and `ambiguous: true` – declare the message explicitly to resolve it.
+Each entry carries the code, its static message, and every source it's reachable from (`:declared`, `:guard`, `:rescue`). When a code appears in several places, the sources merge into one entry; an explicit `error code, "message"` declaration wins the message, nearest declaration first. Without one, the candidates are the effective guard's message and the `rescue_from` messages. A single distinct candidate is reported; conflicting ones give `message: nil` and `ambiguous: true` – declare the message explicitly to resolve it. A code reachable only through `rescue_from` appears in the catalog but is not added to `contract.errors`, so `error!` still rejects it in strict mode.
 
 The catalog is what [Kiosk](/tooling/kiosk) error projections are built from – the declarative answer to "what can this operation say when it fails".
 

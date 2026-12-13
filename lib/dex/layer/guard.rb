@@ -158,7 +158,7 @@ module Dex
             { name: guard.name, passed: false, skipped: true }
           elsif threat_detected?(ctx, guard)
             blocked_names << guard.name
-            { name: guard.name, passed: false, message: guard.message || guard.name.to_s }
+            { name: guard.name, passed: false, message: failure_message(ctx, guard) }
           else
             { name: guard.name, passed: true }
           end
@@ -173,6 +173,12 @@ module Dex
       end
 
       private
+
+      # A failing guard reports its own message, then the code's declared
+      # message, then the code itself.
+      def failure_message(ctx, guard)
+        guard.message || Result.declared_message(ctx.operation.class, guard.name) || guard.name.to_s
+      end
 
       def threat_detected?(ctx, guard)
         threat = catch(:_dex_halt) { ctx.operation.instance_exec(&guard.block) }
