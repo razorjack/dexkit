@@ -1,12 +1,12 @@
 ---
-description: Dex::Operation recipe — build a run-once idempotency layer with a scoped key, result replay, and optional expiry.
+description: Dex::Operation recipe — a run-once idempotency layer that claims a scoped key before running, replays the original success or business error, and supports expiry.
 ---
 
 # Idempotency
 
 ## What it does
 
-Ensures an operation runs at most once for a given scoped key. The first call executes normally and records the outcome. Repeat calls with the same key skip `perform` and return the cached result (or re-raise the cached error).
+Ensures an operation runs at most once for a given scoped key. The first call claims the key, runs, and stores its outcome. A repeat call with the same key skips the guards and `perform` and gives the original answer: the same success value, or the same business error (including a guard rejection). A crash is not stored – the claim is released, so a retry runs again.
 
 Built on two `Dex::Layer` primitives: `capture_outcome` (to record what happened) and `replay_outcome` (to replay it on subsequent calls).
 
@@ -15,18 +15,26 @@ Built on two `Dex::Layer` primitives: `capture_outcome` (to record what happened
 - Webhook handlers that can be delivered more than once – payment provider callbacks, partner notifications.
 - HTTP endpoints with retry-safe semantics – clients resending the same `Idempotency-Key` header.
 - Cron jobs whose trigger is not guaranteed unique – belt-and-suspenders safety against double-fires.
-- Background jobs retried by the job framework – the second retry reads the cached success instead of double-charging.
+- Background jobs retried by the job framework – a retry after a stored success or business error replays it instead of running again.
+
+## How it works
+
+1. **Claim.** Before anything else runs, the layer inserts a `pending` row for the key. The unique index decides the race: exactly one execution creates the row.
+2. **Run.** The claiming execution runs the rest of the pipeline – guards, transaction, `perform`.
+3. **Finish.** A success or business error turns the row into `completed` or `error` with the outcome. A crash (any other exception) deletes the row and re-raises.
+4. **Repeat.** A later call finds the row. `completed` and `error` rows are replayed. A `pending` row means another execution holds the key, and the layer raises `Layers::Idempotency::InProgress`.
+5. **Expire.** With `expires_in:`, a finished row older than the window is deleted before claiming, so the next call runs fresh. A `pending` row never expires this way.
 
 ## The schema
 
-One table, one row per idempotent execution:
+One table, one row per idempotency key:
 
 ```ruby
 create_table :operation_idempotency do |t|
   t.string :idempotency_key, null: false
   t.string :execution_id, null: false
   t.string :operation_name, null: false
-  t.string :status, null: false          # completed / error
+  t.string :status, null: false          # pending / completed / error
   t.jsonb :result
   t.string :error_code
   t.string :error_message
@@ -40,10 +48,6 @@ add_index :operation_idempotency, :idempotency_key, unique: true
 ```ruby
 class OperationIdempotencyRecord < ApplicationRecord
   self.table_name = "operation_idempotency"
-
-  def terminal? = %w[completed error].include?(status)
-  def completed? = status == "completed"
-  def error? = status == "error"
 end
 ```
 
@@ -53,117 +57,148 @@ end
 # app/lib/layers/idempotency.rb
 module Layers
   class Idempotency < Dex::Layer
+    # Another execution holds the key and has not finished. Raised instead
+    # of returned as an Err, so a job retries and an endpoint can answer 409.
+    class InProgress < StandardError; end
+
+    FINISHED = %w[completed error].freeze
+
     module DSL
-      def once(*props, expires_in: nil, &key_block)
-        set(:once, props: props, expires_in: expires_in, key: key_block)
+      def once(*props, expires_in: nil, &key)
+        if props.empty? == key.nil?
+          raise ArgumentError, "once takes prop names or a key block: `once :order_id` or `once { meta[:key] }`"
+        end
+
+        unknown = props.reject { |name| name.is_a?(Symbol) && literal_properties.any? { |p| p.name == name } }
+        unless unknown.empty?
+          raise ArgumentError, "once references undeclared prop(s) #{unknown.map(&:inspect).join(", ")}"
+        end
+
+        valid_expiry = expires_in.nil? ||
+          ((expires_in.is_a?(Numeric) || expires_in.is_a?(ActiveSupport::Duration)) && expires_in.to_f.positive?)
+        raise ArgumentError, "once expires_in: must be a positive duration, e.g. 24.hours" unless valid_expiry
+
+        set(:once, props: props, key: key, expires_in: expires_in)
       end
     end
 
     def call(ctx, &next_step)
       settings = ctx.operation.class.settings_for(:once)
-      return next_step.call unless settings[:props] || settings[:key]
+      return next_step.call if settings.empty?
 
-      key = derive_key(ctx, settings)
-      record = OperationIdempotencyRecord.find_by(idempotency_key: key)
+      record = claim(ctx, idempotency_key(ctx, settings), settings[:expires_in])
+      unless record.previously_new_record?
+        raise InProgress, "#{record.operation_name} is already running for this key" if record.status == "pending"
 
-      if record && !expired?(record, settings[:expires_in])
         return replay_outcome(record, ctx.operation.class)
       end
 
-      capture_outcome(next_step) do |outcome|
-        persist(ctx, key, outcome)
-      end
+      capture_outcome(next_step) { |outcome| finish(record, outcome, ctx.operation.class) }
     end
 
     private
 
-    def derive_key(ctx, settings)
+    # Keys are namespaced by the operation class. Prop values come from
+    # props_to_h, the stable serialized form (a _Ref prop contributes its ID).
+    def idempotency_key(ctx, settings)
       op = ctx.operation
-      return op.instance_exec(&settings[:key]) if settings[:key]
+      name = op.class.name or raise ArgumentError, "Layers::Idempotency requires a named operation class"
 
-      Dex::Id.scope_key(
-        op.class.name,
-        **settings[:props].to_h { |p| [p, op.public_send(p)] }
-      )
+      if settings[:key]
+        value = op.instance_exec(&settings[:key])
+        unless value.is_a?(String) && !value.strip.empty?
+          raise ArgumentError, "#{name} once block must return a non-blank String, got #{value.inspect}"
+        end
+
+        "#{name}/#{value}"
+      else
+        values = op.props_to_h.slice(*settings[:props].map(&:to_s))
+        Dex::Id.scope_key(name, **values.transform_keys(&:to_sym))
+      end
     end
 
-    def expired?(record, expires_in)
-      return false unless expires_in
-
-      record.created_at < expires_in.ago
-    end
-
-    def persist(ctx, key, outcome)
-      attrs = {
-        idempotency_key: key,
-        execution_id: ctx.id,
-        operation_name: ctx.operation.class.name,
-        status: outcome[:status].to_s
-      }
-
-      case outcome[:status]
-      when :completed
-        attrs[:result] = Dex::Operation::ResultCoder.encode(
-          outcome[:result], ctx.operation.class
-        )
-      when :error
-        attrs[:error_code] = outcome[:code].to_s
-        attrs[:error_message] = outcome[:message]
-        attrs[:error_details] = outcome[:details]
+    # Deleting only finished rows means an expired key is refreshed without
+    # a unique-index violation and without taking over a live claim.
+    def claim(ctx, key, expires_in)
+      if expires_in
+        OperationIdempotencyRecord
+          .where(idempotency_key: key, status: FINISHED, updated_at: ...(Time.current - expires_in))
+          .delete_all
       end
 
-      OperationIdempotencyRecord.create!(attrs)
+      OperationIdempotencyRecord.create_or_find_by!(idempotency_key: key) do |record|
+        record.execution_id = ctx.id
+        record.operation_name = ctx.operation.class.name
+        record.status = "pending"
+      end
+    end
+
+    def finish(record, outcome, operation_class)
+      case outcome[:status]
+      when :completed
+        result = Dex::Operation::ResultCoder.encode(outcome[:result], operation_class)
+        record.update!(status: "completed", result: result)
+      when :error
+        record.update!(
+          status: "error",
+          error_code: outcome[:code].to_s,
+          error_message: outcome[:message],
+          error_details: Dex::Wire::Sanitizer.call(outcome[:details])
+        )
+      when :failed
+        record.destroy!
+      end
     end
   end
 end
 ```
 
-`replay_outcome` handles both terminal states: it returns the decoded result for `completed` records (type-coerced via the operation's `success` type), and raises the reconstructed `Dex::Error` for `error` records. Non-terminal states raise `ArgumentError` – the layer only stores terminal outcomes here, so that never triggers.
+`replay_outcome` handles both finished states: it returns the decoded result for `completed` rows (type-coerced via the operation's `success` type) and raises the reconstructed `Dex::Error` for `error` rows, which `.call` turns into the same `Err` the first caller got.
 
 ## DSL usage
 
 ```ruby
 class Operation < Dex::Operation
-  use Layers::Idempotency, before: :transaction
+  use Layers::Idempotency, after: :trace
 end
 ```
 
 ```ruby
 class Payment::Capture < Operation
-  prop :order_id, Integer
+  prop :order, _Ref(Order)
   prop :amount_cents, Integer
 
   success _Ref(Payment)
   error :card_declined
 
-  once :order_id, :amount_cents, expires_in: 24.hours
+  guard(:already_paid, "Order is already paid") { order.paid? }
+
+  once :order, :amount_cents, expires_in: 24.hours
 
   def perform
-    Stripe::Charge.create!(
-      order_id: order_id, amount: amount_cents
-    )
+    Payment.create!(order: order, amount_cents: amount_cents, charge_id: charge!)
   end
 end
 ```
 
-Calling twice with the same args returns the cached result from the first call:
+Calling twice with the same args returns the payment from the first call. The second call does not fail the `already_paid` guard, because the layer replays before the guards run:
 
 ```ruby
-first  = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # runs
-second = Payment::Capture.new(order_id: 7, amount_cents: 1999).call  # replays
+first  = Payment::Capture.call(order: order, amount_cents: 1999)  # runs
+second = Payment::Capture.call(order: order, amount_cents: 1999)  # replays
 
-first.value == second.value  # => true (same payment round-tripped)
+first.value == second.value  # => true (same payment, reloaded by ID)
 ```
 
 ### Custom key block
 
-`once` also accepts a block for full control over the key:
+`once` also accepts a block for full control over the key. It runs in the operation's context and must return a non-blank String; the layer prefixes it with the class name:
 
 ```ruby
 class Webhook::Process < Operation
   prop :provider_event_id, String
 
-  once { "webhook:#{provider_event_id}" }
+  once { "event:#{provider_event_id}" }
 
   def perform
     # ...
@@ -173,65 +208,75 @@ end
 
 ## Pipeline position
 
-Place the layer **before** `transaction`. The idempotency check reads the records table outside any per-operation transaction, and the `capture_outcome` block persists the cached result after the transaction commits – so a rolled-back operation isn't mistakenly cached as "completed".
+Place the layer with `after: :trace`, directly outside `:result`:
 
-```ruby
-use Layers::Idempotency, before: :transaction
-```
+- **Before `:guard`** – a repeat call replays the original outcome even after the state the guards check has changed. Placed below the guards, the second `Payment::Capture` call above would fail `already_paid` instead of returning the payment.
+- **Outside `:result`** – the layer stores a success only after the `success` type check passed, and it sees guard failures, `error!`, and `rescue_from` conversions as business errors to replay.
+- **Outside `:transaction`** – the claim is committed before `perform` runs, and the outcome is stored after the operation's transaction commits or rolls back.
+- **Inside `:trace`** – a replayed call still gets a trace frame.
+
+Authorization is not a pipeline layer; it runs before the pipeline on every call, replays included.
 
 ## Testing
+
+Keys include the class name, so test operations need names – nest them in the test class:
 
 ```ruby
 require "test_helper"
 
-class IdempotencyTest < Minitest::Test
-  def setup
-    setup_test_database
-    OperationIdempotencyRecord.delete_all
+class IdempotencyTest < ActiveSupport::TestCase
+  class Charge < Dex::Operation
+    use Layers::Idempotency, after: :trace
+
+    prop :order_id, Integer
+    success Hash
+    error :rejected
+    once :order_id
+
+    def perform
+      error!(:rejected, "bad") if order_id.negative?
+      { order_id: order_id, charged_at: Time.current.iso8601(6) }
+    end
   end
 
-  def test_second_call_replays_cached_result
-    counter = 0
-    op = Class.new(Dex::Operation) do
-      use Layers::Idempotency, before: :transaction
-      prop :order_id, Integer
-      once :order_id
-      define_method(:perform) do
-        counter += 1
-        { order_id: order_id, run: counter }
-      end
-    end
+  test "a repeat call replays the stored result" do
+    first = Charge.call!(order_id: 7)
+    second = Charge.call!(order_id: 7)
 
-    first = op.call!(order_id: 7)
-    second = op.call!(order_id: 7)
-
-    assert_equal 1, counter
     assert_equal first, second
   end
 
-  def test_cached_error_re_raises
-    op = Class.new(Dex::Operation) do
-      use Layers::Idempotency, before: :transaction
-      prop :order_id, Integer
-      error :rejected
-      once :order_id
-      def perform = error!(:rejected, "bad")
-    end
+  test "a repeat call replays the stored business error" do
+    first = Charge.call(order_id: -1)
+    second = Charge.call(order_id: -1)
 
-    first = op.call(order_id: 7)
-    second = op.call(order_id: 7)
-
-    assert first.error?
-    assert second.error?
+    assert_equal :rejected, first.code
     assert_equal :rejected, second.code
+    assert_equal "bad", second.message
+  end
+
+  test "a held key raises InProgress" do
+    OperationIdempotencyRecord.create!(
+      idempotency_key: "IdempotencyTest::Charge/order_id=8",
+      execution_id: "op_other", operation_name: "IdempotencyTest::Charge", status: "pending"
+    )
+
+    assert_raises(Layers::Idempotency::InProgress) { Charge.call(order_id: 8) }
   end
 end
 ```
 
+## Limits
+
+- **JSON round trip.** A replayed value has gone through JSON. With a `success` type, the value is rebuilt from that type (a `_Ref` is reloaded by ID, a `Date` is parsed). Without one, or inside a `Hash`, values come back as JSON data: Hash keys become Symbols, but Symbols, Times, and other objects nested inside come back as Strings. Business error details are stored through `Dex::Wire::Sanitizer`, so a guard failure's `guard: :already_paid` replays as `guard: "already_paid"` and an exception in details replays as `"Class: message"`. Declare a `success` type and keep results and details JSON-shaped.
+- **Every business error is replayed.** That includes transient codes such as `:lock_timeout` from a layer inside this one. Put such layers outside the idempotency layer, or delete the row in `finish` for codes you want to retry.
+- **A crash before finishing leaves the key held.** If the process dies after claiming, or `finish` fails to write (the failure is logged with `Dex.warn` and the operation's outcome still reaches the caller), the row stays `pending` and every repeat raises `InProgress`. Recover by deleting `pending` rows older than your longest expected run – from a scheduled job, or by hand after checking what happened.
+- **External side effects are not undone.** A crash after `perform` charged a card releases the claim, and the retry charges again. Pass a provider idempotency key (derived from the same key or `ctx.id`) to external APIs.
+- **Ambient transactions.** When the operation runs inside a transaction it doesn't own, the claim row is part of that transaction: other connections can't see it until commit (PostgreSQL makes a concurrent claim wait on the unique index), and a rollback removes the claim and the stored outcome together. Call idempotent operations outside transactions where possible.
+- **Expiry is per key, at claim time.** `expires_in:` is measured from when the outcome was stored (`updated_at`). Expired rows are deleted lazily, by the next call with that key; prune old rows separately if the table grows.
+
 ## Variations / notes
 
-- **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key`. A block gives you full control – it runs in the operation's context, so it reads props and metadata directly: `once { meta[:idempotency_key] }` picks up `op.meta(idempotency_key: "wh-123")`.
-- **Expiry** – `expires_in: 24.hours` bypasses the cached record once it's older than the threshold, letting the operation run fresh. Omit for permanent cache.
+- **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key` from the props' serialized values. A block gives you full control – `once { meta[:idempotency_key] }` picks up `op.meta(idempotency_key: "wh-123")`.
 - **Ticket vs idempotency** – don't confuse this with [async ticket tracking](/operation/async). Tickets persist every async execution for status polling. Idempotency persists keyed executions to deduplicate repeats. They solve different problems; they can coexist.
-- **Concurrency** – the schema has a unique index on `idempotency_key`. Two concurrent first-calls race on `create!`; the loser hits a uniqueness violation, which you may want to rescue and re-read. Extend `persist` if your workload needs that guarantee.
-- **Exceptions** – this layer caches business errors (`error!`) but not infrastructure exceptions (`RuntimeError`, timeouts). `capture_outcome` yields `status: :failed` for crashes; add a branch in `persist` if you want to cache them too.
+- **In-flight duplicates** – `InProgress` is an ordinary exception, so a job framework retries it with backoff. In a controller, rescue it and answer `409 Conflict`.

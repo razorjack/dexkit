@@ -4,15 +4,15 @@ description: Dex::Operation recipes — copy-ready extensions built on the publi
 
 # Recipes
 
-Operation recipes are fully working extensions built on dexkit's public operation APIs. Copy them as-is, modify them to fit, or read them as case studies for designing your own layers. Everything here started as production code in real apps.
+Operation recipes are extensions built on dexkit's public operation APIs. Copy them, modify them to fit, or read them as case studies for designing your own layers. They are starting points, not drop-in guarantees: each page states its pipeline position and its limits, and you own the code once it is in your app. Review it against your database, concurrency, and failure requirements. dexkit's test suite runs the schema, model, and layer code from the idempotency and recording pages against SQLite.
 
 Each recipe is a complete dish – ingredients, steps, and plating. A reader who only wants to copy scrolls to the code block; a reader who wants to learn reads the narrative.
 
 ## Available recipes
 
 - [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks. ActiveRecord-backed, with a note on the Mongoid swap.
-- [Idempotency](/operation/recipes/idempotency) – run-once semantics with a scoped key and a replay path for repeat calls.
-- [Outcome Recording](/operation/recipes/recording) – persist every operation execution (params, result, error) to a database table for audit or replay.
+- [Idempotency](/operation/recipes/idempotency) – run-once semantics: claim a scoped key before running, replay the original success or business error on repeat calls.
+- [Outcome Recording](/operation/recipes/recording) – persist every operation execution (params, result, error) to a database table for audit or debugging.
 
 ## The shared shape
 
@@ -33,11 +33,11 @@ If every operation uses the layer, wire it on your app's operation base class (`
 
 ```ruby
 class Operation < Dex::Operation
-  use Layers::AdvisoryLock
+  use Layers::AdvisoryLock, before: :transaction
 end
 ```
 
-If only some operations need it, `use` the layer inside those operations directly.
+Position matters: each recipe names the step it belongs next to (`before: :transaction` for the advisory lock, `after: :trace` for idempotency and recording). If only some operations need a layer, `use` it inside those operations directly, with the same position.
 
 ## Building your own
 

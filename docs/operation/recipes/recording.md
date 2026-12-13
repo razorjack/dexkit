@@ -42,7 +42,8 @@ create_table :operation_records do |t|
   t.timestamps
 end
 
-add_index :operation_records, :execution_id, unique: true
+# Not unique: a retried ticketed job runs again under the same execution_id.
+add_index :operation_records, :execution_id
 add_index :operation_records, :name
 add_index :operation_records, :trace_id
 add_index :operation_records, [:actor_type, :actor_id]
@@ -61,6 +62,10 @@ module Layers
   class Recording < Dex::Layer
     module DSL
       def record(enabled = true, params: true, result: true)
+        unless [enabled, params, result].all? { |flag| flag == true || flag == false }
+          raise ArgumentError, "record takes true/false for enabled, params:, and result:"
+        end
+
         set(:recording, enabled: enabled, params: params, result: result)
       end
     end
@@ -92,14 +97,14 @@ module Layers
       case outcome[:status]
       when :completed
         if settings[:result]
-          attrs[:result] = Dex::Operation::ResultCoder.encode(
-            outcome[:result], op.class
-          )
+          attrs[:result] = Dex::Operation::ResultCoder.encode(outcome[:result], op.class)
         end
       when :error
         attrs[:error_code] = outcome[:code].to_s
         attrs[:error_message] = outcome[:message]
-        attrs[:error_details] = outcome[:details]
+        # Details can hold objects, e.g. the original exception of a
+        # rescue_from mapping. Store a JSON-safe copy.
+        attrs[:error_details] = Dex::Wire::Sanitizer.call(outcome[:details])
       when :failed
         attrs[:error_code] = outcome[:exception].class.name
         attrs[:error_message] = outcome[:exception].message
@@ -116,15 +121,15 @@ module Layers
 end
 ```
 
-`capture_outcome` re-raises whatever the inner pipeline produced after the block finishes, so the operation's caller sees the same `Ok`/`Err`/exception it would have seen without the layer.
+`capture_outcome` re-raises whatever the inner pipeline produced after the block finishes, so the operation's caller sees the same `Ok`/`Err`/exception it would have seen without the layer. If `create!` itself fails, `capture_outcome` logs the failure with `Dex.warn` and the operation's outcome is unchanged – that execution simply has no row.
 
 ## DSL usage
 
-Wire globally:
+Wire globally, directly inside `:trace`:
 
 ```ruby
 class Operation < Dex::Operation
-  use Layers::Recording
+  use Layers::Recording, after: :trace
   record
 end
 ```
@@ -133,7 +138,7 @@ Or selectively:
 
 ```ruby
 class Payment::Capture < Dex::Operation
-  use Layers::Recording
+  use Layers::Recording, after: :trace
   record params: true, result: true
 
   prop :order_id, Integer
@@ -149,26 +154,40 @@ class PageView::Track < Operation
 end
 ```
 
+## Pipeline position
+
+Place the layer with `after: :trace`, which puts it outside every other built-in layer:
+
+- **Outside `:result`** – guard failures, `error!`, a nested `call!` failure, and `rescue_from` conversions all reach the layer as business errors and are recorded as `error` rows. Placed innermost, the layer would never see a failing guard, and a `rescue_from` mapping would look like a crash.
+- **Outside `:transaction`** – the row is written after the operation's own transaction commits or rolls back, so recording a business error or a crash survives the rollback.
+- **Inside `:trace`** – `ctx.trace_id` is set.
+
+The row is written on the current database connection. When the operation runs inside a transaction it doesn't own – a caller's `ActiveRecord::Base.transaction`, or an enclosing operation's transaction – the row belongs to that transaction and disappears if it rolls back. Records that must survive the caller's rollback need a separate connection or an asynchronous writer.
+
 ## Testing
+
+Recorded rows carry the class name, so test operations need names – nest them in the test class:
 
 ```ruby
 require "test_helper"
 
-class RecordingTest < Minitest::Test
-  def setup
-    setup_test_database
-    OperationRecord.delete_all
+class RecordingTest < ActiveSupport::TestCase
+  class Ship < Dex::Operation
+    use Layers::Recording, after: :trace
+    record
+
+    prop :order_id, Integer
+    error :rejected
+    guard(:on_hold, "Order is on hold") { order_id.zero? }
+
+    def perform
+      error!(:rejected, "nope") if order_id.negative?
+      { order_id: order_id, status: "shipped" }
+    end
   end
 
-  def test_records_successful_call
-    op = Class.new(Dex::Operation) do
-      use Layers::Recording
-      record
-      prop :order_id, Integer
-      def perform = { order_id: order_id, status: "shipped" }
-    end
-
-    op.call!(order_id: 7)
+  test "records a successful call" do
+    Ship.call!(order_id: 7)
 
     row = OperationRecord.last
     assert_equal "completed", row.status
@@ -176,32 +195,21 @@ class RecordingTest < Minitest::Test
     assert_equal "shipped", row.result["status"]
   end
 
-  def test_records_business_error
-    op = Class.new(Dex::Operation) do
-      use Layers::Recording
-      record
-      error :rejected
-      def perform = error!(:rejected, "nope")
-    end
+  test "records business errors and guard failures" do
+    Ship.call(order_id: -1)
+    Ship.call(order_id: 0)
 
-    op.call  # Err, does not raise
-
-    row = OperationRecord.last
-    assert_equal "error", row.status
-    assert_equal "rejected", row.error_code
-    assert_equal "nope", row.error_message
+    assert_equal [%w[error rejected], %w[error on_hold]],
+      OperationRecord.order(:id).pluck(:status, :error_code)
   end
 end
 ```
 
-## Pipeline position
-
-Default placement (innermost) is fine – the layer observes the final outcome. If you want params and result serialization to see values that a later-installed layer might transform, position the recording layer *outside* that layer with `after: :the_other_layer`.
-
 ## Variations / notes
 
-- **Async durability** – if the operation runs async, `capture_outcome` still fires. The row gets written in the job, not in the enqueuing request. Combined with ticket tracking you get two rows – ticket for lifecycle, record for audit.
+- **Async durability** – if the operation runs async, `capture_outcome` still fires. The row gets written in the job, not in the enqueuing request. A retried ticketed job records one row per attempt under the same `execution_id`. Combined with ticket tracking you get both – ticket for lifecycle, record for audit.
 - **Result size** – `result: false` skips result serialization for operations that return large objects you don't want duplicated in the DB.
 - **Per-class overrides** – `record params: false` on a specific operation disables param capture for that class only (parent-class `record` still applies its own setting).
+- **Sensitive params** – `props_to_h` stores every prop. Use `record params: false`, or filter the hash in `persist`, for operations that receive secrets.
 - **Timing** – add `started_at` and `completed_at` columns and set them around `next_step.call` in the layer if you want latency histograms.
 - **Actor capture** – the recipe above reads `Dex.actor`. See [Tracing](/operation/tracing) for setting actor info at request/job boundaries.

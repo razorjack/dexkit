@@ -271,5 +271,5 @@ For `completed` records, it decodes and returns the result (using `ResultCoder` 
 Copy-ready layers that build on these primitives live in [Operation Recipes](/operation/recipes/):
 
 - [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks.
-- [Idempotency](/operation/recipes/idempotency) – run-once semantics with scoped keys and outcome replay.
+- [Idempotency](/operation/recipes/idempotency) – run-once semantics: claim a scoped key before running, replay the original outcome.
 - [Outcome Recording](/operation/recipes/recording) – persist every execution for audit, debugging, or analytics.

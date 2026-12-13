@@ -817,7 +817,7 @@ end
 
 **`replay_outcome(record, operation_class)`** — re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
 
-Complete implementations of idempotency, advisory locking, and outcome recording – each ~30–60 lines – live at https://dex.razorjack.net/operation/recipes/ and are designed to be copied into `app/lib/layers/` wholesale.
+Copy-ready implementations of idempotency, advisory locking, and outcome recording live at https://dex.razorjack.net/operation/recipes/ – starting points to copy into `app/lib/layers/` and adapt. Position matters: advisory lock `before: :transaction`; idempotency (pre-execution claim, replays successes and business errors, never crashes) and recording `after: :trace`, outside `:result`, guards, and the transaction.
 
 ---
 
