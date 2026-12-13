@@ -133,7 +133,7 @@ end
 
 ### Declaring success type
 
-**`success(type)`** — takes a type like `prop` does (`nil`, `false`, and literal values such as `123` raise at declaration) and validates the return value, raising `ArgumentError` on mismatch. `nil` is checked too; declare `success _Nilable(ShippingPlan)` when `nil` is valid:
+**`success(type)`** accepts a type like `prop`. Literal values such as `nil`, `false` or `123` raise at declaration. A return value outside the type raises `ArgumentError`. Declare `success _Nilable(ShippingPlan)` to allow a `nil` result.
 
 ```ruby
 success ShippingPlan             # perform must return a ShippingPlan

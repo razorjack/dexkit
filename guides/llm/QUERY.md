@@ -323,7 +323,7 @@ UserSearch.from_params(params, scope: current_team.users, project: current_proje
 2. Extracts `sort` from that hash
 3. Strips blank strings to nil for optional props (a blank field explicitly clears the value, overriding any prop default; absent params leave defaults intact)
 4. Compacts array blanks (`["admin", ""]` → `["admin"]`)
-5. Converts each value to the declared type (see Value Conversion) — a value that doesn't convert is dropped as if absent, so the prop default applies; invalid array elements are dropped one by one
+5. Converts each value to the declared type (see Value Conversion). An invalid scalar is omitted so the prop default applies. Invalid array elements are dropped individually.
 6. Skips `_Ref` typed props (must be passed as keyword overrides)
 7. Drops invalid sort values (falls back to default)
 8. Applies keyword overrides (pinned values, passed to `new` unconverted – a wrong-typed override still raises)

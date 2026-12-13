@@ -137,7 +137,7 @@ Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead o
 
 Optional declarations documenting intent and catching mistakes at runtime.
 
-**`success(type)`** — takes a type like `prop` does (`nil`, `false`, and literal values such as `123` raise at declaration); validates return value (raises `ArgumentError` on mismatch). `nil` is validated too: if the declared type doesn't accept `nil`, returning `nil` raises — declare `success _Nilable(User)` when `nil` is valid. Validation runs after the transaction commits — a violation reports a broken contract, it does not roll back completed work:
+**`success(type)`** accepts a type like `prop`. Literal values such as `nil`, `false` or `123` raise at declaration. A return value outside the type raises `ArgumentError` after the transaction commits, so a mismatch does not roll back completed work. Declare `success _Nilable(User)` to allow a `nil` result.
 
 ```ruby
 success _Ref(User)             # perform must return a User
@@ -151,7 +151,11 @@ error :email_taken, :invalid_email
 error :not_found, "No such order"   # optional default message
 ```
 
-A trailing String is a default message for that code, used by `error!(:code)` when no message is passed (an explicit `error!` message still wins; a subclass redeclaring the code overrides the message). A message takes exactly one code — `error :a, :b, "msg"` raises. Both inherit from parent class. Without `error` declaration, any code is accepted. Guards auto-declare their code with their message. `error!(code)` message precedence: call-site message → nearest `error code, "msg"` → effective guard's message (a child guard redeclared without a message does not inherit the parent's) → `code.to_s`. A failing guard uses its own message → declared message → code (same in `callable`, `explain`, and `call`). `rescue_from message:` applies only to converted exceptions (default: the exception's message), never to manual `error!`.
+A trailing String supplies the default message for exactly one code. `error :a, :b, "msg"` raises. Codes and messages are inherited. Guards declare their codes automatically. With no declared codes, `error!` accepts any Symbol.
+
+- `error!(code)` uses the explicit call-site message, then the nearest `error code, "msg"`, then the effective guard's message, then `code.to_s`.
+- A failing guard uses its own message, then the declared message, then the code in `callable`, `explain` and `call`. A replacement guard without a message discards the parent guard's text.
+- `rescue_from message:` applies only to converted exceptions and defaults to the exception's message.
 
 **Introspection:** `MyOp.contract` returns a frozen `Data` with `params`, `success`, `errors`, `guards` fields. Supports pattern matching and `to_h`.
 
@@ -190,7 +194,7 @@ Order::Place.new(product: product, customer: customer, locale: :en).call
 
 **Nesting** supported — inner blocks merge with outer, restore on exit. Nested operations inherit the same ambient context.
 
-**Snapshots** — `with_context` stores frozen copies of Hash/Array/String values (a `HashWithIndifferentAccess` keeps its class); `Dex.context` is frozen. A context-filled prop gets the frozen copy (`dup` before mutating). Models and other objects are shared unfrozen.
+**Context snapshots** are read-only. `with_context` copies and freezes hashes, arrays and strings. `HashWithIndifferentAccess` keeps its class. Copy the values you need to change, including values injected into props. Models and other objects stay shared and unfrozen.
 
 **Works with guards** — context-mapped props are available in guard blocks and `callable?`:
 

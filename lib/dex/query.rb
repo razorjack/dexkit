@@ -229,9 +229,8 @@ module Dex
           )
         end
 
-        # Every type failure is a typed, value-blind InvalidInput — a
-        # wrong-shaped value must never escape as Literal's constructor
-        # error (which echoes the value).
+        # Convert before construction so InvalidInput reports the prop path
+        # without including the value in a Literal constructor error.
         kwargs = prepared.to_h do |pname, raw|
           [pname, _coerce_serialized_param(pname, literal_properties[pname].type, raw)]
         end
