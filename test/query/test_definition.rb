@@ -209,6 +209,16 @@ class TestQueryDefinition < Minitest::Test
     assert_match(/columns: must be a non-empty array/, error.message)
   end
 
+  def test_false_is_not_an_omitted_filter_strategy
+    query = build_query { prop? :name, String }
+
+    error = assert_raises(ArgumentError) { query.filter :name, false }
+    assert_match(/Unknown filter strategy: false/, error.message)
+    error = assert_raises(ArgumentError) { query.filter :name, false, columns: [:name, :email] }
+    assert_match(/cannot use strategy false/, error.message)
+    assert_empty query.filters
+  end
+
   def test_sort_default_must_name_a_sort
     [false, 42, "", "-"].each do |bad|
       error = assert_raises(ArgumentError) { build_query { sort :name, default: bad } }

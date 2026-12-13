@@ -45,6 +45,7 @@ module Dex
                                  "Use column: for a single column, columns: for multi-column OR matching."
           end
 
+          strategy = :eq if strategy.nil? && !block
           _filter_own[name] = if block
             FilterDef.new(name: name, strategy: nil, column: nil, columns: nil, block: block)
           elsif !columns.nil?
@@ -61,8 +62,6 @@ module Dex
         private
 
         def _single_column_filter(name, strategy, column)
-          strategy ||= :eq
-
           unless Backend::STRATEGIES.include?(strategy)
             raise ArgumentError, "Unknown filter strategy: #{strategy.inspect}. " \
                                  "Valid strategies: #{Backend::STRATEGIES.to_a.inspect}"
@@ -81,8 +80,6 @@ module Dex
             raise ArgumentError, "Filter :#{name} columns: entries must be non-blank Symbols or Strings, " \
                                  "got #{columns.inspect}."
           end
-
-          strategy ||= :eq
 
           unless Backend::MULTI_COLUMN_STRATEGIES.include?(strategy)
             raise ArgumentError, "Filter :#{name} cannot use strategy #{strategy.inspect} with columns:. " \
