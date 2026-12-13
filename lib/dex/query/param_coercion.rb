@@ -135,6 +135,7 @@ module Dex
       end
 
       def _parse_string(type, raw)
+        type = _without_nilable(type)
         return raw if type === raw
 
         case type

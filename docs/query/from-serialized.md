@@ -32,7 +32,8 @@ All failures are `Dex::InvalidInput` – a subclass of `ArgumentError` carrying 
 | Unknown key | ignored | raises |
 | Same key as String and Symbol | last one wins | raises |
 | Unparseable value (`"ten"` for Integer) | dropped | raises |
-| Blank string for a typed prop | clears the prop | raises |
+| Blank string for an optional Integer | clears the prop | raises |
+| Blank string for an optional String | clears the prop | keeps `""` |
 | Invalid sort token | falls back to default | raises |
 | `sort: false` | falls back to default | raises (`nil` means the default) |
 | Wrong-typed value (`[25]` for Integer) | dropped | raises |
@@ -45,7 +46,7 @@ All failures are `Dex::InvalidInput` – a subclass of `ArgumentError` carrying 
 Employee::Query.from_serialized({ "min_age" => "ten" })
 # => raises Dex::InvalidInput:
 #    "Employee::Query received an invalid value for :min_age.
-#     Expected Integer."  (path: "$.min_age" – "ten" is never echoed)
+#     Expected Nilable(Integer)."  (path: "$.min_age" – "ten" is never echoed)
 
 Employee::Query.from_serialized({ "sort" => "salary" })
 # => raises Dex::InvalidInput:
@@ -59,7 +60,7 @@ Wrong-shaped values never escape as `Literal::TypeError` – Literal's message e
 
 Values convert to their declared prop types with the same rules as `from_params` (see [Value conversion](/query/rails#value-conversion)): strings parse into `Integer`, `Float`, `Symbol`, `Date`, `Time`, `DateTime`, `BigDecimal`, `_Boolean` tokens, `_Union` members, and constrained types, and the per-prop `coerce:` hook takes precedence. The converted value is then checked against the declared type. The difference is failure mode: every failure raises instead of dropping.
 
-Array props coerce element-wise with per-index paths – and require an actual Array, no Rails index-keyed hash normalization:
+Array props require an actual array. Dex converts each element using its declared type and reports failures at the element's index. For example, `_Array(_Nilable(_Boolean))` converts `["0", nil, "on"]` to `[false, nil, true]`.
 
 ```ruby
 # Given prop? :ages, _Array(_Integer(1..))

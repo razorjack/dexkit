@@ -215,6 +215,23 @@ class TestQueryFromSerialized < Minitest::Test
     assert_equal [1, 2], typed_class.from_serialized({ "ages" => ["1", 2] }).ages
   end
 
+  def test_nullable_array_elements_use_the_same_parser_as_scalars
+    query = build_query do
+      prop? :flags, _Array(_Nilable(_Boolean))
+      prop? :modes, _Array(_Nilable(_Union(:fast, :full)))
+    end
+
+    input = { flags: ["0", nil, "on"], modes: [nil, "full"] }
+    strict = query.from_serialized(input)
+    assert_equal [false, nil, true], strict.flags
+    assert_equal [nil, :full], strict.modes
+    assert_invalid_at("$.flags[1]", query, { flags: [nil, "maybe"] })
+
+    form = query.from_params(input)
+    assert_equal [false, true], form.flags
+    assert_equal [:full], form.modes
+  end
+
   def test_booleans_unions_and_hooks
     assert_equal true, typed_class.from_serialized({ "admin" => "ON" }).admin
     assert_equal false, typed_class.from_serialized({ "admin" => "0" }).admin

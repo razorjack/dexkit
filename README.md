@@ -169,6 +169,8 @@ end
 Order::Query.call(q: "ACME", status: "pending", sort: "-total")
 ```
 
+For search forms, [`from_params`](https://dex.razorjack.net/query/rails) drops malformed values so defaults apply. For API input, [`from_serialized`](https://dex.razorjack.net/query/from-serialized) raises `Dex::InvalidInput` with the failing key or array index. Both return a query instance. Call `resolve` to get the relation.
+
 ## Forms
 
 ```ruby
