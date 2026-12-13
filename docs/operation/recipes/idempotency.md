@@ -29,6 +29,7 @@ The layer uses `capture_outcome` to record what happened and `replay_outcome` to
 
 One table, one row per idempotency key:
 
+<!-- recipe: schema -->
 ```ruby
 create_table :operation_idempotency do |t|
   t.string :idempotency_key, null: false
@@ -45,6 +46,7 @@ end
 add_index :operation_idempotency, :idempotency_key, unique: true
 ```
 
+<!-- recipe: model -->
 ```ruby
 class OperationIdempotencyRecord < ApplicationRecord
   self.table_name = "operation_idempotency"
@@ -53,6 +55,7 @@ end
 
 ## The layer
 
+<!-- recipe: layer -->
 ```ruby
 # app/lib/layers/idempotency.rb
 module Layers
@@ -157,12 +160,14 @@ end
 
 ## DSL usage
 
+<!-- recipe: base -->
 ```ruby
 class Operation < Dex::Operation
   use Layers::Idempotency, after: :trace
 end
 ```
 
+<!-- example: Application-specific operation -->
 ```ruby
 class Payment::Capture < Operation
   prop :order, _Ref(Order)
@@ -183,6 +188,7 @@ end
 
 Calling twice with the same args returns the payment from the first call. The second call does not fail the `already_paid` guard, because the layer replays before the guards run:
 
+<!-- example: Application-specific payment and order -->
 ```ruby
 first  = Payment::Capture.call(order: order, amount_cents: 1999)  # runs
 second = Payment::Capture.call(order: order, amount_cents: 1999)  # replays
@@ -194,6 +200,7 @@ first.value == second.value  # => true (same payment, reloaded by ID)
 
 `once` also accepts a block for full control over the key. It runs in the operation's context and must return a non-blank String; the layer prefixes it with the class name:
 
+<!-- example: Alternative key declaration -->
 ```ruby
 class Webhook::Process < Operation
   prop :provider_event_id, String
@@ -221,13 +228,12 @@ Authorization is not a pipeline layer; it runs before the pipeline on every call
 
 Keys include the class name, so test operations need names – nest them in the test class:
 
+<!-- recipe: test -->
 ```ruby
 require "test_helper"
 
 class IdempotencyTest < ActiveSupport::TestCase
-  class Charge < Dex::Operation
-    use Layers::Idempotency, after: :trace
-
+  class Charge < Operation
     prop :order_id, Integer
     success Hash
     error :rejected
@@ -257,8 +263,8 @@ class IdempotencyTest < ActiveSupport::TestCase
 
   test "a held key raises InProgress" do
     OperationIdempotencyRecord.create!(
-      idempotency_key: "IdempotencyTest::Charge/order_id=8",
-      execution_id: "op_other", operation_name: "IdempotencyTest::Charge", status: "pending"
+      idempotency_key: "#{Charge.name}/order_id=8",
+      execution_id: "op_other", operation_name: Charge.name, status: "pending"
     )
 
     assert_raises(Layers::Idempotency::InProgress) { Charge.call(order_id: 8) }

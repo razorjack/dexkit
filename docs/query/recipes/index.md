@@ -8,6 +8,8 @@ Query recipes are working patterns built on dexkit's public Query API – `scope
 
 These exist because some patterns are real but too narrow or too composition-shaped to be a core feature. A cross-collection lookup, an accent-insensitive match, an association join – each is a few lines of ordinary Ruby once you know where it goes. The recipe shows you where.
 
+CI runs the Minitest examples on each page. The composition tests use Mongoid. The other recipes run on PostgreSQL, with the `unaccent` extension for accent folding and a generated `tsvector` column for full-text search.
+
 ## Available recipes
 
 - [Composing queries](/query/recipes/composing-queries) – reusable sub-searches, cross-collection `pluck`-and-`IN`, and result-model-differs-from-filter-model orchestration.

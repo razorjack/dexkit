@@ -16,8 +16,9 @@ Matches against a SQL expression applied to a column rather than the bare column
 
 ## The filter
 
-A Postgres accent-insensitive match using `unaccent`, with the input transliterated and sanitized:
+Enable the PostgreSQL `unaccent` extension first. This example performs an accent-insensitive match using `unaccent`, with the input transliterated and sanitized:
 
+<!-- recipe: query -->
 ```ruby
 class Employee::Query < Dex::Query
   scope { Employee.all }
@@ -33,6 +34,7 @@ class Employee::Query < Dex::Query
 end
 ```
 
+<!-- example: Call illustrated in the test below -->
 ```ruby
 Employee::Query.call(name: "jose")   # matches "José Martínez"
 ```
@@ -43,6 +45,17 @@ Employee::Query.call(name: "jose")   # matches "José Martínez"
 
 Mongoid has no SQL functions, so the equivalent is storing a normalized value on the document and matching it as a plain column. Add a `name_normalized` field, transliterate on write, and use a built-in `:contains` filter against it. That's the denormalization tradeoff – cheap reads, a little write-time work – and it's the portable choice when the match runs often.
 
-## A note on the future
+## Testing
 
-This is one app, one column today. If functional matching recurs, the natural core primitive is an `expression:` option that lets a built-in strategy target a SQL expression instead of a bare column, so `:contains` could apply to `unaccent(name)` directly. It's deliberately deferred – the block covers the case without widening the surface, and real demand should justify an adapter-specific option before it lands.
+<!-- recipe: test -->
+```ruby
+class EmployeeSearchTest < ActiveSupport::TestCase
+  test "folds accents and treats wildcards literally" do
+    jose = Employee.create!(name: "José Martínez")
+    Employee.create!(name: "Alice")
+    assert_equal [jose], Employee::Query.call(name: "jose").to_a
+    assert_empty Employee::Query.call(name: "jo_e")
+    assert_empty Employee::Query.call(name: "%")
+  end
+end
+```

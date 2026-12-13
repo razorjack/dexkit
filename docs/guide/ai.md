@@ -12,9 +12,9 @@ When a coding agent hits a typical Rails codebase, it scans 3–5 existing servi
 
 With dexkit, that research phase almost disappears. The DSL *is* the convention – every operation has the same shape, so learning one means knowing them all.
 
-## Token efficiency
+## Guides for coding agents
 
-dexkit ships [LLM-optimized guides](https://github.com/razorjack/dexkit/tree/master/guides/llm) you install as `AGENTS.md` files via `rake dex:guides`. The agent reads ~550 lines instead of scanning thousands across dozens of files – roughly a 5–7x reduction in context tokens and 2–4 fewer agent loop turns. Guides are versioned with the gem, so `bundle update dexkit` keeps them accurate.
+Run `rake dex:guides` to put the relevant `AGENTS.md` in each existing app directory that the task supports. For example, an agent working on an order operation can read the operation DSL and its test helpers in `app/operations/AGENTS.md`. Re-run the task after upgrading dexkit. [LLM Guides](/tooling/llm-guides) lists the installation paths and the reference-only guides for Func, Tool and integration primitives.
 
 ## Code as documentation
 

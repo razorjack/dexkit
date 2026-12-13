@@ -28,6 +28,11 @@ Minitest::TestTask.create(:test) do |t|
 end
 
 namespace :test do
+  desc "Run the Minitest examples published in the recipe pages"
+  task :recipes do
+    ruby "-w", "-Itest", "test/recipes/run.rb"
+  end
+
   Minitest::TestTask.create(:mongoid) { |t| t.test_globs = MONGOID_TESTS }
   task(:mongoid_flag) { ENV["DEX_MONGOID_TESTS"] = "1" }
   task mongoid: :mongoid_flag

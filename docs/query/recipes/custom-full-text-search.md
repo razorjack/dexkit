@@ -18,6 +18,7 @@ When a model already owns its search algorithm – a tokenized scope, a Postgres
 
 Wrap the existing scope with a block filter. The block receives the current scope and the prop value, so `merge` folds the model's search relation into the query:
 
+<!-- recipe: query -->
 ```ruby
 class Product::Query < Dex::Query
   scope { Product.all }
@@ -30,8 +31,9 @@ class Product::Query < Dex::Query
 end
 ```
 
-Assuming the model owns the algorithm:
+The model uses a PostgreSQL `tsvector` column called `search_vector`, populated from `name` with `to_tsvector` using the same configuration as `plainto_tsquery`:
 
+<!-- recipe: model -->
 ```ruby
 class Product < ApplicationRecord
   scope :full_text, ->(term) {
@@ -40,6 +42,7 @@ class Product < ApplicationRecord
 end
 ```
 
+<!-- example: Call illustrated in the test below -->
 ```ruby
 Product::Query.call(q: "wireless headphones", category: "audio")
 ```
@@ -52,8 +55,9 @@ The built-in `:contains` strategy is a portable `LIKE %term%`. A real full-text 
 
 ## Sanitizing
 
-Built-in strategies sanitize `LIKE` wildcards for you. A block that builds its own `LIKE` pattern has to do it manually:
+Built-in strategies sanitize `LIKE` wildcards for you. If you replace the full-text filter with a `LIKE` filter, escape the pattern yourself:
 
+<!-- example: Alternative LIKE implementation -->
 ```ruby
 filter(:q) do |scope, term|
   pattern = "%#{ActiveRecord::Base.sanitize_sql_like(term)}%"
@@ -62,3 +66,20 @@ end
 ```
 
 When you delegate to a model scope that already parameterizes its query (like `full_text` above), there's nothing to sanitize – the bound parameter handles it.
+
+## Testing
+
+<!-- recipe: test -->
+```ruby
+class ProductSearchTest < ActiveSupport::TestCase
+  test "combines token search and category" do
+    match = Product.create!(name: "Headphones, wireless", category: "audio")
+    Product.create!(name: "Wireless speaker", category: "audio")
+    Product.create!(name: "Wireless headphones", category: "sale")
+
+    results = Product::Query.call(q: "wireless headphones", category: "audio")
+    assert_equal [match], results.to_a
+    assert_equal 2, Product::Query.call(category: "audio").count
+  end
+end
+```

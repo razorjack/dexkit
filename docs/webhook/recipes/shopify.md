@@ -10,6 +10,7 @@ Shopify retries failed deliveries 8 times over roughly 4 hours – and then may 
 
 ## The provider base
 
+<!-- recipe: provider -->
 ```ruby
 # app/webhooks/shopify_webhook.rb
 class ShopifyWebhook < Dex::Webhook
@@ -32,6 +33,7 @@ class ShopifyWebhook < Dex::Webhook
 end
 ```
 
+<!-- example: Rails route -->
 ```ruby
 # config/routes.rb
 post "webhooks/shopify", to: ShopifyWebhook.endpoint
@@ -39,6 +41,7 @@ post "webhooks/shopify", to: ShopifyWebhook.endpoint
 
 ## A webhook class
 
+<!-- recipe: handler -->
 ```ruby
 # app/webhooks/shopify/order_created.rb
 class Shopify::OrderCreated < ShopifyWebhook
@@ -70,21 +73,25 @@ Shopify sends `total_price` as a JSON string (`"149.99"`) – the shared [scalar
 
 ## A raw fixture
 
+For this synthetic fixture, set `shopify_webhook_secret` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
+
 `test/fixtures/webhooks/shopify/order_created.raw`:
 
+<!-- recipe: fixture -->
 ```text
 POST /webhooks/shopify HTTP/1.1
 Host: app.example.com
 Content-Type: application/json
 X-Shopify-Topic: orders/create
 X-Shopify-Webhook-Id: b54557e4-bdd9-4b37-8a5f-bf7d70bcd043
-X-Shopify-Hmac-Sha256: XWmrwMey6OsLMeiZKwP4FppHH3cmAiiJJAweH5Jo4bM=
+X-Shopify-Hmac-Sha256: 19VyzUaZThGQgNMic2v5sNY7X9/DThHbARQhxkxyxlI=
 
 {"id":820982911946154508,"email":"jane@example.com","total_price":"149.99"}
 ```
 
 ## The verifier test
 
+<!-- recipe: test -->
 ```ruby
 class ShopifyWebhookTest < Minitest::Test
   include Dex::Webhook::TestHelpers

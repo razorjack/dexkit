@@ -22,6 +22,7 @@ Recording is best effort. A failure before the pipeline starts produces no row, 
 
 ## The schema
 
+<!-- recipe: schema -->
 ```ruby
 create_table :operation_records do |t|
   t.string :execution_id, null: false
@@ -46,6 +47,7 @@ add_index :operation_records, :trace_id
 add_index :operation_records, [:actor_type, :actor_id]
 ```
 
+<!-- recipe: model -->
 ```ruby
 class OperationRecord < ApplicationRecord
 end
@@ -53,6 +55,7 @@ end
 
 ## The layer
 
+<!-- recipe: layer -->
 ```ruby
 # app/lib/layers/recording.rb
 module Layers
@@ -124,6 +127,7 @@ end
 
 Wire globally, directly inside `:trace`:
 
+<!-- recipe: base -->
 ```ruby
 class Operation < Dex::Operation
   use Layers::Recording, after: :trace
@@ -133,6 +137,7 @@ end
 
 Or selectively:
 
+<!-- example: Application-specific operation -->
 ```ruby
 class Payment::Capture < Dex::Operation
   use Layers::Recording, after: :trace
@@ -145,6 +150,7 @@ end
 
 Turn off for a specific subclass:
 
+<!-- example: Application-specific subclass -->
 ```ruby
 class PageView::Track < Operation
   record false  # too noisy to record
@@ -165,14 +171,12 @@ The row is written on the current database connection. When the operation runs i
 
 Recorded rows carry the class name, so test operations need names – nest them in the test class:
 
+<!-- recipe: test -->
 ```ruby
 require "test_helper"
 
 class RecordingTest < ActiveSupport::TestCase
-  class Ship < Dex::Operation
-    use Layers::Recording, after: :trace
-    record
-
+  class Ship < Operation
     prop :order_id, Integer
     error :rejected
     guard(:on_hold, "Order is on hold") { order_id.zero? }

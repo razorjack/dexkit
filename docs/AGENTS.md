@@ -22,6 +22,16 @@
    ---
    ```
 
+## Executable recipes
+
+Every `docs/<section>/recipes/*.md` page except `index.md` must include its implementation and a working Minitest class. Follow `docs/query/recipes/association-filters.md`. The runner reads the published code directly. Never copy it into a parallel test implementation.
+
+- Put `<!-- recipe: name -->` immediately above each plain Ruby fence. Use a unique name per page. The runner evaluates the blocks in order. Reserve `schema` for ActiveRecord migrations, `fixture` for a raw HTTP message in a `text` fence, and `test` for the Minitest class. For a fixture, include its `test/fixtures/webhooks/...raw` path on the page. The last line break before the closing fence is Markdown formatting.
+- Mark illustrative fragments such as a Gemfile entry or an alternative call with `<!-- example: reason -->`. Keep the actual implementation executable. Only the test host, schema prerequisites and app-specific collaborators belong in `test/recipes/apps.rb` and `test/recipes/run.rb`. Use synthetic inputs. Exercise real adapters and verifiers offline.
+- Assert the advertised result and a meaningful failure or boundary case. For a fix, reproduce the failure with the new assertion first. When a behavior claim changes, update the test even if the implementation stays the same. Use explicit block parameters compatible with Ruby 3.2.
+- Run `bundle exec rake test:recipes` from the repository root. Start a test MongoDB on port 27017 or set `DEX_MONGODB_URI`. The runner starts a temporary PostgreSQL cluster using `initdb` and `pg_ctl`, or accepts `DEX_RECIPE_POSTGRES_URL` for a dedicated test database with permission to create schemas and enable `unaccent`.
+- Both `rake test` and `rake test:recipes` require a test edit when executable blocks or fixtures change. The local comparison uses `HEAD`. Set `DEX_RECIPE_BASE` to check a branch against its base commit. CI checks the pull request or push as a whole. Prose edits alone do not require a test edit.
+
 ## Adding a New Top-Level Pattern Section
 
 1. Create a new section directory under `docs/` (example: `docs/form/`).
@@ -38,8 +48,8 @@ The page exists because the monolith-focused narrative on the front door has to 
 
 **Requirements for every integration-oriented primitive:**
 
-1. It must have its own doc page. If there is a natural inline home (e.g., a trace frame belongs on the Tracing page), document it there. Otherwise, give it a dedicated page under **Extras** and link from the Integration Primitives hub.
-2. It must be listed in the hub page's table with a one-line description and a link to its doc page.
+1. Document it in one canonical location. For example, a trace frame belongs on the Tracing page. If no existing page fits, give it a dedicated page under **Extras**.
+2. List it in the hub page's table with a one-line description and a link to the relevant page or section.
 3. When a new primitive unlocks a new combination with existing primitives, review the hub page's worked examples and add or adjust one if the combination clarifies the story.
 4. The hub page's framing stays **terminal** – never "these are building blocks for a future X." Every primitive is pitched on the user value it delivers on its own, not as a stepping stone to a framework feature dexkit might or might not ever ship.
 
@@ -88,7 +98,7 @@ Whenever you add something significant to the docs – a new top-level section, 
 
 - **78-character max width** – the VitePress layout allows 78 characters per line in code snippets before a horizontal scrollbar appears. Wrap lines that exceed 78 characters. Exceptions where longer lines are preferred: single-expression blocks (`after_commit { ... }`), trailing-`if` one-liners (`error!(...) if condition`), output comments (`# => { ... }`), pipeline diagrams, ERB conditionals, and assertion calls. If breaking a line makes idiomatic Ruby look awkward, keep it on one line.
 - **Use `Ok` / `Err`, not `Dex::Ok` / `Dex::Err`** – on each page that uses pattern matching outside of an operation class body, mention `include Dex::Match` before the first code example, then use plain `Ok` / `Err` throughout. Shorter and more readable.
-- **Use `it` not `_1`** – code samples target modern Ruby. Prefer `it` (Ruby 3.4+) over `_1` in single-argument lambdas and blocks. Example: `-> { it&.strip&.downcase.presence }` not `-> { _1&.strip&.downcase.presence }`.
+- **Target the minimum Ruby version.** Use explicit parameters such as `->(value) { value&.strip&.downcase.presence }` in copyable code. The implicit `it` parameter requires Ruby 3.4.
 - **Align inline comments** – when several consecutive lines have trailing `#` comments, align all `#` signs to the same column.
 - Examples should be realistic – use the established example domains (see below), not `Foo`/`Bar`
 - Show the calling code, not just the class definition

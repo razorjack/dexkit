@@ -10,6 +10,7 @@ The twilio-ruby gem ships the validator.
 
 ## The provider base
 
+<!-- recipe: provider -->
 ```ruby
 # app/webhooks/twilio_webhook.rb
 class TwilioWebhook < Dex::Webhook
@@ -21,7 +22,7 @@ class TwilioWebhook < Dex::Webhook
     validator = Twilio::Security::RequestValidator.new(
       Rails.application.credentials.twilio_auth_token
     )
-    validator.validate(url, payload, headers["X-Twilio-Signature"])
+    validator.validate(url, payload, headers["X-Twilio-Signature"].to_s)
   end
 
   route { payload["MessageStatus"] }
@@ -29,6 +30,7 @@ class TwilioWebhook < Dex::Webhook
 end
 ```
 
+<!-- example: Rails route -->
 ```ruby
 # config/routes.rb
 post "webhooks/twilio", to: TwilioWebhook.endpoint
@@ -36,6 +38,7 @@ post "webhooks/twilio", to: TwilioWebhook.endpoint
 
 `url` resolves the externally visible URL from `X-Forwarded-Proto`/`X-Forwarded-Host`, mount prefix included. If your proxy chain mangles or omits those headers, pin it explicitly – Twilio recipes are only honest when this is exactly right:
 
+<!-- example: Optional URL override -->
 ```ruby
 class TwilioWebhook < Dex::Webhook
   external_url { "https://app.example.com/webhooks/twilio" }
@@ -48,6 +51,7 @@ Dedup uses the `I-Twilio-Idempotency-Token` header, which Twilio sends on status
 
 The e-commerce app sends shipping notification SMS; Twilio calls back as the message moves through delivery:
 
+<!-- recipe: handler -->
 ```ruby
 # app/webhooks/twilio/message_delivered.rb
 class Twilio::MessageDelivered < TwilioWebhook
@@ -71,22 +75,26 @@ Form bodies arrive as Strings on the wire; props coerce through the shared [scal
 
 ## A raw fixture
 
+For this synthetic fixture, set `twilio_auth_token` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
+
 `test/fixtures/webhooks/twilio/message_delivered.raw`:
 
+<!-- recipe: fixture -->
 ```text
 POST /webhooks/twilio HTTP/1.1
 Host: app.example.com
 Content-Type: application/x-www-form-urlencoded
-X-Twilio-Signature: 0/KCTR6DLpKmkAf8muzZqo1nDgQ=
+X-Twilio-Signature: JT3i4rKjlAb17i65eUA/9cR65GQ=
 I-Twilio-Idempotency-Token: 7fa8c4d1-9204-4f5b-8b2a-1c07cd3f42e1
 
 MessageSid=SM2xIfd0f0899bd7d84dbb9dcb43c94e0c&MessageStatus=delivered&To=%2B15558675310
 ```
 
-The signature covers the URL, so the fixture's `Host` line must match what the verifier computes (or what `external_url` pins).
+Seed a shipment notification with the fixture's `MessageSid` as its `twilio_sid`. The signature covers the URL, so the fixture's `Host` line must match what the verifier computes (or what `external_url` pins).
 
 ## The verifier test
 
+<!-- recipe: test -->
 ```ruby
 class TwilioWebhookTest < Minitest::Test
   include Dex::Webhook::TestHelpers

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require_relative "../support/recipe"
 
 # Runs the schema, model, and layer code published in the operation
 # recipes, so the copy-ready code in the docs is the code under test. The
@@ -11,35 +12,22 @@ module RecipeSandbox
     self.abstract_class = true
   end
 
-  RECIPES = File.expand_path("../../docs/operation/recipes", __dir__)
-
-  def self.fence(recipe, marker)
-    path = File.join(RECIPES, "#{recipe}.md")
-    source = File.read(path)
-    source.to_enum(:scan, /^```ruby\n(.*?)^```$/m).each do
-      code = Regexp.last_match(1)
-      next unless code.include?(marker)
-
-      line = source[0...Regexp.last_match.begin(1)].count("\n") + 1
-      return [code, path, line]
-    end
-    raise "#{path} has no ruby fence containing #{marker.inspect}"
+  def self.load_recipe(name)
+    recipe = Recipe.new("operation/recipes/#{name}.md")
+    recipe.fetch("model").evaluate(self)
+    recipe.fetch("layer").evaluate(self)
+    recipe.fetch("schema")
   end
 
-  def self.load_recipe(recipe)
-    module_eval(*fence(recipe, "< ApplicationRecord"))
-    module_eval(*fence(recipe, "module Layers"))
-  end
+  SCHEMAS = %w[recording idempotency].map { |name| load_recipe(name) }
 
-  def self.create_schema(recipe)
-    code, = fence(recipe, "create_table")
+  def self.create_schema
     ActiveRecord::Schema.define do
-      suppress_messages { instance_eval(code.gsub("t.jsonb", "t.json")) }
+      SCHEMAS.each do |snippet|
+        suppress_messages { instance_eval(snippet.code.gsub("t.jsonb", "t.json"), snippet.path, snippet.line) }
+      end
     end
   end
-
-  load_recipe("recording")
-  load_recipe("idempotency")
 end
 
 class TestOperationRecipes < Minitest::Test
@@ -48,8 +36,7 @@ class TestOperationRecipes < Minitest::Test
 
   def setup
     setup_test_database
-    RecipeSandbox.create_schema("recording")
-    RecipeSandbox.create_schema("idempotency")
+    RecipeSandbox.create_schema
     [Records, Claims].each(&:reset_column_information)
   end
 

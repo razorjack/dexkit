@@ -1,12 +1,12 @@
 ---
-description: Dex::Operation recipe — add advisory locking via the with_advisory_lock gem. Serialize concurrent calls with database-backed locks.
+description: Dex::Operation recipe – add advisory locking via the with_advisory_lock gem. Serialize concurrent calls with database-backed locks.
 ---
 
 # Advisory Locking
 
 ## What it does
 
-Wraps an operation in a database advisory lock so only one instance with the same key can run at a time. Other callers wait until the lock releases, or raise `Dex::Error(code: :lock_timeout)` if you set a `:timeout`.
+Wraps an operation in a database advisory lock so only one instance with the same key can run at a time. Other callers wait until the lock releases, or return an error with code `:lock_timeout` if you set a `:timeout`.
 
 This used to ship as a built-in layer. It was pulled out because it's a thin wrapper around an external gem – short enough to drop into your app and own directly.
 
@@ -20,11 +20,13 @@ This used to ship as a built-in layer. It was pulled out because it's a thin wra
 
 Requires the [`with_advisory_lock`](https://github.com/ClosureTree/with_advisory_lock) gem:
 
+<!-- example: Gemfile dependency -->
 ```ruby
 # Gemfile
-gem "with_advisory_lock"
+gem "with_advisory_lock", "~> 5.3"
 ```
 
+<!-- recipe: layer -->
 ```ruby
 # app/lib/layers/advisory_lock.rb
 module Layers
@@ -67,6 +69,7 @@ end
 
 Wire the layer onto a shared base class, or individual operations:
 
+<!-- recipe: base -->
 ```ruby
 class Operation < Dex::Operation
   use Layers::AdvisoryLock, before: :transaction
@@ -75,6 +78,7 @@ end
 
 Declare the `:lock_timeout` error code on any operation that uses the DSL so the contract stays honest:
 
+<!-- recipe: operation -->
 ```ruby
 class Order::Fulfill < Operation
   prop :order_id, Integer
@@ -91,6 +95,7 @@ end
 
 Lock key forms:
 
+<!-- example: Alternative lock keys -->
 ```ruby
 advisory_lock { "order:#{order_id}" }  # dynamic, has access to props
 advisory_lock "nightly-payroll"        # static string
@@ -103,6 +108,7 @@ advisory_lock "import", timeout: 10    # wait up to 10s then raise
 
 The lock must acquire **before** the transaction opens, otherwise you're holding a DB transaction open while waiting on a lock. Wire it with `before: :transaction`:
 
+<!-- example: Placement shown in the base above -->
 ```ruby
 use Layers::AdvisoryLock, before: :transaction
 ```
@@ -113,6 +119,7 @@ Omitting this puts the layer at the innermost position (after the transaction op
 
 On timeout the layer raises `Dex::Error(code: :lock_timeout)`. Under `.call` it becomes `Err(code: :lock_timeout)`:
 
+<!-- example: Controller flash messages -->
 ```ruby
 include Dex::Match
 
@@ -126,57 +133,37 @@ end
 
 ## Testing
 
-A minimal test that exercises the DSL, the lock call, and the timeout path:
+Run this test against PostgreSQL with at least two connections in the pool. The second thread tries to acquire a lock already held by the first connection. A zero timeout makes the result deterministic.
 
+<!-- recipe: test -->
 ```ruby
 require "test_helper"
 
-module WithAdvisoryLock
-  class FailedToAcquireLock < StandardError; end
-end
-
 class LockTest < Minitest::Test
-  def test_lock_key_and_success
-    key = nil
-    op = Class.new(Dex::Operation) do
-      use Layers::AdvisoryLock, before: :transaction
-      advisory_lock { "order:7" }
-      def perform = "done"
-    end
+  class Ship < Operation
+    prop :order_id, Integer
+    error :lock_timeout
+    advisory_lock(timeout: 0) { "order:#{order_id}" }
 
-    stub_lock(capture: ->(k) { key = k }) do
-      assert_equal "done", op.new.call!
-    end
-    assert_equal "order:7", key
-  end
-
-  def test_timeout_becomes_dex_error
-    op = Class.new(Dex::Operation) do
-      use Layers::AdvisoryLock, before: :transaction
-      error :lock_timeout
-      advisory_lock "contested"
-      def perform = "never"
-    end
-
-    stub_lock(fail: true) do
-      err = assert_raises(Dex::Error) { op.new.call! }
-      assert_equal :lock_timeout, err.code
+    def perform
+      ActiveRecord::Base.current_advisory_lock
     end
   end
 
-  private
+  def test_holds_the_lock_only_during_execution
+    assert_equal "order:7", Ship.call!(order_id: 7)
+    refute ActiveRecord::Base.advisory_lock_exists?("order:7")
+  end
 
-  def stub_lock(fail: false, capture: nil, &block)
-    impl = lambda do |key, **_opts, &blk|
-      capture&.call(key)
-      raise WithAdvisoryLock::FailedToAcquireLock if fail
-
-      blk.call
+  def test_contested_key_returns_an_error
+    ActiveRecord::Base.with_advisory_lock!("order:7") do
+      result = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          Ship.call(order_id: 7)
+        end
+      end.value
+      assert_equal :lock_timeout, result.code
     end
-    ActiveRecord::Base.define_singleton_method(:with_advisory_lock!, impl)
-    block.call
-  ensure
-    ActiveRecord::Base.singleton_class.remove_method(:with_advisory_lock!)
   end
 end
 ```

@@ -32,4 +32,6 @@ The [status table](/webhook/receiving#status-http-rendering) is Dex's classifica
 
 ## Capturing fixtures
 
-Every provider dashboard shows recent deliveries with their exact headers and body. Copy one into `test/fixtures/webhooks/<provider>/<event>.raw` in the [raw fixture format](/webhook/testing#raw-fixtures) – header lines, a blank line, exact body bytes – and the verifier test in each recipe runs the real verification against it. Use a test-mode secret, or rotate the secret after committing the fixture.
+CI runs each page's verifier tests against its [raw fixture](/webhook/testing#raw-fixtures). The tests use synthetic messages, test-only credentials, a fresh `Dex::Webhook::Store::Memory` per test and a test queue. Stripe and Twilio use their provider gems. The tests run offline and supply local stand-ins for application models and operations.
+
+When adapting a fixture, save the header lines, a blank line and the exact body bytes. Sign the new body with a test-only key and freeze time for timestamped examples. Keep production credentials and customer data out of fixtures.

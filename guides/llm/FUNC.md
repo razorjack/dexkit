@@ -2,7 +2,7 @@
 
 Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/func/ · Source: https://github.com/razorjack/dexkit
 
-Install with `rake dex:guides` or copy manually to `app/funcs/AGENTS.md`.
+Reference only. Copy the relevant sections into `app/funcs/AGENTS.md` manually. `rake dex:guides` does not install this guide.
 
 ---
 

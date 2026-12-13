@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Local mirror of .github/workflows/main.yml, using mise-managed Rubies.
 #
-#   bin/ci          run every CI job (matrix, lint, mongoid, docs)
+#   bin/ci          run every CI job (matrix, lint, recipes, mongoid, docs)
 #   bin/ci 3.4 4.0  run only the test job for the given Ruby versions
 #
 # MongoDB jobs reuse a mongod already listening on 127.0.0.1:27017 if there
 # is one, otherwise they start a throwaway docker container (mongo:8.0, same
-# as CI). If neither is available, the two MongoDB-dependent jobs are skipped
+# as CI). If neither is available, the MongoDB-dependent jobs are skipped
 # and reported in the summary. A pre-set DEX_MONGODB_URI is respected and
-# used for both MongoDB jobs. The docs job is skipped when npm is missing.
+# used for all MongoDB jobs. The docs job is skipped when npm is missing.
 
 set -uo pipefail
 
@@ -17,6 +17,7 @@ cd "$ROOT"
 
 MATRIX_RUBIES=(3.2 3.3 3.4 4.0)
 SINGLE_RUBY="3.3"
+RECIPE_RUBY="3.2"
 NO_AR_GEMFILE="$ROOT/gemfiles/mongoid_no_ar.gemfile"
 MONGO_CONTAINER="dexkit-ci-mongo"
 
@@ -59,7 +60,7 @@ run_job() {
 bundle_with() {
   local ruby="$1"
   shift
-  mise exec "ruby@${ruby}" -- bundle install --quiet
+  mise exec "ruby@${ruby}" -- bundle install --quiet || return 1
   mise exec "ruby@${ruby}" -- bundle exec "$@"
 }
 
@@ -73,6 +74,11 @@ lint_job() {
   set -e
   unset BUNDLE_GEMFILE
   bundle_with "$SINGLE_RUBY" rake rubocop
+}
+
+recipes_job() {
+  unset BUNDLE_GEMFILE
+  bundle_with "$RECIPE_RUBY" rake test:recipes
 }
 
 mongoid_job() {
@@ -91,8 +97,8 @@ probe_job() {
 
 docs_job() {
   set -e
-  cd docs
-  npm ci --silent
+  cd docs || return 1
+  npm ci --silent || return 1
   npm run --silent docs:build
 }
 
@@ -142,10 +148,17 @@ if ((RUN_ALL)); then
   run_job "RuboCop (Ruby ${SINGLE_RUBY})" lint_job
 
   if ensure_mongo; then
+    if [[ -n "${DEX_RECIPE_POSTGRES_URL:-}" ]] || { command -v initdb && command -v pg_ctl; } >/dev/null; then
+      run_job "Published recipes (Ruby ${RECIPE_RUBY})" recipes_job
+    else
+      echo "Set DEX_RECIPE_POSTGRES_URL or install PostgreSQL to run recipes" >&2
+      skipped+=("Published recipes (Ruby ${RECIPE_RUBY})")
+    fi
     run_job "Mongoid (Ruby ${SINGLE_RUBY})" mongoid_job
     run_job "Mongoid without ActiveRecord (Ruby ${SINGLE_RUBY})" probe_job
   else
     echo "MongoDB unavailable (no mongod on 27017 and docker is not running) - skipping MongoDB jobs" >&2
+    skipped+=("Published recipes (Ruby ${RECIPE_RUBY})")
     skipped+=("Mongoid (Ruby ${SINGLE_RUBY})")
     skipped+=("Mongoid without ActiveRecord (Ruby ${SINGLE_RUBY})")
   fi

@@ -4,11 +4,11 @@ description: Dex::Operation recipes — copy-ready extensions built on the publi
 
 # Recipes
 
-Operation recipes are extensions built on dexkit's public operation APIs. Copy them, modify them to fit, or read them as case studies for designing your own layers. They are starting points, not drop-in guarantees: each page states its pipeline position and its limits, and you own the code once it is in your app. Review it against your database, concurrency, and failure requirements. dexkit's test suite runs the schema, model, and layer code from the idempotency and recording pages against SQLite.
+Operation recipes are extensions built on dexkit's public operation APIs. Copy them, modify them to fit, or read them as case studies for designing your own layers. They are starting points, not drop-in guarantees: each page states its pipeline position and its limits, and you own the code once it is in your app. Review it against your database, concurrency, and failure requirements. CI runs the published Minitest examples against PostgreSQL, including lock contention between two connections. The default test suite also exercises the idempotency and recording layers on SQLite with `json` in place of `jsonb`.
 
 ## Available recipes
 
-- [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks. ActiveRecord-backed, with a note on the Mongoid swap.
+- [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks. Uses ActiveRecord and the `with_advisory_lock` gem.
 - [Idempotency](/operation/recipes/idempotency) – claim a scoped key before running and replay stored successes and business errors on repeat calls.
 - [Outcome Recording](/operation/recipes/recording) – record pipeline attempts in a database table for debugging and analytics.
 

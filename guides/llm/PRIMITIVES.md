@@ -2,7 +2,7 @@
 
 Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/tooling/integration · Source: https://github.com/razorjack/dexkit
 
-Install with `rake dex:guides` or copy manually where useful.
+Reference only. Copy the relevant sections into your application's agent instructions manually. `rake dex:guides` does not install this guide.
 
 These primitives are generic building blocks for integrations – exposure to external callers, identity and authorization, observability, event replay, JSON dispatch, outcome serialization, custom queue consumers. Each is independently useful. None is tied to a specific transport or infrastructure.
 

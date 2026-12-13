@@ -10,6 +10,7 @@ Slack retries failed deliveries 3 times and honors an `X-Slack-No-Retry: 1` resp
 
 ## The provider base
 
+<!-- recipe: provider -->
 ```ruby
 # app/webhooks/slack_webhook.rb
 class SlackWebhook < Dex::Webhook
@@ -49,6 +50,7 @@ class SlackWebhook < Dex::Webhook
 end
 ```
 
+<!-- example: Rails route -->
 ```ruby
 # config/routes.rb
 post "webhooks/slack", to: SlackWebhook.endpoint
@@ -60,6 +62,7 @@ The dedup fallback matters: a nil or blank dedup key is [`:malformed`](/webhook/
 
 `url_verification` must echo the challenge in the response body – exactly what [`reply!`](/webhook/dispositions#reply-inline-handshakes) is for. Handshake webhooks are `mode :inline` by necessity; `reply!` raises in async mode because the 202 already went out.
 
+<!-- recipe: handshake -->
 ```ruby
 # app/webhooks/slack/url_verification.rb
 class Slack::UrlVerification < SlackWebhook
@@ -79,6 +82,7 @@ end
 
 The HR app posts leave-request messages to Slack; a white-check-mark reaction from a manager approves the request:
 
+<!-- recipe: handler -->
 ```ruby
 # app/webhooks/slack/reaction_added.rb
 class Slack::ReactionAdded < SlackWebhook
@@ -105,14 +109,17 @@ end
 
 ## A raw fixture
 
+For this synthetic fixture, set `slack_signing_secret` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
+
 `test/fixtures/webhooks/slack/url_verification.raw`:
 
+<!-- recipe: fixture -->
 ```text
 POST /webhooks/slack HTTP/1.1
 Host: app.example.com
 Content-Type: application/json
 X-Slack-Request-Timestamp: 1531420618
-X-Slack-Signature: v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503
+X-Slack-Signature: v0=e1e6344cb7de602106899ac871c9406aafcb4eee4e1b8654abe99a1016face92
 
 {"token":"Jhj5dZrVaK7ZwHHjRyZWjbDl","challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P","type":"url_verification"}
 ```
@@ -121,6 +128,7 @@ Note: the staleness window means a committed fixture's timestamp is always stale
 
 ## The verifier test
 
+<!-- recipe: test -->
 ```ruby
 class SlackWebhookTest < Minitest::Test
   include Dex::Webhook::TestHelpers
@@ -134,6 +142,18 @@ class SlackWebhookTest < Minitest::Test
       assert_handled receipt
       assert_includes receipt.response_body, "3eZbrw1aBm2rZgRNFdxV"
     end
+  end
+
+  def test_other_reactions_are_discarded
+    receipt = deliver_verified(payload: {
+      "type" => "event_callback", "event_id" => "e_1",
+      "event" => {
+        "type" => "reaction_added", "reaction" => "wave",
+        "item" => { "ts" => "123.45" }
+      }
+    })
+    assert_discarded receipt, :not_an_approval
+    assert_equal "1", receipt.response_headers["X-Slack-No-Retry"]
   end
 
   def test_stale_timestamp_is_rejected

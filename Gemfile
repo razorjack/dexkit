@@ -23,3 +23,9 @@ gem "ostruct"
 # Authorization bridge adapters are integration-tested against the real gems
 gem "pundit", "~> 2.3"
 gem "action_policy", "~> 0.7"
+
+# Exercise the published recipes with their actual adapters and provider SDKs.
+gem "pg"
+gem "stripe"
+gem "twilio-ruby"
+gem "with_advisory_lock", "~> 5.3"
