@@ -796,6 +796,8 @@ Layers can optionally define a `DSL` module (class-level declarations, extended 
 - `{ status: :error, code: :symbol, message: "...", details: ... }`
 - `{ status: :failed, exception: exception }`
 
+A business error is `:error` whether it arrives as a thrown `error!` halt or a raised `Dex::Error` (above `:result`, nested `call!`, `rescue_from` conversion); `message` falls back to `code.to_s`. The outcome reflects the layer's position: a `rescue_from`-mapped exception is still `:failed` for a layer `at: :inner`, below `:rescue`. Other exceptions are `:failed`.
+
 ```ruby
 module Layers
   class Audit < Dex::Layer

@@ -50,6 +50,12 @@ module Dex
     # Runs next_step, captures the outcome, yields it to the block,
     # then re-propagates errors/exceptions so the outer pipeline sees them.
     #
+    # A business error is :error whichever way it reaches this layer: as a
+    # thrown error! halt (below Layer::Result) or as a raised Dex::Error
+    # (above Layer::Result, a nested call!, a rescue_from conversion). The
+    # outcome describes what is visible here; an exception that a layer
+    # further out later converts is still :failed at this point.
+    #
     # The observer block is guarded — if it raises, the original outcome
     # is still re-propagated and the observer error is logged via Dex.warn.
     #
@@ -68,11 +74,14 @@ module Dex
         nil
       end
 
-      outcome = if exception
+      outcome = if exception.is_a?(Dex::Error)
+        { status: :error, code: exception.code, message: exception.message, details: exception.details }
+      elsif exception
         { status: :failed, exception: exception }
       elsif interceptor.error?
         h = interceptor.halt
-        { status: :error, code: h.error_code, message: h.error_message, details: h.error_details }
+        { status: :error, code: h.error_code, message: h.error_message || h.error_code.to_s,
+          details: h.error_details }
       else
         { status: :completed, result: interceptor.result }
       end

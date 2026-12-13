@@ -245,6 +245,10 @@ The outcome hash has one of three shapes:
 
 After the observer block runs, `capture_outcome` re-raises exceptions and re-throws halts – the outer pipeline sees exactly the same outcome as if the layer wasn't there.
 
+A business error is `:error` however it reaches the layer. Below `:result` it arrives as a thrown `error!` halt; above `:result`, from a nested `call!`, or from a `rescue_from` conversion it arrives as a raised `Dex::Error`. In both cases `message` falls back to the code as a string when no message was given, and the original halt or exception object propagates unchanged.
+
+The outcome reflects what is visible at the layer's position. An exception that `rescue_from` converts is `:failed` for a layer placed `at: :inner` (below `:rescue`), because the conversion has not happened yet, and `:error` for any layer above `:rescue`. Every other exception is `:failed`.
+
 ### Replaying outcomes
 
 `replay_outcome` reads a stored record and re-injects its result into the pipeline. It handles two terminal states:

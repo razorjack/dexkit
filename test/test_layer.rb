@@ -117,6 +117,150 @@ class TestLayer < Minitest::Test
     assert_equal({ greeting: "hello" }, captured[:result])
   end
 
+  def test_capture_outcome_error_without_message_uses_code
+    captured = nil
+    step = -> { throw(:_dex_halt, Dex::Halt.new(type: :error, error_code: :not_found)) }
+
+    Dex::HaltInterceptor.new do
+      Dex::Layer.new.capture_outcome(step) { |outcome| captured = outcome }
+    end
+
+    assert_equal({ status: :error, code: :not_found, message: "not_found", details: nil }, captured)
+  end
+
+  def test_capture_outcome_classifies_raised_dex_error_as_error
+    captured = nil
+    original = Dex::Error.new(:rejected, "no", details: { id: 1 })
+
+    raised = assert_raises(Dex::Error) do
+      Dex::Layer.new.capture_outcome(-> { raise original }) { |outcome| captured = outcome }
+    end
+
+    assert_same original, raised
+    assert_equal({ status: :error, code: :rejected, message: "no", details: { id: 1 } }, captured)
+  end
+
+  def test_capture_outcome_observer_failure_does_not_mask_raised_dex_error
+    error = nil
+    assert_output(nil, /observer failed/) do
+      error = assert_raises(Dex::Error) do
+        Dex::Layer.new.capture_outcome(-> { raise Dex::Error, :rejected }) { |_| raise "observer boom" }
+      end
+    end
+    assert_equal :rejected, error.code
+  end
+
+  # --- capture_outcome placement ---
+
+  def outcome_recorder(outcomes)
+    Class.new(Dex::Layer) do
+      define_method(:call) do |_ctx, &next_step|
+        capture_outcome(next_step) { |outcome| outcomes << outcome }
+      end
+    end
+  end
+
+  def recorded_operation(outcomes, **placement, &body)
+    recorder = outcome_recorder(outcomes)
+    define_operation(:CaptureOutcomeChild) do
+      error :child_failed
+      def perform = error!(:child_failed, "child said no")
+    end
+
+    build_operation do
+      use recorder, as: :recorder, **placement
+      error :declined, :unavailable, :child_failed
+      rescue_from ArgumentError, as: :unavailable, message: "try later"
+      class_eval(&body)
+    end
+  end
+
+  def test_outer_observer_sees_error_bang_as_error
+    outcomes = []
+    op = recorded_operation(outcomes, at: :outer) { def perform = error!(:declined) }
+
+    result = op.call
+    assert_equal :declined, result.code
+    assert_equal [{ status: :error, code: :declined, message: "declined", details: nil }], outcomes
+  end
+
+  def test_outer_observer_sees_guard_failure_as_error
+    outcomes = []
+    op = recorded_operation(outcomes, at: :outer) do
+      guard(:closed, "Store is closed") { true }
+    end
+
+    assert_equal :closed, op.call.code
+    assert_equal :error, outcomes.last[:status]
+    assert_equal :closed, outcomes.last[:code]
+    assert_equal "Store is closed", outcomes.last[:message]
+    assert_equal [{ guard: :closed, message: "Store is closed" }], outcomes.last[:details]
+  end
+
+  def test_observer_before_transaction_sees_mapped_rescue_as_error
+    outcomes = []
+    op = recorded_operation(outcomes, before: :transaction) { def perform = raise(ArgumentError, "db down") }
+
+    result = op.call
+    assert_equal :unavailable, result.code
+    assert_equal :error, outcomes.last[:status]
+    assert_equal :unavailable, outcomes.last[:code]
+    assert_equal "try later", outcomes.last[:message]
+    assert_instance_of ArgumentError, outcomes.last[:details][:original]
+  end
+
+  def test_observer_before_transaction_sees_nested_call_bang_as_error
+    outcomes = []
+    op = recorded_operation(outcomes, before: :transaction) { def perform = CaptureOutcomeChild.call! }
+
+    assert_equal :child_failed, op.call.code
+    assert_equal({ status: :error, code: :child_failed, message: "child said no", details: nil }, outcomes.last)
+  end
+
+  def test_inner_observer_sees_unconverted_exception_as_failed
+    outcomes = []
+    op = recorded_operation(outcomes, at: :inner) { def perform = raise(ArgumentError, "db down") }
+
+    assert_equal :unavailable, op.call.code
+    assert_equal :failed, outcomes.last[:status]
+    assert_instance_of ArgumentError, outcomes.last[:exception]
+  end
+
+  def test_inner_observer_sees_error_bang_and_nested_call_bang_as_error
+    outcomes = []
+    op = recorded_operation(outcomes, at: :inner) do
+      prop :nested, _Boolean, default: false
+      def perform = nested ? CaptureOutcomeChild.call! : error!(:declined)
+    end
+
+    op.call
+    op.call(nested: true)
+    assert_equal [%i[error declined], %i[error child_failed]], outcomes.map { |o| o.values_at(:status, :code) }
+  end
+
+  def test_observer_preserves_exception_identity_and_backtrace
+    outcomes = []
+    op = recorded_operation(outcomes, at: :outer) { def perform = CaptureOutcomeChild.call! }
+    child_error = begin
+      CaptureOutcomeChild.call!
+    rescue Dex::Error => e
+      e
+    end
+
+    error = assert_raises(Dex::Error) { op.call! }
+    assert_equal :child_failed, error.code
+    assert_equal child_error.backtrace.first, error.backtrace.first
+  end
+
+  def test_observer_does_not_change_other_exceptions
+    outcomes = []
+    op = recorded_operation(outcomes, at: :outer) { def perform = raise(KeyError, "missing") }
+
+    error = assert_raises(KeyError) { op.call }
+    assert_equal "missing", error.message
+    assert_same error, outcomes.last[:exception]
+  end
+
   # --- replay_outcome ---
 
   def test_replay_outcome_completed
