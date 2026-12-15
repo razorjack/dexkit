@@ -1,263 +1,128 @@
 # dexkit
 
-Typed patterns for Rails, crafted for DX. Equip to gain +4 DEX.
+dexkit gives Rails service objects a common way to declare inputs, return results, and report errors. You write the business logic in `perform`. Callers use `call` to handle the result or `call!` to raise on failure.
 
-**[Documentation](https://dex.razorjack.net)** · **[Design Philosophy](https://dex.razorjack.net/guide/philosophy)** · **[DX Meets AI](https://dex.razorjack.net/guide/ai)**
+You can also use the [forms, queries, events, and other classes](#choosing-a-class) independently.
 
-> **Pre-1.0.** Active development. The public API may change between minor versions.
+[Documentation](https://dex.razorjack.net/) · [Design philosophy](https://dex.razorjack.net/guide/philosophy) · [Changelog](CHANGELOG.md)
 
-Five base classes with contracts that enforce themselves:
+## Installation
 
-- **[Dex::Operation](https://dex.razorjack.net/operation/)** – typed service objects with structured errors, transactions, and async execution
-- **[Dex::Func](https://dex.razorjack.net/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
-- **[Dex::Event](https://dex.razorjack.net/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
-- **[Dex::Query](https://dex.razorjack.net/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
-- **[Dex::Form](https://dex.razorjack.net/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
+Run `bundle add dexkit` in your Rails app. dexkit requires Ruby 3.2 or newer. See the [installation guide](https://dex.razorjack.net/guide/installation) for optional features.
 
-## Operations
+This README follows `master`. Minor releases may include breaking changes until 1.0.
+
+## Cancelling an order
+
+Customers can cancel an order while it's pending. We want to notify the warehouse only after the database commits the change.
 
 ```ruby
-class Order::Place < Dex::Operation
-  prop :customer, _Ref(Customer)
-  prop :product, _Ref(Product)
-  prop :quantity, _Integer(1..)
-  prop? :note, String
+class Order::Cancelled < Dex::Event
+  prop :order_id, Integer
+end
 
-  success _Ref(Order)
-  error :out_of_stock
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order, lock: true)
+
+  success Order
+  error :not_pending, "Only pending orders can be cancelled."
 
   def perform
-    error!(:out_of_stock) unless product.in_stock?
+    error!(:not_pending) unless order.status == "pending"
 
-    order = Order.create!(customer: customer, product: product, quantity: quantity, note: note)
-
-    after_commit { Order::Placed.publish(order_id: order.id, total: order.total) }
-
+    order.update!(status: "cancelled")
+    after_commit { Order::Cancelled.publish(order_id: order.id) }
     order
   end
 end
-
-result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
 ```
 
-Here's what you got:
+With Active Record, operations run in a [transaction](https://dex.razorjack.net/operation/transactions) by default. `_Ref(Order, lock: true)` accepts an order or its ID and reloads the row under a lock before `perform` runs. If two requests try to cancel the same order, the second checks the status after the first releases the lock.
 
-- **`_Ref(Customer)`** accepts a Customer instance or an ID – the record is auto-fetched
-- **`_Integer(1..)`** guarantees a positive integer before `perform` runs
-- **`prop?`** marks optional inputs (nil by default)
-- **`success` / `error`** declare the contract – typos in error codes raise `ArgumentError`
-- **`error!`** halts execution, rolls back the transaction, returns a structured error
-- **`after_commit`** fires only after the transaction succeeds – safe for emails, webhooks, events
+If the transaction rolls back, dexkit discards the `after_commit` block. This example needs a database that supports row locks and Rails 7.2 or newer for `after_commit`.
 
-### Pattern matching
+### Handling the result
 
-`.call` returns `Ok` or `Err` instead of raising. `.call!` returns the raw value or raises `Dex::Error`. `case/in` is exhaustive – miss an error code and Ruby crashes with the operation name, the code, and every declared code:
+A controller can use Ruby's pattern matching to handle both outcomes.
 
 ```ruby
-case Order::Place.new(customer: 42, product: 7, quantity: 2).call
-in Ok[order]
-  redirect_to order_path(order.id)
-in Err(code: :out_of_stock)
-  flash[:error] = "Product is out of stock"
-  render :new
+def cancel
+  order = current_customer.orders.find(params[:id])
+
+  case Order::Cancel.call(order: order)
+  in Dex::Ok[cancelled]
+    redirect_to cancelled, notice: "Order cancelled."
+  in Dex::Err(code: :not_pending, message:)
+    redirect_to order, alert: message
+  end
 end
 ```
 
-### Guards
+`success Order` tells dexkit to check that `perform` returns an order. `call` wraps that order in `Dex::Ok`. If the order has already shipped, `error!` stops the operation, rolls back its transaction, and gives the caller a `Dex::Err` with the declared code and message.
 
-Inline precondition checks with introspection — ask "can this run?" from views and controllers:
+[`Order::Cancel.call!(order: order)`](https://dex.razorjack.net/operation/calling-convention) returns the order directly or raises `Dex::Error`. Use it in a job if you want a rejected cancellation to fail the job. Both methods let unexpected exceptions propagate.
 
-```ruby
-guard :account_suspended, "Customer account is suspended" do
-  customer.suspended?
-end
+The controller limits the lookup to the customer's orders. If several callers need the same access check, [declare it on the operation](https://dex.razorjack.net/operation/authorization). A denial raises `Dex::NotAuthorized` from both methods.
 
-Order::Place.callable?(customer: customer, product: product, quantity: 1)
-# => true / false
-```
+### Notifying the warehouse
 
-### Authorization & exposure
-
-Guards ask "can this run?"; authorization asks "may *this caller* do this?" Declare it, wire a policy bridge (Pundit, Action Policy, or your own), and denial raises `Dex::NotAuthorized` – never a pattern-matchable `Err`:
+An [event handler](https://dex.razorjack.net/event/handling) subscribes to `Order::Cancelled` and chooses how to run. This one uses Active Job so the customer doesn't have to wait for the warehouse API.
 
 ```ruby
-class Order::Cancel < Dex::Operation
-  prop :order, _Ref(Order, scope: :authorized)   # resolves through the caller's scope
-
-  authorize subject: Order, to: :cancel          # may this caller cancel orders?
-  authorize :order                               # OrderPolicy#cancel?(this order)
-
-  def perform = order.update!(status: :cancelled)
-end
-
-Dex.with_actor(current_user) { Order::Cancel.call(order: 42) }
-```
-
-To hand operations and queries to an AI agent, MCP server, or public API, expose a **[Kiosk](https://dex.razorjack.net/tooling/kiosk)** – an actor-aware collection with per-item projections and exactly one `Ok`/`Err` return contract:
-
-```ruby
-class AgentKiosk < Dex::Kiosk
-  operation Order::Cancel, as: "cancel_order",
-    visible: :authorized, params: %i[order],
-    serialize: ->(o) { o.slice(:id, :status) },
-    errors: { out_of_stock: "Out of stock" }
-end
-
-chat.with_tools(*Dex::Tool.for(AgentKiosk))   # RubyLLM, MCP, HTTP – your choice
-```
-
-A kiosk scrubs every outcome: unprojected values, raw error messages, and denials never reach the caller.
-
-### Prescriptive errors
-
-Every mistake tells you what went wrong, why, and what to do instead:
-
-```ruby
-error!(:not_found)
-# => ArgumentError: Order::Place called error! with undeclared code
-#    :not_found. Declared codes: [:out_of_stock]. Declare it with
-#    `error :not_found` or use a declared code.
-
-prop :email, 123
-# => ArgumentError: Property :email expects a type (Class, Literal
-#    type, Range, Regexp - anything implementing ===), got the literal
-#    value 123 (Integer). Did you mean _Integer or Integer?
-```
-
-### And more
-
-[Ambient context](https://dex.razorjack.net/operation/context), [unified tracing](https://dex.razorjack.net/operation/tracing) with [Stripe-style IDs](https://dex.razorjack.net/utilities/prefixed-ids), [async execution](https://dex.razorjack.net/operation/async) with [identity transport](https://dex.razorjack.net/operation/authorization#async-identity-across-the-queue), [explain](https://dex.razorjack.net/operation/explain) for preflight checks, [callbacks](https://dex.razorjack.net/operation/callbacks), a [customizable pipeline](https://dex.razorjack.net/operation/pipeline) with [custom layers](https://dex.razorjack.net/operation/pipeline), [copy-ready recipes](https://dex.razorjack.net/operation/recipes/) for locking/idempotency/recording, [registry & export](https://dex.razorjack.net/tooling/registry), [notification hooks](https://dex.razorjack.net/tooling/instrumentation) and [integration primitives](https://dex.razorjack.net/tooling/integration) (including [Dex::Wire](https://dex.razorjack.net/tooling/wire-format) for outcome serialization and [strict projection](https://dex.razorjack.net/tooling/wire-strict)), and [kiosk-based LLM tool integration](https://dex.razorjack.net/tool/) for operations and queries.
-
-## Events
-
-```ruby
-class Order::Placed < Dex::Event
-  prop :order_id, Integer
-  prop :total, BigDecimal
-end
-
 class NotifyWarehouse < Dex::Event::Handler
-  on Order::Placed
+  on Order::Cancelled
   mode :async
   retries 3
 
   def perform
-    WarehouseApi.reserve(event.order_id)
+    WarehouseApi.cancel(event.order_id)
   end
 end
-
-Order::Placed.publish(order_id: 1, total: 99.99)
 ```
 
-## Queries
+Handlers run inline by default. In Rails, [load the handler classes at boot and on reload](https://dex.razorjack.net/guide/installation#event-handler-loading) so their `on` declarations register.
+
+### Testing the cancellation
+
+With a shipped order in your Rails fixtures, you can check the error code and the stored status in the same test.
 
 ```ruby
-class Order::Query < Dex::Query
-  scope { Order.all }
+require "test_helper"
+require "dex/operation/test_helpers"
 
-  prop? :q, String
-  prop? :status, String
-  prop? :total_min, Integer
+class CancelOrderTest < ActiveSupport::TestCase
+  include Dex::Operation::TestHelpers
+  testing Order::Cancel
 
-  filter :q, :contains, columns: [:number, :customer_email]
-  filter :status
-  filter :total_min, :gte, column: :total
+  test "a shipped order stays shipped" do
+    order = orders(:shipped)
 
-  sort :created_at, :total, default: "-created_at"
-end
-
-Order::Query.call(q: "ACME", status: "pending", sort: "-total")
-```
-
-For search forms, [`from_params`](https://dex.razorjack.net/query/rails) drops malformed values so defaults apply. For API input, [`from_serialized`](https://dex.razorjack.net/query/from-serialized) raises `Dex::InvalidInput` with the failing key or array index. Both return a query instance. Call `resolve` to get the relation.
-
-## Forms
-
-```ruby
-class Order::Form < Dex::Form
-  field :customer_email, :string
-  field? :note, :string
-
-  nested_many :line_items do
-    field :product_id, :integer
-    field :quantity, :integer, default: 1
+    assert_err call_operation(order: order), :not_pending
+    assert_equal "shipped", order.reload.status
   end
 end
 ```
 
-## Webhooks
+See the [operation test helpers](https://dex.razorjack.net/operation/testing) and [event assertions](https://dex.razorjack.net/event/testing).
 
-```ruby
-# app/webhooks/stripe_webhook.rb – the provider base owns the envelope
-class StripeWebhook < Dex::Webhook
-  source :stripe
+## Choosing a class
 
-  verify do
-    Stripe::Webhook::Signature.verify_header(
-      raw_body, headers["Stripe-Signature"],
-      Rails.application.credentials.stripe_webhook_secret
-    )
-  rescue Stripe::SignatureVerificationError
-    false
-  end
+| Task | Class |
+| --- | --- |
+| Cancel an order inside an Active Record transaction | [`Dex::Operation`](https://dex.razorjack.net/operation/) |
+| Calculate a refund with the same `call` and `call!` conventions | [`Dex::Func`](https://dex.razorjack.net/func/) |
+| Notify subscribers that an order was cancelled | [`Dex::Event`](https://dex.razorjack.net/event/) |
+| Validate checkout fields and nested line items with Active Model | [`Dex::Form`](https://dex.razorjack.net/form/) |
+| Filter and sort orders in Active Record or Mongoid | [`Dex::Query`](https://dex.razorjack.net/query/) |
+| Verify a payment provider's request and handle duplicate deliveries | [`Dex::Webhook`](https://dex.razorjack.net/webhook/) (unreleased) |
+| Choose which operations, queries, and fields an API client can access | [`Dex::Kiosk`](https://dex.razorjack.net/tooling/kiosk) |
+| Make a kiosk's visible operations and queries available to RubyLLM | [`Dex::Tool`](https://dex.razorjack.net/tool/) |
 
-  route { payload["type"] }
-  dedup { payload["id"] }
-end
+## Guides for coding agents
 
-# app/webhooks/stripe/charge_succeeded.rb – one class per provider event
-class Stripe::ChargeSucceeded < StripeWebhook
-  on "charge.succeeded"
+On `master`, `bin/rails dex:guides` lists the [guides](https://dex.razorjack.net/tooling/llm-guides) in the installed gem with their paths and sizes. In 0.14.0, the same command writes files into your app.
 
-  prop :charge_id, String, at: "data.object.id"
-  prop :amount, Integer, at: "data.object.amount"
-
-  discard :unknown_order, "No order references this charge"
-
-  def perform
-    order = Order.find_by(stripe_charge_id: charge_id)
-    discard!(:unknown_order) unless order
-    Order::MarkPaid.new(order: order).call!
-  end
-end
-
-# config/routes.rb
-post "webhooks/stripe", to: StripeWebhook.endpoint
-```
-
-Verification is required and strictly boolean, deliveries are deduplicated
-through leased, fenced claims, `mode :async` acks 202 only after the
-snapshot is durably persisted, and `Dex::Webhook.recover` re-drives
-anything a crash left behind.
-
-## Testing
-
-```ruby
-class PlaceOrderTest < Minitest::Test
-  testing Order::Place
-
-  def test_places_order
-    result = call_operation(customer: customer.id, product: product.id, quantity: 2)
-    assert_ok result
-  end
-
-  def test_rejects_out_of_stock
-    result = call_operation(customer: customer.id,
-      product: out_of_stock_product.id, quantity: 1)
-    assert_err result, :out_of_stock
-  end
-end
-```
-
-## Installation
-
-```ruby
-gem "dexkit"
-```
-
-### Tell your coding agent
-
-dexkit ships guides for coding agents inside the gem. `bin/rails dex:guides` lists them with their paths and sizes. Paste this block into your app's root `AGENTS.md` (or `CLAUDE.md`), then delete the line for every pattern your app doesn't use:
+If you're using `master`, copy this section into your app's root `AGENTS.md` or `CLAUDE.md` and remove the lines for patterns your app doesn't use.
 
 ```markdown
 ## dexkit
@@ -282,4 +147,4 @@ from it.
 
 ## License
 
-MIT
+[MIT](LICENSE.txt)
