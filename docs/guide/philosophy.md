@@ -1,14 +1,14 @@
 ---
-description: "The design principles behind dexkit — why it favors explicit declarations, typed contracts, and prescriptive errors over convention and magic."
+description: "Why dexkit uses Ruby classes, typed inputs and runtime checks for operations, events, queries and forms."
 ---
 
 # Design Philosophy
 
-dexkit makes a bet: Rails patterns should be explicit, typed, and mechanically enforced. Not documented in a wiki. Not agreed on in a PR review. Declared in code and validated at runtime.
+You should be able to tell what an operation expects, what it returns and how it can fail by reading the first few lines of its class. In dexkit, those declarations also tell the framework what to check at runtime.
 
 ## Start with just Ruby
 
-A dexkit operation is a Ruby class with typed inputs and a `perform` method. That's the entire contract.
+A dexkit operation is a Ruby class with typed inputs and a `perform` method.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -23,9 +23,9 @@ end
 Order::Place.new(customer_id: 42, product_id: 7).call
 ```
 
-No step DSL. No `call` chains. No result objects you're forced to unwrap. Write whatever Ruby you want inside `perform` – dexkit doesn't care. It owns the mechanics around your code (transactions, tracing, error handling), not the code itself.
+You decide how to organize the code inside `perform`. dexkit manages the transaction, traces the call and handles business errors. Use `call` to inspect the result or `call!` to get the order directly and raise on a business error.
 
-When you're ready, capabilities layer on without changing the shape:
+As the rules for placing an order grow, you can add declarations to the same class.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -39,8 +39,8 @@ class Order::Place < Dex::Operation
   success _Ref(Order)
   error :out_of_stock
 
-  guard :active_customer, "Customer account must be active" do
-    !customer.suspended?
+  guard :suspended_customer, "Customer account must be active" do
+    customer.suspended?
   end
 
   def perform
@@ -50,11 +50,11 @@ class Order::Place < Dex::Operation
 end
 ```
 
-Same class, same `perform`. The declarations above it are all opt-in – each one unlocks a capability without imposing structure on your business logic.
+The customer can now come from the request context. The guard stops a suspended customer before `perform` runs. The stock check and the write still live together in `perform`.
 
 ## Declare intent, enforce mechanically
 
-When you do declare something, the framework holds you to it. Contracts are declared at the class level and enforced at runtime.
+Once you declare the error codes an operation can return, callers can match on them. If a method uses an undeclared code, dexkit raises when it reaches that line.
 
 ```ruby
 error :out_of_stock
@@ -66,42 +66,45 @@ end
 ```
 
 ```
-ArgumentError: Order::Place declares unknown error code :not_found.
-Declared codes: [:out_of_stock, :payment_failed]
+ArgumentError: Order::Place called error! with undeclared code :not_found.
+Declared codes: [:out_of_stock, :payment_failed].
+Declare it with `error :not_found` or use a declared code.
 ```
 
-No silent failures. No wrong error code slipping through to production. The declaration *is* the contract, and the framework enforces it.
+A test still has to exercise this branch. When it does, the mistake shows up where the operation calls `error!`, even if the caller happens to handle every error the same way.
 
 ## Prescriptive errors
 
-Every error tells you what you did, why it's wrong, and what to do instead.
+dexkit checks declarations as Ruby loads the class. Where possible, the error message identifies the invalid argument and suggests a correction.
 
 ```ruby
 prop :email, 123
-# → Literal::TypeError: expected a type, got 123 (Integer)
+# ArgumentError: Property :email expects a type (Class, Literal type,
+# Range, Regexp - anything implementing ===), got the literal value
+# 123 (Integer). Did you mean _Integer or Integer?
 
-async :carrier_pigeon
-# → ArgumentError: unknown async adapter :carrier_pigeon.
-#   Known adapters: [:active_job]
+async queue: ""
+# ArgumentError: Order::Place async queue: must be a non-blank Symbol
+# or String, got "".
 
 rescue_from RuntimeError
-# → ArgumentError: rescue_from requires an `as:` keyword
-#   (error code). Example: rescue_from RuntimeError,
-#   as: :unexpected_error
+# ArgumentError: missing keyword: :as
 ```
 
-When something breaks, the error message is the documentation. This matters for developers debugging at 2am – and it matters equally for [coding agents](/guide/ai) that need to self-correct without another round-trip.
+For example, `rescue_from` needs an `as:` code because callers need to know which business error to handle. A declaration such as `rescue_from PaymentDeclined, as: :payment_failed` makes that mapping explicit. A diagnostic that names the missing option also helps a [coding agent](/guide/ai) correct the declaration.
 
-## One vocabulary across four patterns
+## One vocabulary across patterns
 
-Operation, Event, Query, and Form are independent – use one or all four – but they share the same concepts. `prop` and `prop?` define typed inputs on Operations, Events, and Queries. `field` and `field?` do the same for Forms, adapted to ActiveModel's type system. `description` and `desc:` document classes and individual fields everywhere. `context` maps inputs to ambient state – set `current_user` once in a controller and it flows into any pattern that declares it. Every pattern has a `.registry` that tracks named subclasses and exports its schema via `to_h` and `to_json_schema`.
+Operations, functions, events and queries use `prop` and `prop?` for required and optional inputs. Forms use `field` and `field?` with Active Model so that a missing value can become a validation error next to the field.
 
-Learn one of these concepts in any pattern, and you already know it in the others.
+Use `description` for a class and `desc:` for individual inputs. A `context` mapping lets you set `current_customer` once in a controller and use it wherever a class declares that mapping.
+
+Each of these patterns has a [registry](/tooling/registry) of named classes. You can inspect their declarations with `to_h` and export schemas with `to_json_schema`.
 
 ## Batteries included, opt-out possible
 
-Sensible defaults that work without configuration. Every default is overridable.
+With Active Record, operations run in a transaction by default. Set `transaction false` when the caller manages the transaction. Tracing assigns execution IDs and tracks nested calls without any configuration.
 
-Transactions wrap your operations automatically – `transaction false` to disable. Tracing assigns IDs and builds a call stack with no setup. Advisory locking, async execution, guard preconditions – they layer on when you need them and don't exist when you don't.
+Add guards when callers need to check a precondition before running the operation. Use `async.call` to enqueue work through Active Job. If you also need to track the job's result, [configure a ticket store](/guide/installation#ticket-tracking-optional).
 
-No setup ceremony, no feature flags, no configuration objects. Declare what you want and it works.
+For features that depend on the application, the documentation includes working examples. The [advisory locking recipe](/operation/recipes/advisory-lock) shows how to choose a lock key and decide what to do when a call times out.

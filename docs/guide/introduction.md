@@ -1,26 +1,26 @@
 ---
-description: "An overview of dexkit's building blocks – operations, funcs, events, forms, queries, and tools – and how they work together in a Rails app."
+description: "An overview of dexkit's building blocks – operations, functions, events, queries, forms, webhooks and tools – and how they work together in a Rails app."
 ---
 
 # Introduction
 
-dexkit gives your Rails app typed base classes for operations, funcs, events, forms, webhooks, queries, and tools – with contracts that enforce themselves at runtime. Equip to gain +4 DEX.
-
-Seven building blocks, each independent – use one or all:
+dexkit gives your Rails app seven base classes you can use independently. You declare inputs and results in Ruby, and dexkit checks them at runtime. Equip to gain +4 DEX.
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
-- **[Dex::Func](/func/)** – computations with the same props and errors as Operation, without the transaction/callback/async machinery
-- **[Dex::Event](/event/)** – immutable domain events with pub/sub, async handlers, and causality tracing
-- **[Dex::Query](/query/)** – declarative filters and sorts for ActiveRecord and Mongoid scopes
+- **[Dex::Func](/func/)** – calculations with the same typed inputs and errors as operations, without transactions, callbacks or background jobs
+- **[Dex::Event](/event/)** – frozen domain events with inline or async subscribers and a record of what caused each event
+- **[Dex::Query](/query/)** – declarative filters and sorts for Active Record and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
-- **[Dex::Webhook](/webhook/)** – the inbound machine boundary: verified, deduplicated, typed translation of provider webhooks
-- **[Dex::Tool](/tool/)** – render a kiosk as LLM-callable tools via ruby-llm, typed params and security boundaries included
+- **[Dex::Webhook](/webhook/)** – verify incoming requests, detect duplicate deliveries and extract typed fields from the payload
+- **[Dex::Tool](/tool/)** – make the operations and queries in a kiosk available to a RubyLLM chat
 
-For exposing your app to the outside world, [Dex::Kiosk](/tooling/kiosk) sits alongside [Dex::Wire](/tooling/wire-format) and [Dex::Instrumentation](/tooling/instrumentation) as an [integration primitive](/tooling/integration) – a declared, actor-aware set of operations and queries for AI agents, MCP servers, and public APIs, backed by operation-level [authorization](/operation/authorization). Plus a handful of [Extras](/tooling/registry) on top – a subclass registry with JSON Schema export, installable LLM-optimized reference guides, Stripe-style prefixed IDs, and notification hooks.
+To give an AI agent, MCP server or public API access to your app, use [Dex::Kiosk](/tooling/kiosk) to list the operations and queries available to each caller. Operations check [authorization](/operation/authorization) when they run.
+
+The [integration guide](/tooling/integration) covers [Dex::Wire](/tooling/wire-format) for exchanging results and [Dex::Instrumentation](/tooling/instrumentation) for subscribing to notifications. Extras include a [class registry with JSON Schema export](/tooling/registry), [guides for coding agents](/tooling/llm-guides) and [prefixed IDs](/utilities/prefixed-ids).
 
 ## A quick taste
 
-An e-commerce order flow – from operation to event to form to query.
+When a customer places an order, the app checks stock, saves the order and notifies the warehouse.
 
 ### Operations
 
@@ -37,31 +37,27 @@ class Order::Place < Dex::Operation
   def perform
     error!(:out_of_stock) unless product.in_stock?
 
-    order = Order.create!(
-      customer: customer, product: product,
-      quantity: quantity, note: note
-    )
-
-    after_commit { Order::Placed.publish(order_id: order.id, total: order.total) }
+    order = Order.create!(customer:, product:, quantity:, note:)
+    after_commit do
+      Order::Placed.publish(order_id: order.id, total: order.total)
+    end
 
     order
   end
 end
 ```
 
-That's one class. Here's what you got:
+- **`_Ref(Customer)`** accepts a customer or an ID. Given `42`, dexkit calls `Customer.find(42)`.
+- **`_Integer(1..)`** requires a positive integer before `perform` runs.
+- **`prop?`** makes the note optional. It defaults to `nil`.
+- **`success` and `error`** declare the return type and the errors callers can expect. A typo in an error code raises `ArgumentError` when that line runs.
+- **`error!`** stops the operation and rolls back its transaction. The caller gets an `Err` from `call`.
+- **`after_commit`** publishes the event only once the database commits the order. With Active Record, this callback requires Rails 7.2 or newer.
 
-- **`_Ref(Customer)`** accepts a Customer instance or an ID – the record is auto-fetched
-- **`_Integer(1..)`** guarantees a positive integer before `perform` runs
-- **`prop?`** marks optional inputs (nil by default)
-- **`success` / `error`** declare the contract – typos in error codes raise `ArgumentError`
-- **`error!`** halts execution, rolls back the transaction, returns a structured error
-- **`after_commit`** fires only after the transaction succeeds – safe for emails, webhooks, events
-
-Call it – `.call` returns `Ok` or `Err`:
+In a controller, `include Dex::Match` to use `Ok` and `Err` in a `case` expression. The result of `call` tells you whether to redirect to the order or show the form again.
 
 ```ruby
-case Order::Place.new(customer: 42, product: 7, quantity: 2).call
+case Order::Place.call(customer: 42, product: 7, quantity: 2)
 in Ok[order]
   redirect_to order_path(order.id)
 in Err(code: :out_of_stock)
@@ -70,17 +66,19 @@ in Err(code: :out_of_stock)
 end
 ```
 
-`_Ref` props accept IDs – `customer: 42` finds `Customer.find(42)` automatically. Use `.call!` when you want the raw value and a raise on failure:
+`call!` returns the order itself. If the product is out of stock, it raises `Dex::Error`.
 
 ```ruby
-order = Order::Place.new(customer: 42, product: 7, quantity: 2).call!
+order = Order::Place.call!(customer: 42, product: 7, quantity: 2)
 ```
 
-And there's more – [guards](/operation/guards) for precondition checks, [authorization](/operation/authorization) with pluggable Pundit/Action Policy bridges, [ambient context](/operation/context) for auto-filling `current_user`, [unified tracing](/operation/tracing) with Stripe-style IDs, [async execution](/operation/async), a [customizable pipeline](/operation/pipeline), and [copy-ready recipes](/operation/recipes/) for locking, idempotency, and outcome recording. See the full [Operation docs](/operation/) for everything.
+You can also check [guards](/operation/guards) before showing a button, [authorize the call](/operation/authorization) with Pundit or Action Policy and supply the current customer through [context](/operation/context).
+
+The [operation guide](/operation/) covers [tracing](/operation/tracing), [background jobs](/operation/async) and [customizing the pipeline](/operation/pipeline). The [recipes](/operation/recipes/) show how to add advisory locks, idempotency and outcome recording.
 
 ### Events
 
-Publish domain events, each handler picks its own execution mode:
+`Order::Place` publishes `Order::Placed`. Each subscriber chooses when to run. The warehouse handler runs in a background job.
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -98,14 +96,16 @@ class NotifyWarehouse < Dex::Event::Handler
   end
 end
 
-Order::Placed.publish(order_id: 1, total: 99.99)
+Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))
 ```
 
-Handlers declare `mode :inline` (runs in the publisher's call stack, zero infra) or `mode :async` (dispatched via ActiveJob, retries apply). Default is `:inline`, configurable project-wide. Events carry [causality tracing](/event/tracing) and share the unified trace stack with operations – `caused_by:` links events in chains, and handler context sets causality automatically.
+Handlers run inline by default, on the publisher's call stack. You can change the default for the whole application or declare `mode :async` on a handler to use Active Job and retries. In Rails, [load the handlers](/guide/installation#event-handler-loading) so their subscriptions take effect.
+
+Events share a [trace](/event/tracing) with operations. When a handler publishes another event, dexkit records which event caused it. You can also set `caused_by:` explicitly.
 
 ### Queries
 
-Declarative filtering and sorting for ActiveRecord (and Mongoid) scopes:
+Support staff can search orders by number or customer email, filter by status and minimum total, and sort the results. The same query works with Active Record and Mongoid.
 
 ```ruby
 class Order::Query < Dex::Query
@@ -125,11 +125,11 @@ end
 orders = Order::Query.call(q: "ACME", status: "pending", sort: "-total")
 ```
 
-Multi-column OR search, compound sorts with tiebreakers, `from_params` for controllers, and [copy-ready recipes](/query/recipes/) for composing queries and association joins.
+The `q` filter matches either column. Use [compound sorts](/query/sorting#compound-sorts) to break ties and [`from_params`](/query/rails#from_params) to read controller parameters. The [recipes](/query/recipes/) cover composing queries and joining associated records.
 
 ### Forms
 
-User-facing input handling with typed fields, nested forms, and Rails integration:
+For an order with several line items, a form can validate the customer's email and the fields on each item together.
 
 ```ruby
 class Order::Form < Dex::Form
@@ -145,11 +145,11 @@ end
 form = Order::Form.new(params.require(:order))
 ```
 
-`field` declares required fields with auto-presence validation. `field?` declares optional ones. Type casting, `_destroy` support, and `form_with` / `fields_for` compatibility – no `accepts_nested_attributes_for` needed.
+`field` adds a presence check. `field?` makes a field optional. Active Model casts the submitted values, and `form.valid?` checks the nested items too. The form supports `_destroy`, `form_with` and `fields_for` without requiring `accepts_nested_attributes_for` on the model.
 
 ### Webhooks
 
-Form's machine sibling – the boundary for input from external systems instead of humans. Provider bases declare verification and routing; webhook classes declare typed extraction and handling:
+A provider class such as [`StripeWebhook`](/webhook/recipes/stripe) verifies the signature and routes each request. The handler for a successful charge declares which fields it needs from Stripe's payload.
 
 ```ruby
 class Stripe::ChargeSucceeded < StripeWebhook
@@ -159,17 +159,17 @@ class Stripe::ChargeSucceeded < StripeWebhook
   prop :amount, Integer, at: "data.object.amount"
 
   def perform
-    order = Order.find_by(stripe_charge_id: charge_id)
+    order = Order.find_by!(stripe_charge_id: charge_id)
     Order::MarkPaid.new(order: order).call!
   end
 end
 ```
 
-Signature verification, delivery deduplication backed by leased claims, durable async execution, and per-event testability – the whole `WebhooksController` mess, replaced by one class per provider event. See [Webhook](/webhook/) for the full story.
+[Dex::Webhook](/webhook/) can recognize duplicate deliveries, store requests for background processing and recover interrupted work when a claim expires. You can [test each handler](/webhook/testing) separately from signature verification.
 
 ### Testing
 
-First-class test helpers keep tests short:
+With the [Minitest helpers](/guide/installation#test-setup) loaded, `testing` sets the operation for the test class. These examples use a customer and two products from the test setup.
 
 ```ruby
 class PlaceOrderTest < Minitest::Test
@@ -193,25 +193,25 @@ end
 
 ## Why
 
-Rails apps accumulate the same patterns over and over – service objects, event systems, form objects – but everyone rolls their own. You end up with inconsistent interfaces, manual error handling, no type checking, and testing that's more boilerplate than assertion. dexkit replaces all of that with typed, explicit patterns that the framework enforces for you.
+Rails apps often have their own conventions for service objects, events and forms. Even within one app, one service might return `false` on failure while another raises an exception or adds errors to a model. With dexkit, callers can use the same result handling and test helpers for placing an order, cancelling it or issuing a refund.
 
 Read more about the thinking behind these choices in the [Design Philosophy](/guide/philosophy).
 
 ## Supported ORMs
 
-dexkit works with both **ActiveRecord** and **Mongoid**. Queries, model references, events, and forms adapt to your ORM automatically. Transactions are ActiveRecord-only – in Mongoid-only apps, operations run without a transaction wrapper, and `after_commit` fires immediately after success. If you need Mongoid transactions, use `Mongoid.transaction` directly inside `perform`.
+dexkit supports **Active Record** and **Mongoid** for queries, model references, events and forms. Dex manages transactions only with Active Record. In Mongoid-only apps, operations run without a transaction and `after_commit` runs immediately after a successful operation. For multi-document transactions, use `Mongoid.transaction` inside `perform`.
 
 ## Next steps
 
-- [Design Philosophy](/guide/philosophy) – why explicit, typed, and mechanically enforced
+- [Design Philosophy](/guide/philosophy) – what to declare and when dexkit checks it
 - [Installation](/guide/installation) – add the gem and configure your app
 - [Operation Overview](/operation/) – typed service objects
-- [Func Overview](/func/) – side-effect-free computations
+- [Func Overview](/func/) – calculations with typed inputs and results
 - [Event Overview](/event/) – domain events and handlers
 - [Query Overview](/query/) – declarative filtering and sorting
 - [Form Overview](/form/) – form objects with typed fields
-- [Webhook Overview](/webhook/) – the inbound machine boundary
+- [Webhook Overview](/webhook/) – verify and handle provider requests
 - [Tool Overview](/tool/) – operations and queries as LLM-callable tools
-- [Authorization](/operation/authorization) – who may run what, enforced by the executor
+- [Authorization](/operation/authorization) – check who may run an operation
 - [Kiosk](/tooling/kiosk) – expose operations and queries to AI agents and external callers
 - [Registry & Export](/tooling/registry) – introspect and export what your app declares
