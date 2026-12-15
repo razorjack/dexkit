@@ -1,10 +1,10 @@
 ---
-description: "Dex::Event.reconstruct and Dex::Event.dispatch_received – rebuild frozen events from serialized payloads and run handlers without publish-side hooks. Custom consumers and event replay."
+description: "Dex::Event.reconstruct rebuilds an event from stored data. Dispatch it to subscribers without publishing it again."
 ---
 
 # Custom Dispatch
 
-Two public entry points for consumers that rebuild events from somewhere other than `Event.publish` – custom message-queue consumers, event replay tooling, "ingest-from-log" rebuilds, snapshot restoration.
+When a consumer reads an event from a queue or log, rebuild the event from its saved props and metadata. Dispatch it only when you want subscribers to run.
 
 ## Reconstruct
 
@@ -17,9 +17,9 @@ event = Dex::Event.reconstruct("Order::Placed", payload_hash, metadata_hash)
 - `payload_hash` – string- or symbol-keyed hash of prop values
 - `metadata_hash` – string- or symbol-keyed hash with `id`, `timestamp`, `trace_id`, `caused_by_id`, `event_ancestry`
 
-Returns a frozen instance with props and metadata populated, identical in shape to what `Event.new` produces. Complex prop types (nested hashes, arrays of refs, `BigDecimal`, `Date`) round-trip correctly – the same coercion path that powers Event's existing async handler serialization.
+`reconstruct` returns a frozen event. It converts values such as dates, decimals and arrays of references using the same rules as async handlers.
 
-Reconstruct validates at the boundary – it's the entry point for wire data. Unknown class names, unknown payload keys, a prop given under both a String and a Symbol key, missing required props, and values that don't match the declared prop types all raise `ArgumentError` with a prescriptive message. Metadata must include `id`, `timestamp`, and `trace_id`; `caused_by_id`, `event_ancestry`, and `origin_service` are optional.
+Supply `id`, `timestamp` and `trace_id` in the metadata. `caused_by_id`, `event_ancestry` and `origin_service` are optional. An unknown class or prop, duplicate string and symbol keys, a missing required prop or an invalid value raises `ArgumentError`.
 
 ## Dispatch received
 
@@ -28,16 +28,9 @@ event = Dex::Event.reconstruct(Order::Placed, payload, metadata)
 Dex::Event.dispatch_received(event, origin: "orders")
 ```
 
-Runs every registered handler for the event class, but:
+`dispatch_received` sends a copy of the event to its subscribers. Each handler uses its [configured mode](./handling#execution-mode). Dex emits `:event_received` with the event and origin. It skips storage and `:event_published`, so a subscriber that forwards published events to a queue won't send the received event back.
 
-- does **not** persist to the event store – the caller decides when/whether to persist
-- does **not** fire the `:event_published` instrumentation hook – so forward-to-queue subscribers don't echo a received event back out
-
-`:event_received` fires instead, with the event and origin. Handler execution honors each handler's declared `mode :inline` / `mode :async`, just like `Event.publish` does.
-
-Returns the dispatched event – the clone carrying `origin_service` – or `nil` when the event class is suppressed.
-
-Suppression (`Dex::Event.suppress`) still applies – a suppressed class skips dispatch.
+The method returns the copy with `origin_service` set, or `nil` if [suppression](./tracing#suppression) prevented dispatch.
 
 ## Origin metadata
 
@@ -45,20 +38,16 @@ Suppression (`Dex::Event.suppress`) still applies – a suppressed class skips d
 event.metadata.origin_service  # => "orders" (nil for locally-published events)
 ```
 
-When `dispatch_received` runs, the dispatched event carries `origin:` in its metadata so handlers can tell where the event came from. The input event is not mutated – `dispatch_received` clones the event internally and dispatches the clone.
-
 ## A custom consumer
 
 ```ruby
-# Generic "receive from anywhere" plumbing.
 def receive(payload:, origin:)
-  type = payload["type"]  # "Order::Placed"
+  allowed = { "Order::Placed" => Order::Placed }
+  type = allowed.fetch(payload.fetch("type"))
   event = Dex::Event.reconstruct(type, payload["payload"], payload["metadata"])
   Dex::Event.dispatch_received(event, origin: origin)
 end
 ```
-
-Call it from an SQS consumer, a Kafka reader, a webhook endpoint, a WebSocket listener – whatever fits. `Event.reconstruct` and `Event.dispatch_received` are transport-agnostic.
 
 ## Replay from a log
 
@@ -70,4 +59,4 @@ EventLog.where(replayed: false).find_each do |row|
 end
 ```
 
-Re-runs handlers without re-persisting. Pair with suppression to silence specific handlers during replay.
+Replay invokes the handlers again. Check that they can process a repeated delivery before replaying a log. [Suppression](./tracing#suppression) applies to event classes.

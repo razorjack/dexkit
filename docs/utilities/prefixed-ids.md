@@ -1,10 +1,10 @@
 ---
-description: "Dex::Id – generate Stripe-style prefixed IDs that are k-sortable, human-readable, and collision-resistant."
+description: "Dex::Id generates prefixed IDs with a timestamp and random suffix. Parse IDs and build deterministic keys from named values."
 ---
 
 # Stripe-Style IDs
 
-`Dex::Id` generates Stripe-style prefixed identifiers – compact, human-readable, and sortable by creation time.
+Use a prefix to identify the kind of record in logs, URLs and support requests. The rest of the ID encodes a timestamp and a random suffix.
 
 ```ruby
 Dex::Id.generate("ord_")
@@ -24,7 +24,7 @@ Dex::Id.generate("ord_")
 #     └── prefix
 ```
 
-The prefix must be lowercase alphanumeric (with internal underscores allowed), ending in an underscore:
+Start the prefix with a lowercase ASCII letter and end it with an underscore. Between them you can use lowercase ASCII letters, digits and underscores.
 
 ```ruby
 Dex::Id.generate("ord_")              # ok
@@ -45,11 +45,11 @@ Dex::Id.generate("ord_", random: 8)   # 8 timestamp + 8 random  = 16-char payloa
 Dex::Id.generate("ord_", random: 16)  # 8 timestamp + 16 random = 24-char payload
 ```
 
-The default is right for virtually all use cases. See [Collision resistance](#collision-resistance) for guidance on when shorter widths are safe.
+Choose the width based on how many IDs with the same prefix you generate in a millisecond. See [Collision resistance](#collision-resistance).
 
 ## Scope keys
 
-`Dex::Id.scope_key` generates deterministic, URL-safe keys from a namespace and named components. Useful for idempotency keys, cache keys, or any scenario where you need a stable string derived from structured data:
+Use `Dex::Id.scope_key` to build a repeatable key from a namespace and named values, for example to identify a repeated payment request.
 
 ```ruby
 Dex::Id.scope_key("Order::Place", customer_id: 42, product_id: 7)
@@ -59,14 +59,14 @@ Dex::Id.scope_key("charge", order_id: 99)
 # => "charge/order_id=99"
 ```
 
-Components are sorted alphabetically by key, so the output is deterministic regardless of argument order. Values are URL-encoded for safety:
+Dex sorts the component names alphabetically and URL-encodes their values. Argument order doesn't affect the result.
 
 ```ruby
 Dex::Id.scope_key("import", source: "file/path", id: "a&b")
 # => "import/id=a%26b/source=file%2Fpath"
 ```
 
-Validation:
+The following inputs raise `ArgumentError`.
 
 ```ruby
 Dex::Id.scope_key("", foo: 1)
@@ -78,7 +78,7 @@ Dex::Id.scope_key("ns")
 
 ## Parse
 
-Parse an ID back into its components:
+Use `parse` to recover the prefix, timestamp and suffix.
 
 ```ruby
 parsed = Dex::Id.parse("ord_2GvZx8KpaBcDeFgHjKmN")
@@ -91,7 +91,7 @@ parsed.random     # => "aBcDeFgHjKmN"
 
 Parsing works for any prefix format – it finds the last `_` in the string and uses that as the prefix boundary (`_` is not in the base58 alphabet).
 
-Invalid input raises `ArgumentError`:
+Invalid input raises `ArgumentError`.
 
 ```ruby
 Dex::Id.parse("abc123")         # no underscore – can't determine prefix
@@ -101,30 +101,13 @@ Dex::Id.parse("ord_0000000000") # '0' is not a base58 character
 
 ## Properties
 
-**Base58 alphabet** – `123456789ABCDEFGH...xyz`. No `0`/`O`/`I`/`l`, so IDs are safe for copy-paste and verbal communication.
-
-**K-sortable** – the alphabet is in ASCII order, so IDs with the same prefix sort roughly chronologically via plain string comparison. IDs created in the same millisecond are ordered by random suffix (arbitrary), and clock adjustments or multi-host skew can cause minor reordering. For strict ordering, use a dedicated timestamp column.
-
-**Millisecond precision** – timestamps use `Process.clock_gettime(CLOCK_REALTIME, :millisecond)`.
-
-**Long runway** – base58^8 milliseconds covers approximately 4,050 years.
+The Base58 alphabet omits `0`, `O`, `I` and `l`. The eight timestamp characters encode milliseconds from the system clock. With bytewise comparison, IDs that share a prefix sort approximately by creation time. The random suffix determines the order within a millisecond. Clock changes and differences between hosts also affect ordering.
 
 ## Collision resistance
 
-Each millisecond has its own independent random space. With the default 12 random chars, that's 58^12 (~1.4 x 10^21) combinations per millisecond.
+Two generated IDs can match only if the prefix, timestamp and suffix all match. With a 12-character suffix, there are `58**12` possible suffixes per prefix and millisecond.
 
-| `random:` | Space per ms | Collisions/year at 1 ID/ms | Collisions/year at 10 IDs/ms |
-|---|---|---|---|
-| 8 | 58^8 (~1.28 x 10^14) | ~0.00012 | ~0.012 |
-| 12 (default) | 58^12 (~1.45 x 10^21) | ~0.000000000011 | ~0.0000000011 |
-
-**The default is more than sufficient for any realistic workload.** Even at 1,000 IDs per millisecond (a rate most applications never approach), the expected collision rate is negligible.
-
-`random: 8` is safe for low-to-moderate throughput – typical web apps generating a few IDs per request. For high-throughput batch ID generation (hundreds of IDs per millisecond), use the default 12 or higher.
-
-### Compared to UUIDv4
-
-UUIDv4 has more raw random bits (122 vs ~70), but all UUIDs share a single global pool, while `Dex::Id` partitions randomness by millisecond. Both are astronomically safe for any real application. `Dex::Id` trades some collision-resistance headroom for time-sortability, human-readable prefixes, and better B-tree index performance (sequential inserts instead of random page splits).
+For `n` IDs in the same millisecond, the expected number of matching pairs is `n * (n - 1) / (2 * 58**width)`, assuming independent, uniformly random characters. For 1,000 IDs, that is about `3.9 × 10⁻⁹` matching pairs at width 8 and `3.4 × 10⁻¹⁶` at width 12. Use a unique index if duplicates must be rejected.
 
 ## Recipes
 
@@ -136,7 +119,7 @@ class Order < ApplicationRecord
 end
 ```
 
-Requires a string primary key column in your migration:
+Use a string primary key in the migration.
 
 ```ruby
 create_table :orders, id: :string do |t|
@@ -171,6 +154,4 @@ Dex::Id.parse(order.id).created_at
 
 ## Trade-offs
 
-Time-sortable IDs reveal creation time to anyone holding the ID. Two IDs from the same prefix reveal relative ordering and time gap. At scale, this leaks creation rate and volume. For most applications this is a feature, not a bug – Stripe uses this pattern everywhere.
-
-For applications with genuine privacy requirements around creation timing (HIPAA, GDPR-adjacent, defense in depth), use `SecureRandom.uuid` with a manual prefix instead.
+Anyone who has an ID can recover its creation timestamp. If you need a public identifier that omits that information, consider a prefix followed by `SecureRandom.uuid`.

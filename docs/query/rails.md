@@ -1,10 +1,10 @@
 ---
-description: Dex::Query in Rails — parse controller params with from_params, bind to search forms, and persist filter state across requests.
+description: "Dex::Query.from_params reads search fields from a Rails request. Bind the query to a form, convert values and preserve filters in links."
 ---
 
 # Rails Integration
 
-Queries integrate with Rails forms and controllers through ActiveModel compatibility – `model_name`, `to_params`, and the `from_params` boundary method.
+Build a query with `from_params` and keep it for `form_with`. Call `resolve` to get the matching records.
 
 ## Controller pattern
 
@@ -19,7 +19,7 @@ end
 
 ## from_params
 
-`from_params` handles the messy work of extracting search parameters from a controller request:
+Pass the Rails parameters and any arguments your controller supplies directly.
 
 ```ruby
 Employee::Query.from_params(params)
@@ -31,23 +31,21 @@ Employee::Query.from_params(
 )
 ```
 
-`scope:` is optional, but an explicit `nil` raises `ArgumentError` instead of running unscoped – see [Scope injection](/query/#scope-injection).
+Omit `scope:` to use the base scope. Passing `nil` raises `ArgumentError`. See [Scope injection](/query/#scope-injection).
 
-Here's what it does, in order:
+Dex reads `params[param_key]`, falling back to flat params if the key is absent. An unknown sort falls back to the default. For filter values, the differences between a missing field, a blank field and a typo matter.
 
-1. **Extracts** the nested hash from `params[param_key]` (e.g., `params[:employee_query]`). Falls back to flat params if the key is missing.
-2. **Pulls out** the `sort` value and validates it against declared sorts. Invalid sorts are silently dropped (falls back to default).
-3. **Strips** blank strings to `nil` for optional props – a blank field explicitly clears the value, overriding any prop default. Absent params are left alone, so prop defaults still apply.
-4. **Compacts** array blanks – `["admin", ""]` becomes `["admin"]`.
-5. **Converts** each value to its declared type (see [Value conversion](#value-conversion)). A value that doesn't convert is dropped as if it were absent, so the prop default applies; an invalid array element is dropped on its own.
-6. **Skips** `_Ref` typed props entirely – they must be passed as keyword overrides. This prevents ID injection from user input.
-7. **Merges** keyword overrides last, so controller-pinned values always win. Overrides are passed to `new` as given, so a wrong-typed override still raises.
-8. **Checks** required props: a required external prop that is still missing (absent, or dropped as malformed) raises `Dex::InvalidInput` with `path: "$.name"`. Context-mapped and `_Ref` props are not external input, so their absence is left to the constructor.
-9. **Returns** a query instance (not a relation – call `.resolve` to execute).
+- An absent field keeps its default. A blank string clears an optional field to `nil` even if it has a default.
+
+- If [conversion](#value-conversion) fails, Dex drops the invalid value and keeps the default. For arrays it removes blank strings and invalid elements individually.
+
+- Supply `_Ref` values as keyword arguments. Controller overrides take precedence and go directly to the constructor, which checks their types.
+
+- If a required external prop is still missing, Dex raises `Dex::InvalidInput` with a path such as `$.name`. The constructor checks required references and context values.
 
 ## Value conversion
 
-`from_params` and [`from_serialized`](/query/from-serialized) convert values with the same rules; only the failure handling differs – `from_params` drops, `from_serialized` raises. For String input:
+`from_params` and [`from_serialized`](/query/from-serialized) use the same conversions for string values. The former drops invalid values. The latter raises.
 
 | Declared type | Accepted input |
 |---|---|
@@ -58,11 +56,11 @@ Here's what it does, in order:
 | `_Union(...)` | the first member the string converts to (`"fast"` → `:fast` for `_Union(:fast, :full)`) |
 | constrained types such as `_Integer(1..)` | the base type's input, then the constraint is checked (`"0"` fails) |
 
-A `coerce:` hook replaces the built-in parser. Whatever produced the value, the declared type is checked afterwards, and `nil` from a present value counts as a failure. Non-String input must already match the type, so `false` stays `false` and `[25]` for an `Integer` prop fails. Ordinary `new` / `call` kwargs never go through this conversion.
+A `coerce:` hook can replace the parser. Dex checks the result against the declared type.
 
 ## Sort direction param
 
-Query encodes sort direction in the token itself (`sort: "-email"`). But the dominant Rails sortable-header idiom sends sort and direction as two separate params. `sort_param direction:` teaches `from_params` to read the direction param and fold it into the signed token:
+By default `sort: "-email"` means descending email order. If your table headers send the column and direction separately, declare the parameter name with `sort_param`.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -76,15 +74,11 @@ end
 # => sort "-salary"
 ```
 
-`desc` (case-insensitive) signs the token; `asc`, an absent param, or any other value leaves it ascending. An invalid combination – `desc` on a one-argument custom sort, for instance – fails validation and falls back to the default, same as any other invalid sort. Subclasses inherit the setting like `param_key`.
-
-This is purely a second input encoding. The sort surface is unchanged: you still declare the same sorts, and `to_params` still emits the signed token.
+Dex recognizes `desc` regardless of case. Other values leave the column ascending. An invalid combination, such as `desc` on a one-argument custom sort, falls back to the default sort. Subclasses inherit this setting. `to_params` still writes a single value such as `"-salary"`.
 
 ## Custom coercion
 
-The built-in `Date.parse` only understands ISO-ish formats, so a localized input like `12/31/2020` gets dropped, taking its filter with it.
-
-Declare a `coerce:` hook on the prop to handle non-default formats. It runs instead of the built-in parser for String input:
+For a form that expects dates such as `12/31/2020`, specify the format explicitly. Dex uses `coerce:` to parse strings for that prop.
 
 ```ruby
 class Order::Query < Dex::Query
@@ -95,13 +89,13 @@ class Order::Query < Dex::Query
 end
 ```
 
-The hook's result is type-checked like a built-in parse. Returning `nil`, raising `ArgumentError` or `TypeError`, or returning a wrong-typed value is a failed conversion: `from_params` drops the value so the prop default applies (and a malformed param never crashes the controller), while `from_serialized` raises `Dex::InvalidInput` at the value's path. For an `_Array` prop the hook runs on each element. The hook is validated as callable at declaration time and inherited by subclasses.
+For arrays, the hook runs on each element. Returning `nil` or a value of the wrong type, or raising `ArgumentError` or `TypeError`, counts as a failed conversion. `from_params` drops the value. `from_serialized` raises `Dex::InvalidInput` at its path.
 
-The hook only fires at the params boundary. A value passed straight to `.new` or `.call` is already typed and skips coercion entirely.
+Dex checks that the hook is callable when you declare the prop. Subclasses inherit the hook. `new` and `call` expect typed values and skip conversion.
 
 ## Search forms
 
-Queries work with `form_with` for search forms:
+Use the query instance as the model for `form_with`.
 
 ```erb
 <%= form_with model: @query, url: employees_path, method: :get do |f| %>
@@ -114,7 +108,7 @@ Queries work with `form_with` for search forms:
 
 ## param_key
 
-By default, the param key derives from the class name (`Employee::Query` → `employee_query`). Override it when you want shorter URLs:
+The class name determines the default key. For example, `Employee::Query` uses `employee_query`. Set `param_key` to shorten the URL.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -127,7 +121,7 @@ Subclasses inherit the parent's `param_key` and can override it with their own.
 
 ## to_params
 
-Returns a hash of non-nil prop values plus the current sort – useful for generating links that preserve search state. `_Ref` props are skipped, mirroring `from_params` (they're controller territory, not URL state):
+Use `to_params` to keep non-nil filters and the current sort in pagination links.
 
 ```ruby
 query = Employee::Query.new(name: "ali", sort: "-name")

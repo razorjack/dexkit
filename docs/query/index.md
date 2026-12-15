@@ -1,10 +1,10 @@
 ---
-description: Dex::Query — declarative query objects for ActiveRecord and Mongoid with typed filters, sorting, scope composition, and params coercion.
+description: "Dex::Query defines filters and sorts for an Active Record relation or Mongoid criteria. Use the same search from Rails forms and Ruby code."
 ---
 
 # Dex::Query
 
-Query objects that turn filtering and sorting into a clean, declarative API. Define your scope, declare filters with built-in strategies, add sort columns – and get back a composable relation ready for pagination.
+Put the filters and sort orders for a search in a query class. The controller supplies the records the user may see. Other callers can use the same search with their own scopes.
 
 ## Quick start
 
@@ -34,11 +34,11 @@ employees = Employee::Query.call(name: "ali", role: %w[admin], sort: "name")
 employees.each { |e| puts e.name }
 ```
 
-`call` returns a queryable scope (ActiveRecord relation or Mongoid criteria) – lazy, chainable, ready for `.limit`, `.offset`, or your pagination gem of choice.
+`call` returns an Active Record relation or Mongoid criteria. You can add conditions, paginate or count the results before loading records.
 
 ## Scope
 
-Every query needs a base scope. The block is evaluated in instance context, so props are accessible:
+Define the starting set of records with `scope`. The block can read the query's props.
 
 ```ruby
 class LeaveRequest::Query < Dex::Query
@@ -52,7 +52,7 @@ end
 
 ## Properties
 
-Same `prop` / `prop?` / `_Ref` DSL as Operation and Event – powered by Literal:
+Use `prop` for required arguments and `prop?` for optional ones. A `_Ref` accepts a model reference.
 
 ```ruby
 prop :department, _Ref(Department)   # required model reference
@@ -67,7 +67,7 @@ Reserved names that can't be used as props: `scope`, `sort`, `resolve`, `call`, 
 
 ## Description
 
-Document query intent with a human-readable description:
+The optional `description` appears in the query export. Subclasses inherit it.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -77,11 +77,9 @@ end
 Employee::Query.description  # => "Search and filter employees"
 ```
 
-Descriptions are optional, inherited by subclasses, and included in export output.
-
 ## Context
 
-Queries support the same `context` DSL as Operation, Event, and Form. Map props to ambient context keys so they auto-fill from `Dex.with_context`:
+Use `context` to fill in omitted arguments from `Dex.context`.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -106,13 +104,13 @@ Explicit keyword arguments always win over ambient context. Inheritance merges p
 
 ## Registry & Export
 
-Queries extend `Registry` – the same system as Operation, Event, and Form:
+Dex registers named query classes when they load.
 
 ```ruby
 Dex::Query.registry  # => frozen Set of all named Query subclasses
 ```
 
-Export individual queries or bulk-export the entire registry:
+Export a query or the entire registry.
 
 ```ruby
 Employee::Query.to_h
@@ -148,17 +146,17 @@ result = query.resolve
 
 ## Scope injection
 
-Narrow the base scope at call time without modifying the query class:
+Pass `scope:` to restrict a search to a department, tenant or policy scope.
 
 ```ruby
 Employee::Query.call(scope: current_department.employees, name: "ali")
 ```
 
-The result is the intersection of the query's own result and the injected scope – a row is returned only if both include it. Dex applies the injected scope last, after filters and sort, so a custom filter or sort block that returns a different relation still cannot return rows outside it. That makes `scope:` safe for tenancy and authorization scopes such as `policy_scope(Employee)`.
+Dex applies this restriction after filtering and sorting. A row must belong to both the query result and the supplied scope. Even if a custom filter starts over from `Employee.all`, the example returns only employees in the current department.
 
-Both scopes must query the same model – a mismatch raises `ArgumentError`. When a scope is injected, filter and sort blocks must return a queryable scope; a block that returns an Array raises `ArgumentError`.
+Both scopes must query the same model. Returning an array from a filter or sort prevents Dex from applying the restriction. Either mistake raises `ArgumentError`.
 
-An explicit `scope: nil` or `scope: false` raises `ArgumentError` on `new`, `call`, `from_params`, and `from_serialized`. A policy scope that returns `nil`, or `current_department&.employees` with no department, would otherwise return every row:
+Passing `scope: nil` or `scope: false` to `new`, `call`, `from_params` or `from_serialized` raises `ArgumentError`. This catches a missing return value from a policy or an expression such as `current_department&.employees` when no department exists.
 
 ```ruby
 Employee::Query.call(scope: nil)
@@ -167,7 +165,7 @@ Employee::Query.call(scope: nil)
 #    to return no rows).
 ```
 
-Omit `scope:` to query the base scope, and pass `Employee.none` to return no rows. When narrowing is optional, spell out both branches:
+Omit `scope:` to start with the base scope. Pass `Employee.none` to return no records. If a department is optional, choose the fallback explicitly.
 
 ```ruby
 scope = department ? department.employees : Employee.all
@@ -178,7 +176,7 @@ If a query needs that choice on every call, declare a prop and make the choice i
 
 ## Inheritance
 
-Subclasses inherit props, filters, sorts, the default sort, the scope, context mappings, and the param key. They can add new declarations, override inherited filters, sorts, and the default sort, or replace the scope:
+A subclass inherits props, filters, sorts, the default sort, scope, context mappings and parameter key. It can replace the scope and override inherited filters and sorts.
 
 ```ruby
 class Employee::AdminQuery < Employee::Query
@@ -191,11 +189,15 @@ end
 
 Subclass declarations never affect the parent.
 
-Inherited filters follow the effective prop: when a subclass redeclares a required prop as `prop?`, the inherited filter skips `nil` like any optional filter. A subclass that redeclares the sort its default refers to must keep that default valid – replacing a column sort with a one-argument block while the default is `"-name"` raises `ArgumentError`. Pass `default:` in the same declaration, or declare `sort default: ...` first.
+If a subclass makes a prop optional with `prop?`, the inherited filter skips `nil` values.
+
+
+
+A replacement sort must still support the default. For example, a one-argument block cannot handle a default of `"-name"`. Change the default first or supply `default:` in the replacement declaration.
 
 ## Your app's Query base class
 
-When several queries share configuration – a tenant context mapping, a shared filter, a base scope contract – hoist it onto a shared base. The canonical home is `app/queries/query.rb`, named just `Query`:
+When several queries use the same tenant, put the context mapping in a base class.
 
 ```ruby
 # app/queries/query.rb
@@ -211,8 +213,6 @@ class Employee::Query < Query
 end
 ```
 
-`class Employee::Query < Query` resolves unambiguously – `< Query` evaluates in empty lexical scope and finds top-level `::Query`. Most apps don't need this base – inherit directly from `Dex::Query` until a shared concern shows up.
+## Further reading
 
-## Recipes
-
-For patterns the built-in strategies don't cover – composing sub-searches, cross-collection lookups, full-text search, accent-insensitive matching, association joins – see the [Query recipes](/query/recipes/). They're copy-ready compositions of the public API, kept out of core so the surface stays closed and portable.
+See [Rails integration](/query/rails) for search forms and [serialized input](/query/from-serialized) for API requests. The [recipes](/query/recipes/) cover associations, full-text search and composing queries.

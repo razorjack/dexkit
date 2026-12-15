@@ -1,10 +1,10 @@
 ---
-description: Dex::Operation properties — declare typed inputs as required, optional, arrays, unions, or model references using Literal's type system.
+description: "Dex::Operation declares typed inputs with prop and prop?. Use model references to load records by ID, restrict access or lock rows."
 ---
 
 # Properties & Types
 
-Properties are the inputs to your operation. They're declared with `prop` (required) or `prop?` (optional), validated at instantiation, and accessible as instance methods.
+Declare each input with `prop` or `prop?`. Dex checks the values when you build the operation, before `perform` runs.
 
 ## Required properties
 
@@ -25,11 +25,9 @@ Order::SendConfirmation.new(
 ).call
 ```
 
-Bad inputs are rejected immediately – you never enter `perform` with them. A missing required property raises `ArgumentError: missing keyword: :name` (plain Ruby keyword enforcement); a wrongly-typed value raises `Literal::TypeError`.
-
 ## Optional properties
 
-Use `prop?` for optional inputs. They default to `nil` unless you provide a `:default`:
+An optional input declared with `prop?` defaults to `nil` unless you set `default:`.
 
 ```ruby
 class Product::Create < Dex::Operation
@@ -47,7 +45,7 @@ Product::Create.new(title: "Widget").call  # description: nil, status: "draft"
 
 ## Type system
 
-Types are powered by the [literal](https://github.com/joeldrapper/literal) gem. Plain Ruby classes work as types, plus you get type constructors for more expressive validations. These constructors are available inside operation class bodies:
+Pass a Ruby class for a simple type check. The [Literal](https://github.com/joeldrapper/literal) constructors below let you constrain a value or its elements.
 
 | Constructor | Meaning | Example |
 |---|---|---|
@@ -77,7 +75,7 @@ The type argument is validated at declaration. A literal value (`prop :age, 123`
 
 ## Model references with `_Ref`
 
-`_Ref(Model)` is a special type for model references. It accepts either a model instance or an ID, and automatically finds the record:
+Use `_Ref(Model)` to accept either a saved record or its ID.
 
 ```ruby
 class Order::Cancel < Dex::Operation
@@ -94,9 +92,7 @@ Order::Cancel.new(order: Order.find(1), customer: current_customer).call
 Order::Cancel.new(order: 1, customer: 42).call
 ```
 
-Inside `perform`, the property is always a model instance – the lookup happens during initialization.
-
-Every ref shape coerces IDs: `_Ref(Model)`, `_Nilable(_Ref(Model))` (and `prop?`), `_Array(_Ref(Model))`, and their combinations `_Nilable(_Array(...))` and `_Array(_Nilable(...))` all accept instances or IDs – arrays element-wise. The same applies to Func, Event, and Query props:
+Dex resolves IDs when you build the instance. Optional and array types can wrap a reference, including `_Nilable(_Array(_Ref(Order)))` and `_Array(_Nilable(_Ref(Order)))`. Dex resolves each element separately. This also applies to functions, events and queries.
 
 ```ruby
 prop :orders, _Array(_Ref(Order))
@@ -123,8 +119,7 @@ Employee::Update.new(employee: 1, department: nil).call  # works fine
 
 ### Locking refs
 
-Pass `lock: true` to acquire a row lock (`SELECT ... FOR UPDATE`) on the
-referenced record:
+Use `lock: true` to acquire a row lock before changing the record.
 
 ```ruby
 class Order::Debit < Dex::Operation
@@ -138,37 +133,18 @@ end
 Order::Debit.new(order: 42).call
 ```
 
-The lock is acquired **inside the operation's transaction**, right after it
-opens and before `perform` runs – not during `new(...)`. This is what makes
-the lock actually protect `perform`: a lock taken during construction (before
-the transaction) would be released before the work runs. Records are locked
-via `lock!`, which also reloads them, so `perform` sees fresh data under the
-lock. When several props are lock-flagged, they lock in prop-declaration
-order – a deterministic order that reduces deadlock risk between concurrent
-operations.
-
-Instances passed directly are re-locked too, since the caller's copy may be
-stale:
+Dex calls `lock!` after opening the operation's transaction and before `perform`. It reloads the records, including instances you passed directly, and locks them in prop declaration order. Guards run earlier, so repeat any checks that must hold under lock in `perform`.
 
 ```ruby
 order = Order.find(42)
 Order::Debit.new(order: order).call  # order.lock! runs in the transaction
 ```
 
-`lock: true` is only supported on `Dex::Operation` props – it needs a
-transaction pipeline, so `Dex::Func`, `Dex::Event`, and `Dex::Query` reject
-it at declaration. If the operation's transaction is disabled
-(`transaction false`, or no database adapter), declaring a lock-flagged ref
-raises `ArgumentError` at call time: row locks require a transaction.
-
-`lock: true` requires a model class that responds to `.lock` (ActiveRecord
-models). Mongoid documents do not support row locks and raise `ArgumentError`
-at declaration time.
+Only operation props support `lock: true`. The model must support `.lock`. Mongoid documents and declarations on functions, events or queries raise `ArgumentError` at declaration. A disabled or unavailable transaction raises `ArgumentError` when you call the operation.
 
 ### Scoped refs
 
-Pass `scope: :authorized` to resolve the ID through the current principal's
-authorized scope instead of a global `Model.find`:
+Use `scope: :authorized` to resolve the ID through the current principal’s scope.
 
 ```ruby
 class Order::Cancel < Dex::Operation
@@ -180,10 +156,7 @@ class Order::Cancel < Dex::Operation
 end
 ```
 
-The configured authorization bridge provides the scope; an ID outside it is
-publicly indistinguishable from a nonexistent one – the same not-found either
-way, so scoped refs never leak record existence. Options (all require
-`scope: :authorized`):
+The authorization bridge supplies the scope. A missing ID and an inaccessible record produce the same error. These options require `scope: :authorized`.
 
 | Option | Meaning |
 |---|---|
@@ -192,14 +165,11 @@ way, so scoped refs never leak record existence. Options (all require
 | `namespace:` | Policy namespace module |
 | `scope_name:` / `scope_type:` | Named/typed scope selection for bridges that support them |
 
-Scoped refs combine with `lock: true` – the record is reacquired under the row
-lock inside the transaction, still through the principal's scope. See
-[Authorization](/operation/authorization) for the full scoped-ref story:
-bridges, re-resolution under the current principal, and locking semantics.
+With `lock: true` Dex reacquires the record through the current principal's scope inside the transaction. See [Scoped references](/operation/authorization#scoped-references) for the checks Dex repeats.
 
 ## Serialization
 
-Properties serialize cleanly for async jobs. Ref types serialize as IDs, everything else uses `.as_json`:
+For [async jobs](/operation/async), Dex serializes model references as IDs. The worker loads the corresponding records.
 
 ```ruby
 class Order::Charge < Dex::Operation
@@ -219,7 +189,7 @@ Types like `Date`, `Time`, `BigDecimal`, and `Symbol` automatically survive the 
 
 ## Reader visibility
 
-By default, all properties have public readers. You can change this:
+Readers are public by default. Change the visibility for an individual prop with `reader:`.
 
 ```ruby
 class Shipment::Track < Dex::Operation
@@ -235,11 +205,11 @@ op = Shipment::Track.new(api_key: "sk-123")
 op.api_key  # => NoMethodError (private)
 ```
 
-Dex reads props through their reader whatever its visibility, so `reader: :private` and `reader: :protected` props work with `props_to_h` and async payloads, `explain`, record authorization, locked refs, and Query filters and `to_params`. A reader you override is used there too. With `reader: false`, Dex reads the instance variable.
+Dex uses the reader even if it's private, protected or overridden. This affects `props_to_h`, job arguments, `explain`, authorization, locking, query filters and `to_params`. With `reader: false` Dex reads the instance variable. Reader visibility doesn't redact serialized values.
 
 ## Property descriptions
 
-Add `desc:` to document what a property represents. Descriptions appear in [contract export](/tooling/registry#exporting-contracts), JSON Schema output, and LLM tool definitions:
+Set `desc:` to document a prop in the [contract export](/tooling/registry#exporting-contracts), JSON Schema and tool definitions.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -253,7 +223,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-`desc:` works on both `prop` and `prop?`. It's purely for introspection – it has no effect on validation or runtime behavior.
+Both `prop` and `prop?` accept `desc:`. The description doesn't affect validation.
 
 ## Reserved names
 

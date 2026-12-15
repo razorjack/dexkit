@@ -1,22 +1,12 @@
 ---
-description: Dex::Query recipe – accent-insensitive and SQL-function column matching with a custom filter block.
+description: "Dex::Query uses PostgreSQL unaccent to match names with or without accents. Compare a normalized field in Mongoid."
 ---
 
 # SQL-expression columns
 
-## What it does
-
-Matches against a SQL expression applied to a column rather than the bare column – `unaccent(name)`, `lower(email)`, a computed value. The built-in strategies compare a column directly; when you need a function in between, a block filter is the seam.
-
-## When to reach for it
-
-- **Accent-insensitive search** – "José" should match a query for "Jose".
-- **Case folding** the database doesn't do by default.
-- Any matching that runs the column through a SQL function before comparing.
+To match “José” when the user types “Jose”, normalize both sides of the comparison. Enable the PostgreSQL `unaccent` extension first.
 
 ## The filter
-
-Enable the PostgreSQL `unaccent` extension first. This example performs an accent-insensitive match using `unaccent`, with the input transliterated and sanitized:
 
 <!-- recipe: query -->
 ```ruby
@@ -39,11 +29,11 @@ end
 Employee::Query.call(name: "jose")   # matches "José Martínez"
 ```
 
-`I18n.transliterate` folds the user's input ("José" → "Jose"), `unaccent` folds the column, and `sanitize_sql_like` keeps `%` and `_` literal. The block nil-skips like any optional prop, so an empty field drops the clause.
+`I18n.transliterate` converts the search term and `unaccent` converts the stored name. Check that they agree for the characters your application supports.
 
 ## Mongoid
 
-Mongoid has no SQL functions, so the equivalent is storing a normalized value on the document and matching it as a plain column. Add a `name_normalized` field, transliterate on write, and use a built-in `:contains` filter against it. That's the denormalization tradeoff – cheap reads, a little write-time work – and it's the portable choice when the match runs often.
+With Mongoid, store a normalized value on each document and update it when the name changes. Apply the same conversion to the search term.
 
 ## Testing
 

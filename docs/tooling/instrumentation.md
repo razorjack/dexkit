@@ -1,12 +1,10 @@
 ---
-description: "Dex::Instrumentation – lightweight pub/sub notifications for operation, event, handler, webhook, denial, and kiosk activity. Zero cost when no one subscribes."
+description: "Dex::Instrumentation notifies subscribers about operations, handlers, kiosk calls and webhook deliveries. Record timings and failures."
 ---
 
 # Instrumentation
 
-`Dex::Instrumentation` is a lightweight notification bus for observing dexkit activity. Subscribe to operation lifecycle, event publishing, and handler runs to power custom logging, metrics, or APM bridges.
-
-No subscribers, no cost. A `notify` with nothing listening is a fast no-op.
+Subscribe to `Dex::Instrumentation` to collect timings, count outcomes or report failures. A subscriber receives the event name and a payload hash.
 
 ## Subscribing
 
@@ -24,7 +22,7 @@ Dex::Instrumentation.subscribe_all do |name, payload|
 end
 ```
 
-Subscribers run synchronously in registration order. A raising subscriber crashes the triggering operation – that's deliberate, so misbehaving observers are loud, not silent. Wrap in `rescue` inside your block if you prefer graceful degradation.
+Subscribers run synchronously in registration order. A slow subscriber delays the caller, and an exception can interrupt the work that triggered it. Handle reporting errors inside your subscriber if the caller should continue.
 
 ## Notification points
 
@@ -41,7 +39,7 @@ Subscribers run synchronously in registration order. A raising subscriber crashe
 | `:operation_denied` | When [authorization](/operation/authorization) denies an operation | `class:`, `phase:` (`:enqueue` or `:execute`), `execution_id:`, `trace_id:`, `action:`, `actor:` |
 | `:kiosk_dispatch_started` | Before a [Dex::Kiosk](/tooling/kiosk) dispatch runs | `dispatch_id:`, `kiosk:`, `item:`, `source:`, `trace_id:`, `actor:` |
 | `:kiosk_dispatch_finished` | After a kiosk dispatch returns its outcome | `dispatch_id:`, `kiosk:`, `item:`, `source:`, `outcome:`, `code:`, `duration:`, `trace_id:`, `actor:` |
-| `:kiosk_dispatch_failed` | When something breaks inside a kiosk dispatch (before it's scrubbed to `:dispatch_failed`) | `dispatch_id:`, `kiosk:`, `item:`, `error_class:`, `path:`, `trace_id:`, `actor:` |
+| `:kiosk_dispatch_failed` | When kiosk dispatch reports an internal failure | `dispatch_id:`, `kiosk:`, `item:`, `error_class:`, `path:`, `trace_id:`, `actor:` |
 | `:webhook_received` | When a [webhook](/webhook/) delivery enters, before verification | `source:`, `class:`, `execution_id:`, `trace_id:` |
 | `:webhook_finished` | On every inline outcome and every async worker run | `status:`, `code:`, `duration_ms:`, `source:`, `route:`, `class:`, `execution_id:`, `delivery_id:`, `trace_id:`, `actor:` (worker runs also carry `attempt:`) |
 | `:webhook_failed` | Whenever a delivery fails terminally | `exception:` (nil for a declared `fail!` with no exception) plus the `:webhook_finished` payload |
@@ -50,14 +48,14 @@ Subscribers run synchronously in registration order. A raising subscriber crashe
 | `:webhook_recovered` | Once per `Dex::Webhook.recover` | `reenqueued:`, `rerun:`, `abandoned:`, `skipped:` |
 | `:webhook_pruned` | Once per `Dex::Webhook.prune` | `completed:`, `abandoned:` |
 
-On operation and handler events, `outcome:` is a `Dex::Ok`, `Dex::Err`, or – when an uncaught exception propagated – the raw `Exception` object. Pattern-match to branch:
+For operations and handlers, `outcome` contains `Ok`, `Err` or the uncaught exception. Include `Dex::Match` to use the short names.
 
 ```ruby
 Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
   case payload[:outcome]
-  in Dex::Ok[value] then log.info("ok", value: value)
-  in Dex::Err[error] then log.warn("err", code: error.code)
-  in Exception => e then log.error("crash", class: e.class.name, message: e.message)
+  in Ok then log.info("completed")
+  in Err[error] then log.warn("rejected", code: error.code)
+  in Exception => e then log.error("failed", class: e.class.name)
   end
 end
 ```
@@ -66,9 +64,9 @@ end
 
 ## Denial and kiosk events
 
-`:operation_denied` fires when the [authorization checkpoint](/operation/authorization) denies an operation – `phase:` tells you whether it happened at `.async` enqueue time or at execution. Workers reporting a scoped-ref miss emit the same event with an additional `target:` (`{ class: }`).
+`:operation_denied` includes the phase of the [permission check](/operation/authorization), such as enqueue or execution. When a worker cannot resolve a scoped reference, the notification includes the target class.
 
-The `:kiosk_dispatch_*` events cover every `Dex::Kiosk.call` – started and finished bracket each dispatch, and failed fires whenever an internal error was scrubbed into a `:dispatch_failed` outcome (the payload carries `error_class:` and, for input errors, the offending `path:` – this is the only place the real failure surfaces, so subscribe to it in production). On `:kiosk_dispatch_finished`, `outcome:` is a classification Symbol – `:ok`, `:unknown`, `:invalid`, `:denied`, `:failed`, or `:error` – `code:` is the `Err` code (or `nil` for `Ok`), and `duration:` is a Float in seconds.
+Each kiosk call emits start and finish notifications. Subscribe to `:kiosk_dispatch_failed` for the underlying error class and, for input errors, the path. On `:kiosk_dispatch_finished`, `outcome` is `:ok`, `:unknown`, `:invalid`, `:denied`, `:failed` or `:error`. `code` is the error code or `nil` for success. `duration` is in seconds.
 
 ```ruby
 Dex::Instrumentation.subscribe(:kiosk_dispatch_finished) do |_name, payload|
@@ -77,13 +75,15 @@ Dex::Instrumentation.subscribe(:kiosk_dispatch_finished) do |_name, payload|
 end
 ```
 
-These payloads sit in a stricter safety tier than the rest of the bus: `actor:` is always the reduced identity – `{ type:, id: }` – never the live principal or its full descriptor. No raw params, no serializer output, no error messages, no record data. They are safe to forward to logs and metrics pipelines as-is.
+These notifications use the actor's type and ID. They omit the principal, full descriptor, raw arguments and serializer output.
 
 ## Webhook events
 
-The `:webhook_*` events bracket every delivery through a [`Dex::Webhook`](/webhook/) endpoint – received before verification, finished on every inline outcome and every async worker run (with `status:` and the `discard!`/`fail!` `code:`; worker runs add `attempt:`), and failed firing whenever a delivery fails terminally, for error-tracker subscribers. `:webhook_failed` carries `exception: nil` when the terminal failure is a declared `fail!` code with no underlying exception – subscribers must handle that. `:webhook_retrying` is the failure signal for retried async attempts (each retry looks like a fresh successful job to the queue backend), `:webhook_fenced` reports a stalled worker's dropped transition after a lease takeover, and `:webhook_recovered` / `:webhook_pruned` fire once per `Dex::Webhook.recover` / `.prune` so a cron sweep that abandons deliveries is not invisible.
+`:webhook_received` runs before verification. `:webhook_finished` reports the status and code for inline outcomes and worker runs. Worker runs include `attempt`. A terminal failure emits `:webhook_failed`. Its exception can be `nil` for a declared `fail!`.
 
-Webhook payloads live in the same safety tier as the kiosk events, with an extra rule for the boundary: **never the body, headers, payload, or props** – value-blind end to end, and `actor:` is the reduced `{ type:, id: }`. See [Receiving](/webhook/receiving#instrumentation) for the delivery lifecycle these events narrate.
+Use `:webhook_retrying` to count retries that the queue sees as separate jobs. `:webhook_fenced` means a worker lost its lease before updating the delivery. Each recovery or pruning run reports totals through `:webhook_recovered` or `:webhook_pruned`.
+
+[Webhook notifications](/webhook/receiving#instrumentation) omit the request body, headers, payload and props. The actor includes only type and ID. Exception messages may still contain private data.
 
 ## Emitting your own notifications
 
@@ -91,9 +91,9 @@ Webhook payloads live in the same safety tier as the kiosk events, with an extra
 Dex::Instrumentation.notify(:cache_hit, key: "user:42", source: "redis")
 ```
 
-Any event name works. Subscribers use the same API whether listening to dexkit's built-in notifications or your own.
+You can subscribe to application events in the same way.
 
-When building a notification payload is itself expensive, guard it with `interested?`:
+Check `interested?` before building a costly payload.
 
 ```ruby
 if Dex::Instrumentation.interested?(:cache_hit, :cache_miss)
@@ -128,5 +128,3 @@ Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
     tags: ["class:#{payload[:class].name}", "outcome:#{outcome}"])
 end
 ```
-
-Tags by class and outcome. One line at subscribe time; every operation run gets a timing metric.

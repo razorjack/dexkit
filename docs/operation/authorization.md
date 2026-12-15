@@ -1,16 +1,14 @@
 ---
-description: Dex::Operation authorization – the authorize DSL, identity stack, executor-owned evaluator, policy bridges, scoped references, and async identity transport.
+description: "Dex::Operation checks the current principal's permissions before running guards. Configure policies, scoped references and identity in jobs."
 ---
 
 # Authorization
 
-Operations get called from more and more places: controllers with a session user, API endpoints with a key, AI agents and MCP servers with scoped grants, CLIs, jobs. Guards answer "can this run for these inputs?" – a business-feasibility question. Authorization answers a different one: "may *this caller* do this?"
+A support agent may be allowed to cancel only orders in their own region. Declare that policy on the operation so controllers, jobs and tools all run the same check. Use a [guard](/operation/guards) for a separate rule such as whether the order has shipped.
 
-dexkit does not decide what "admin" means or how your roles work. It provides the contract and the plumbing – *when* the question is asked, *what happens* on denial, and how identity crosses a queue – and wires it to a policy framework you already use (Pundit, Action Policy) or any object you write.
+## Identifying the caller
 
-## Identity: who is acting
-
-Identity is a trusted, fiber-local stack, installed with `Dex.with_actor`:
+Set the principal with `Dex.with_actor` in the fiber handling the request.
 
 ```ruby
 around_action { |_, blk| Dex.with_actor(current_user, &blk) }   # a human
@@ -18,7 +16,7 @@ Dex.with_actor(current_api_key) { dispatch_request }            # an API key
 Dex.with_actor(Dex.system("nightly_cleanup")) { purge_carts }   # a system actor
 ```
 
-Inside the block, `Dex.principal` is the live object you passed, and `Dex.actor` is its **canonical descriptor** – a deep-frozen, JSON-safe `{ type:, id:, ... }`:
+Inside the block, `Dex.principal` is the object you supplied. `Dex.actor` is a frozen description of that object that Dex can serialize.
 
 ```ruby
 Dex.with_actor(current_user) do
@@ -28,11 +26,11 @@ end
 Dex.principal     # => nil, outside the block
 ```
 
-`with_actor` nests – the innermost entry is the current authority. It mirrors the actor into any trace that starts inside it (see [Tracing](/operation/tracing)), and it pops on error. Passing `nil` raises.
+Nested blocks use the innermost principal. Dex includes the actor in new [traces](/operation/tracing) and restores the previous identity on exit, even after an exception. Passing `nil` raises.
 
 ### Deriving the descriptor
 
-For a named class with an `id`, the descriptor is derived automatically: the type is the ActiveSupport underscore of the class path (`Billing::ApiKey` → `"billing/api_key"`), the id is stringified. Anything else – anonymous classes, objects without `id`, hash actors, blank ids – must implement `to_dex_actor`:
+For a named class, Dex converts the class path to snake case (`Billing::ApiKey` becomes `"billing/api_key"`) and converts the ID to a string. Define `to_dex_actor` for objects without a usable class name or ID.
 
 ```ruby
 class ServiceAccount
@@ -40,7 +38,7 @@ class ServiceAccount
 end
 ```
 
-`to_dex_actor` must return a Hash with at least a non-blank `:type`; its values are validated JSON-safe. Hash actors work directly:
+Return a hash with a nonblank `:type` and JSON-compatible values from `to_dex_actor`. You can also pass a hash directly.
 
 ```ruby
 Dex.with_actor({ type: :agent, id: "bot-7", model: "sonnet" }) do
@@ -48,7 +46,7 @@ Dex.with_actor({ type: :agent, id: "bot-7", model: "sonnet" }) do
 end
 ```
 
-Extra metadata merges in but can never override the derived `:type` / `:id` (an attempt raises), and is strict-validated:
+Dex checks any extra fields with `Dex::Wire::Strict`. Attempting to override the derived `type` or `id` raises an error.
 
 ```ruby
 Dex.with_actor(admin, on_behalf_of: customer.id)   # impersonation metadata
@@ -58,9 +56,9 @@ Dex.with_actor(admin, on_behalf_of: customer.id)   # impersonation metadata
 
 ### Reduced identity
 
-"JSON-safe" is not "safe to log". `extra` and `to_dex_actor` output can carry emails or tokens. Only the **reduced identity** `{ type, id }` enters `Dex::NotAuthorized`, async identity envelopes, and denial/dispatch instrumentation. The full descriptor exists only in trace history and any audit sink you configure explicitly.
+Extra fields can contain email addresses or tokens. Dex uses only `type` and `id` in `Dex::NotAuthorized`, queued identity data and denial or dispatch notifications. A trace can still contain the full descriptor. Review those fields before logging traces.
 
-Operations read identity through private `principal` / `actor` readers (both are reserved prop names):
+Inside an operation, read the current identity with `principal` and `actor`. Both names are reserved.
 
 ```ruby
 class Payroll::Export < Dex::Operation
@@ -73,17 +71,15 @@ class Payroll::Export < Dex::Operation
 end
 ```
 
-## Stances
+## Authorization settings {#stances}
 
-Every operation has an authorization stance, read via `.authorization`:
+Call `.authorization` to inspect the effective setting.
 
-| Stance | Meaning |
+| Setting | Meaning |
 |---|---|
-| `:undeclared` | No `authorize` declaration. Internal `.call` works; kiosks refuse to expose it; preflight returns false. |
-| `:protected` | Declarations present; the evaluator enforces them before the pipeline runs. |
-| `:open` | `authorize false` – explicitly ungated. |
-
-Secure at the boundary, unobtrusive inside: an undeclared operation still runs when you call it directly. It is only [kiosks](/tooling/kiosk) that refuse to expose a stanceless operation.
+| `:undeclared` | Direct calls run. A kiosk rejects the operation and `authorized?` returns false. |
+| `:protected` | Dex evaluates the declared checks before running the pipeline. |
+| `:open` | `authorize false` explicitly allows calls without a policy check. |
 
 ## The `authorize` DSL
 
@@ -91,7 +87,7 @@ Secure at the boundary, unobtrusive inside: an undeclared operation still runs w
 class Order::Cancel < Dex::Operation
   prop :order, _Ref(Order, scope: :authorized)
 
-  authorize subject: Order, to: :cancel     # targetless – gates visibility too
+  authorize subject: Order, to: :cancel     # class check for visibility
   authorize :order                          # record-level – OrderPolicy#cancel?
 
   def perform
@@ -104,17 +100,17 @@ end
 |---|---|
 | `authorize :order` | Record-level check on a prop. Action derived from the demodulized class name (`Order::Cancel` → `:cancel`). Skipped when the prop is `nil`. |
 | `authorize :order, to: :update, with: OrderPolicy, namespace: Admin` | Explicit action (`:update?` is normalized to `:update`) and policy/namespace selection. |
-| `authorize` | Targetless; `subject:` defaults to the operation class. |
-| `authorize subject: Order, to: :cancel` | Targetless with an explicit policy subject. A kiosk's `visible: :authorized` consumes this form. |
-| `authorize { principal.admin? }` | One unnamed block per class; must return exactly `true` / `false`. Calling `error!` / `success!` inside raises. |
+| `authorize` | Checks the operation class by default. |
+| `authorize subject: Order, to: :cancel` | Checks a subject without loading a record. A kiosk can use this for `visible: :authorized`. |
+| `authorize { principal&.admin? == true }` | One unnamed block per class; must return exactly `true` / `false`. Calling `error!` / `success!` inside raises. |
 | `authorize as: :staff_only do ... end` | A named block – required when a class declares more than one block. Names give blocks identity so subclasses can override them in place and `explain` can report them. |
-| `authorize false` | Clears every declaration so far; stance becomes `:open`. |
+| `authorize false` | Clears inherited and earlier checks and sets `:open`. |
 
-Declarations are frozen, appended in order, and inherited parent-first. Same-class duplicates (same prop+action, a second unnamed block, a duplicate block name) raise; a child may redeclare a prop check or named block to override it in place. Anonymous classes have no derivable action, so protected anonymous operations must pass `to:` explicitly.
+Dex freezes declarations and evaluates inherited checks first. A subclass can replace a prop check or a named block in place. Repeating a prop and action, a block name or an unnamed block in one class raises. Protected anonymous classes must specify `to:` because Dex cannot derive an action from the class name.
 
 ## The bridge
 
-A bridge turns a check into a decision. Configure one globally, or override it per hierarchy:
+A bridge adapts the check to your policy framework. Configure it for the application or override it on a base operation.
 
 ```ruby
 Dex.configure { |c| c.authorize_with = Dex::Authorize::Pundit.new }
@@ -124,69 +120,69 @@ class Admin::Operation < Dex::Operation
 end
 ```
 
-A bridge implements `allowed?(check)` returning exactly `true` or `false`, and optionally `scope(request)` for scoped references and kiosk queries. The `check` is a frozen `Dex::Authorize::Check` carrying the principal, operation, kind, action, target, subject, policy, namespace, a per-evaluation `policy_context` snapshot, prop, and annotations. Bridges consume the **principal**, never audit metadata.
+Implement `allowed?(check)` and return `true` or `false`. Implement `scope(request)` to support scoped references and kiosk queries. The frozen `Dex::Authorize::Check` includes the principal, operation, kind, action, target, subject, policy, namespace, policy context, prop and annotations. Use the principal to evaluate the policy.
 
-A non-boolean return, or any exception raised during evaluation, becomes a `Dex::Authorize::EvaluationError` – deliberately **not** a `Dex::Error` (which instance `call` would convert into a pattern-matchable `Err`) and **not** a `Dex::NotAuthorized`. Misconfiguration is an exception; denial is a denial; business errors are neither.
+Returning `false` denies the request. Returning a non-boolean or raising during evaluation produces `Dex::Authorize::EvaluationError`. This lets callers distinguish a broken policy from a refusal and from a business error.
 
 ### Bundled adapters
 
-`Dex::Authorize::Pundit` and `Dex::Authorize::ActionPolicy` ship with the gem (add the corresponding gem to your Gemfile). Each declares which optional check/request fields it honors and **rejects** unsupported ones rather than silently ignoring them:
+Dex includes adapters for Pundit and Action Policy. Add the policy gem you use to your Gemfile. Each adapter rejects options it doesn't support.
 
 | Adapter | Honors | Notes |
 |---|---|---|
 | `Pundit` | `with:` (explicit policy class) | No namespace or typed/named scope concept – passing `namespace:` / `scope_type:` / `scope_name:` raises. Scopes use `Policy::Scope.new(user, base).resolve`. |
 | `ActionPolicy` | `with:`, `namespace:`, `scope_type:`, `scope_name:` | The principal enters the policy as the reserved `:user` context key. Native named/typed relation scopes are supported. |
 
-Any object implementing `allowed?(check)` (and optionally `scope(request)`, `capabilities`, `reserved_context_key`) is a valid bridge; the adapters are just two of them.
+Custom bridges can also declare `capabilities` and `reserved_context_key`.
 
 ### Policy context
 
-`config.authorization_context` supplies extra context to every check, snapshotted **once per evaluation** (so every check in one operation sees the same context) and validated as a Hash:
+The function in `config.authorization_context` must return a hash. Dex takes one snapshot per evaluation so all checks see the same context.
 
 ```ruby
 config.authorization_context = -> { { tenant: Current.tenant, region: Current.region } }
 ```
 
-The snapshot is an immutable copy – it never freezes the objects your provider owns. Setting a key the adapter reserves for the principal (Action Policy's `:user`) raises.
+Dex copies and freezes the hash, array and string values. Other objects remain shared. Keys reserved for the principal, such as Action Policy's `:user`, raise an error.
 
-## The evaluator, executor-owned
+## When checks run
 
-Authorization is **not** a pipeline layer. The pipeline is a user-composable continuation chain (`use MyLayer, at: :outer` legally wraps everything), so anything composed into it is not a security boundary. The `Dex::Authorize::Evaluator` runs in the executor, before the pipeline:
+Dex checks permission before entering the operation pipeline. Even a custom layer added with `at: :outer` runs after authorization.
 
 ```
 authorize evaluator  →  [ Trace → Result → Guard → Transaction → Rescue → Callback → perform ]
       (executor)                          (user-composable pipeline)
 ```
 
-There is no entry to remove, reorder, shadow, or wrap; a custom layer can never precede it. The evaluator runs before guards (403 before 422) and outside any transaction. A `nil` principal is **not** a pass – the bridge or block sees `nil` and decides. Fail closed.
+If no principal is set, the policy receives `nil`. Decide explicitly whether anonymous callers may proceed.
 
 ## `Dex::NotAuthorized`
 
-Denial raises `Dex::NotAuthorized` from both `call` and `call!` – it never becomes an `Err`:
+Both `call` and `call!` raise `Dex::NotAuthorized` on denial.
 
 ```ruby
 Order::Cancel.call(order: 7)     # raises Dex::NotAuthorized, not an Err
 ```
 
-It is a `StandardError` carrying `operation` (class-name String), `action`, `actor_descriptor` (reduced `{ type, id }`), and `target_descriptor` (class name plus an optional id – targets are never assumed to have one). `rescue_from` can never convert it (`handler_for` rejects it before ancestor matching, and declaring `rescue_from Dex::NotAuthorized` raises at declaration). Handle denial at the boundary – a controller `rescue_from`, a [kiosk](/tooling/kiosk), or a worker – not inside the operation.
+The exception includes `operation` (class name), `action`, `actor_descriptor` (type and ID) and `target_descriptor` (class name and optional ID). The operation's `rescue_from` cannot convert it to a business error. Handle it in the controller, [kiosk](/tooling/kiosk) or worker.
 
 ## Preflight
 
-Preflight answers "would this run?" without running it:
+Check whether the current principal can run the operation without calling `perform`.
 
 ```ruby
-Order::Cancel.authorized?(order: 7)   # stance + bridge/block result (undeclared => false)
-Order::Cancel.executable?(order: 7)   # declared stance AND authorized AND guards pass
+Order::Cancel.authorized?(order: 7)   # permission checks
+Order::Cancel.executable?(order: 7)   # permissions and guards
 Order::Cancel.explain(order: 7)       # full introspection, incl. an :authorization section
 ```
 
-`authorized?` returns `false` for `:undeclared` operations – preflight never blesses a stanceless operation, even though direct internal `.call` of one still works. `explain` reports the stance, declarations (including block names), and per-check results, sharing one instance and one evaluation with `executable?`.
+`authorized?` returns false for undeclared operations, even though a direct call can run. [`explain`](/operation/explain) includes declarations and individual check results.
 
-Preflight evaluates the records execution would load. [Scoped references](#scoped-references) are re-resolved under the current principal, so passing an already-loaded record gives the same answer as passing its ID – an in-memory copy is never consulted. A scoped ref that doesn't resolve makes `authorized?` and `executable?` return `false`, on `:open` operations too.
+These checks resolve [scoped references](#scoped-references) again under the current principal, even if you supply a loaded record. If the record is unavailable, `authorized?` and `executable?` return false, including for open operations.
 
 ## Scoped references
 
-`_Ref(Model, scope: :authorized)` resolves an id through the principal's authorized scope instead of a global `Model.find`:
+Use `_Ref(Model, scope: :authorized)` to look up IDs through the current principal's scope.
 
 ```ruby
 class Invoice::Show < Dex::Operation
@@ -195,15 +191,13 @@ class Invoice::Show < Dex::Operation
 end
 ```
 
-Resolution intersects `bridge.scope(request)` with the model's relation, then finds the id. **Unauthorized and nonexistent ids are the identical public not-found** – both raise the internal `Dex::Authorize::ScopedRefNotFound`, so a caller can never use the ref as an existence oracle. `to:`, `with:`, `namespace:`, `scope_name:`, and `scope_type:` pass through to the scope request (adapter capability-checked).
+Dex finds the ID in the intersection of the model relation and `bridge.scope(request)`. Missing and inaccessible records both raise `Dex::Authorize::ScopedRefNotFound`. The operation's `rescue_from` cannot convert that failure. Dex checks adapter support for `to:`, `with:`, `namespace:`, `scope_name:` and `scope_type:`.
 
-Scoped refs are re-resolved **at call time**: the evaluator reloads by the recorded source id under the *current* principal and replaces the prop value. An instance built under actor A – possibly mutated in memory – is never the object `perform` sees under actor B. Custom coercion blocks on a scoped ref are rejected (they would bypass scoping), unsaved instances and nil ids fail prescriptively, and `scope:` is Operation-only (Event/Query props raise).
-
-Like `ScopedRefNotFound`, a scoped-ref revocation is a denial, not a business error – `rescue_from` cannot convert it.
+At call time, Dex reloads the record by its original ID under the current principal. Unsaved changes to an earlier instance don't carry over. A scoped reference requires a saved record with an ID and disallows custom coercion. Only operations support `scope:` on `_Ref`.
 
 ### Scoped refs under lock
 
-`_Ref(Model, scope: :authorized, lock: true)` reacquires the row **under lock** inside the transaction and re-runs the record checks there:
+With `_Ref(Model, scope: :authorized, lock: true)`, Dex locks the row in the transaction and repeats the record checks.
 
 ```
 evaluator → guards → transaction opens → scoped locked refs reacquired
@@ -211,11 +205,11 @@ via a fresh, intersect-scoped relation .lock.find(id), prop values replaced,
 record checks re-run under the lock → callbacks → perform
 ```
 
-The under-lock recheck can only tighten – it may deny after the evaluator passed, never authorize. Because the guarantee lives in the canonical `Layer::Transaction`, the executor validates it: `scope: :authorized, lock: true` requires the canonical transaction layer present and transactions enabled. `transaction false`, `pipeline.remove(:transaction)`, or a same-name replacement layer on such an operation raises at call – a security property never silently disappears.
+A check under lock can still deny an operation that passed the earlier checks. This requires the built-in transaction layer. Disabling transactions, removing that layer or replacing it with another layer under the same name causes the call to raise.
 
-## Async: identity across the queue
+## Identity in background jobs
 
-Identity crosses a queue only as lookup data in a versioned envelope, and every envelope is re-resolved on the other side. Enable transport by configuring the codec:
+Configure a loader so the worker can find the current principal from the queued type and ID.
 
 ```ruby
 config.principal_loader = ->(descriptor) {
@@ -227,20 +221,21 @@ config.principal_loader = ->(descriptor) {
 }
 ```
 
-With a loader configured, `Op.async.call` attaches `identity: { v: 1, descriptor: { type:, id: } }` – reduced identity, lookup data, never claims. The worker restores trace history, resolves the principal through the loader, re-derives and verifies the descriptor, installs fresh authority, coerces params (scoped refs under that authority), and executes – where the evaluator runs again under current policy state.
+Dex sends `identity: { v: 1, descriptor: { type:, id: } }`. The worker restores trace history, loads the principal, checks that the descriptor matches and resolves scoped inputs under that identity. It evaluates the current policies when it runs the operation.
 
-- A loader `nil` return, or a re-derived-descriptor mismatch, is a **denial**.
-- A loader **exception** is an infrastructure failure – retryable. Revocation and an outage are different events.
-- With no loader configured, no envelope is attached; nested protected operations fail closed, and enqueuing a top-level `:protected` operation raises at enqueue.
-- Denials are discarded, never retried. A ticketed async denial produces a `denied` ticket whose `outcome` / `wait` / `wait!` raise the reconstructed `Dex::NotAuthorized` (see [Async](/operation/async)).
+- If the loader returns `nil` or the descriptor differs, Dex denies the call. A loader exception can trigger a retry.
+
+- Without a loader, Dex omits identity from the job. Enqueueing a protected operation directly raises. Don't assume a nested operation has the original caller's identity.
+
+- Dex discards denied jobs without retrying. For a [stored ticket](/operation/async), `outcome`, `wait` and `wait!` raise the reconstructed `Dex::NotAuthorized`.
 
 ## Wire
 
-The raw [wire codec](/tooling/wire-format) treats denial as its own status: `Dex::Wire.execute` catches `Dex::NotAuthorized` and emits `status: "denied"` with the reduced descriptor fields; `Wire.decode` reconstructs and raises it. A [kiosk](/tooling/kiosk) is different by design – it scrubs denial into `Err(:not_authorized)`, so encoding a kiosk result yields a normal `status: "error", code: "not_authorized"`. There is no `Dex::Denied` result class.
+[`Dex::Wire.execute`](/tooling/wire-format) encodes denial with `status: "denied"` and reduced descriptors. `Wire.decode` raises the reconstructed exception. A [kiosk](/tooling/kiosk) returns `Err(:not_authorized)`, which encodes as `status: "error", code: "not_authorized"`.
 
 ## Testing
 
-Install explicit principals with `Dex.with_actor`; there is no bridge-stubbing helper.
+Set the principal in each test with `Dex.with_actor`.
 
 ```ruby
 def test_owner_may_cancel
@@ -256,4 +251,4 @@ def test_stranger_denied
 end
 ```
 
-`assert_operation_denied` accepts a class and props (or a block) and asserts a `Dex::NotAuthorized`; `assert_operation_authorized` asserts the operation is authorized for the current principal.
+`assert_operation_denied` accepts a class and props or a block. It checks for `Dex::NotAuthorized`. Use `assert_operation_authorized` to check that the policy allows a call.

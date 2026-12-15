@@ -1,21 +1,12 @@
 ---
-description: Dex::Operation recipe – claim a scoped key before running and replay the original success or business error until expiry.
+description: "Dex::Operation example stores a result under a unique key and replays it on later calls. Handle concurrent attempts, stale claims and expiry."
 ---
 
 # Idempotency
 
-## What it does
+If a client retries a payment after a timeout, it may need the first result even if the order is now paid. This layer saves the result under an application key. A repeat call with the same key can return that result before checking the current order status.
 
-The first call claims a key and stores its success or business error, including a guard rejection. A repeat call replays that outcome before guards run. If another call still holds the key, the layer raises `InProgress`. An unhandled exception releases the claim so a retry can run again.
-
-The layer uses `capture_outcome` to record what happened and `replay_outcome` to reconstruct the result. A process exit or a failed write can leave a claim pending. See [Limits](#limits) before using this for external side effects.
-
-## When to reach for it
-
-- Webhook handlers that can be delivered more than once – payment provider callbacks, partner notifications.
-- HTTP endpoints with retry-safe semantics – clients resending the same `Idempotency-Key` header.
-- Scheduled work where two workers might pick up the same task.
-- Background jobs retried by the job framework – a retry after a stored success or business error replays it instead of running again.
+Use the same key for retries of one request. A process exit or a failed write can leave a claim pending. Review the [limits](#limits) before using this for external payments.
 
 ## How it works
 
@@ -27,7 +18,7 @@ The layer uses `capture_outcome` to record what happened and `replay_outcome` to
 
 ## The schema
 
-One table, one row per idempotency key:
+The unique index allows one row per key.
 
 <!-- recipe: schema -->
 ```ruby
@@ -156,7 +147,7 @@ module Layers
 end
 ```
 
-`replay_outcome` handles both finished states: it returns the decoded result for `completed` rows (type-coerced via the operation's `success` type) and raises the reconstructed `Dex::Error` for `error` rows, which `.call` turns into the same `Err` the first caller got.
+`replay_outcome` decodes a completed result or raises a reconstructed `Dex::Error`. Handle `pending` separately.
 
 ## DSL usage
 
@@ -186,7 +177,7 @@ class Payment::Capture < Operation
 end
 ```
 
-Calling twice with the same args returns the payment from the first call. The second call does not fail the `already_paid` guard, because the layer replays before the guards run:
+A second call with the same key returns the stored payment before the `:already_paid` guard runs.
 
 <!-- example: Application-specific payment and order -->
 ```ruby
@@ -198,7 +189,7 @@ first.value == second.value  # => true (same payment, reloaded by ID)
 
 ### Custom key block
 
-`once` also accepts a block for full control over the key. It runs in the operation's context and must return a non-blank String; the layer prefixes it with the class name:
+Use a block to derive a custom key from the operation's inputs or metadata.
 
 <!-- example: Alternative key declaration -->
 ```ruby
@@ -215,18 +206,13 @@ end
 
 ## Pipeline position
 
-Place the layer with `after: :trace`, directly outside `:result`:
+Register the layer with `after: :trace`. Dex checks permission on every call, including replays, and assigns each call a trace frame.
 
-- **Before `:guard`** – a repeat call replays the original outcome even after the state the guards check has changed. Placed below the guards, the second `Payment::Capture` call above would fail `already_paid` instead of returning the payment.
-- **Outside `:result`** – the layer stores a success only after the `success` type check passed, and it sees guard failures, `error!`, and `rescue_from` conversions as business errors to replay.
-- **Outside `:transaction`** – the claim is committed before `perform` runs, and the outcome is stored after the operation's transaction commits or rolls back.
-- **Inside `:trace`** – a replayed call still gets a trace frame.
-
-Authorization is not a pipeline layer; it runs before the pipeline on every call, replays included.
+A replay can then return the stored payment before the `:already_paid` guard runs. For a new call the layer sees the outcome after the transaction ends and the result layer checks the return type. It records guard failures and mapped exceptions as business errors.
 
 ## Testing
 
-Keys include the class name, so test operations need names – nest them in the test class:
+Give test operations names because the class name is part of the key.
 
 <!-- recipe: test -->
 ```ruby
@@ -278,11 +264,11 @@ end
 - **Every business error is replayed.** That includes transient codes such as `:lock_timeout` from a layer inside this one. Put such layers outside the idempotency layer, or delete the row in `finish` for codes you want to retry.
 - **Stale claims need reconciliation.** If the process exits after claiming or `finish` fails to persist the outcome, a row can stay `pending`. Observer failures are logged through `Dex.warn`. Check that the worker has stopped and whether its work committed before releasing a claim. Deleting a row on age alone can let a second worker repeat the work.
 - **Retries can repeat committed work.** For example, an exception in `after_commit` can release the claim after the database write succeeded. Pass a stable idempotency key to external providers and enforce uniqueness for local writes where needed. A fresh call gets a new `ctx.id`, so that ID cannot deduplicate separate calls.
-- **Ambient transactions.** When the operation runs inside a transaction it doesn't own, the claim row is part of that transaction: other connections can't see it until commit (PostgreSQL makes a concurrent claim wait on the unique index), and a rollback removes the claim and the stored outcome together. Call idempotent operations outside transactions where possible.
-- **Expiry is per key, at claim time.** `expires_in:` is measured from when the outcome was stored (`updated_at`). Expired rows are deleted lazily, by the next call with that key; prune old rows separately if the table grows.
+- **Enclosing transactions.** If the caller has a transaction open, other connections cannot see the claim until it commits. A competing PostgreSQL insert can wait on the unique index. Rolling back the outer transaction removes both the claim and the stored outcome.
+- **Expiry.** Dex measures `expires_in:` from `updated_at` when the next call tries to claim that key. Prune unused rows separately.
 
-## Variations / notes
+## Choosing a key and retry policy
 
 - **Key strategies** – `once :prop1, :prop2` builds a namespaced key via `Dex::Id.scope_key` from the props' serialized values. A block gives you full control – `once { meta[:idempotency_key] }` picks up `op.meta(idempotency_key: "wh-123")`.
-- **Ticket vs idempotency** – don't confuse this with [async ticket tracking](/operation/async). Tickets persist every async execution for status polling. Idempotency persists keyed executions to deduplicate repeats. They solve different problems; they can coexist.
+- **Async tickets** track the status of one queued call. Two jobs can have separate [tickets](/operation/async) and share an idempotency key.
 - **In-flight duplicates** – configure the job framework to retry `InProgress` with backoff. In a controller, rescue it and answer `409 Conflict`.

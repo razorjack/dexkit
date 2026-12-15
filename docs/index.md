@@ -1,11 +1,11 @@
 ---
-description: "A Ruby toolkit for structuring Rails business logic — typed operations, domain events, form objects, and query builders with contracts that enforce themselves."
+description: "Write Rails service objects with typed inputs, handle events and webhooks, build queries and validate forms with dexkit."
 layout: home
 
 hero:
   name: dexkit
-  text: Typed patterns for Rails, crafted for DX
-  tagline: "Operations, events, forms, and queries – four base classes with contracts that enforce themselves. Equip to roll with advantage."
+  text: Service objects for Rails
+  tagline: "Declare what an operation accepts and what it returns. Use the same Ruby class from a controller, a background job or a webhook."
   actions:
     - theme: brand
       text: Get Started
@@ -16,35 +16,35 @@ hero:
 
 features:
   - title: Dex::Operation
-    details: Encapsulate a business action with typed inputs and structured errors. Transactions, callbacks, async, and tracing are built into the pipeline.
+    details: Run a business action in a transaction and handle expected errors by name.
     link: /operation/
-    linkText: Learn more
+    linkText: Read the guide
+  - title: Dex::Func
+    details: Calculate a price or check eligibility with typed inputs and a return value.
+    link: /func/
+    linkText: Read the guide
   - title: Dex::Event
-    details: Publish typed, immutable domain events and react with handler classes. Async dispatch, retries, causality tracing, and persistence are built in.
+    details: Publish an event once and let each subscriber choose whether to run inline or in a job.
     link: /event/
-    linkText: Learn more
+    linkText: Read the guide
   - title: Dex::Query
-    details: Declare filters and sorts for ActiveRecord and Mongoid scopes. Params coercion, scope composition, and Rails form binding included.
+    details: Define the filters and sort orders available to a search form or API.
     link: /query/
-    linkText: Learn more
+    linkText: Read the guide
   - title: Dex::Form
-    details: Define form objects with typed fields, validation, and nested forms. Works with Rails form builders and exports to JSON Schema.
+    details: Validate fields from several models in one Rails form and show errors beside each field.
     link: /form/
-    linkText: Learn more
-  - title: Testing built in
-    details: Minitest helpers for operations and events — assertions, stubs, spies, and a global activity log for verifying what ran and why.
-    link: /operation/testing
-    linkText: See testing docs
-  - title: Registry & Export
-    details: Every operation, event, form, and query is auto-tracked in a registry. Export contracts as hashes or JSON Schema with a single rake task.
-    link: /tooling/registry
-    linkText: See export docs
-  - title: Guards & Explain
-    details: Declare preconditions as named guards and check "can this run?" from views and controllers. Explain runs a full preflight check with no side effects.
-    link: /operation/guards
-    linkText: See guards docs
-  - title: DX Meets AI
-    details: Typed, consistent patterns that AI coding agents understand on first read. Turn operations into LLM-callable tools via ruby-llm.
-    link: /guide/ai
-    linkText: Learn more
+    linkText: Read the guide
+  - title: Dex::Webhook
+    details: Verify requests, identify duplicate deliveries and handle each provider event separately.
+    link: /webhook/
+    linkText: Read the guide
+  - title: Dex::Kiosk
+    details: Choose which operations and queries a caller can see and which data they can receive.
+    link: /tooling/kiosk
+    linkText: Read the guide
+  - title: Dex::Tool
+    details: Give a RubyLLM chat access to the tools available to the current user.
+    link: /tool/
+    linkText: Read the guide
 ---

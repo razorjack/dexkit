@@ -1,14 +1,14 @@
 ---
-description: Dex::Query testing — test filters and sorts with plain Minitest against a real database. No special helpers needed.
+description: "Dex::Query tests check returned records, sort order, scope restrictions and parameter conversions using Active Record or Mongoid."
 ---
 
 # Testing
 
-Queries return standard ActiveRecord relations or Mongoid criteria, so testing is plain Minitest – no special helpers needed.
+Test a query by comparing the returned records with the records you expect. Use the same database as your application for filters that rely on database-specific behavior.
 
 ## Setup
 
-Queries need a database-backed scope. In tests, an in-memory SQLite database works well for ActiveRecord:
+An in-memory SQLite database works for these Active Record examples.
 
 ```ruby
 class EmployeeQueryTest < Minitest::Test
@@ -25,7 +25,7 @@ class EmployeeQueryTest < Minitest::Test
 end
 ```
 
-Mongoid queries work the same way once your Mongoid test database is configured:
+For Mongoid, configure a test database and create the same records.
 
 ```ruby
 class EmployeeQueryTest < Minitest::Test
@@ -36,7 +36,7 @@ class EmployeeQueryTest < Minitest::Test
 end
 ```
 
-The assertions below are identical for either backend. The only difference is the return type: `ActiveRecord::Relation` for ActiveRecord, `Mongoid::Criteria` for Mongoid.
+The assertions work with both Active Record relations and Mongoid criteria.
 
 ## Testing filters
 

@@ -1,14 +1,14 @@
 ---
-description: Dex::Form conventions — patterns for loading forms from records, saving through operations, and keeping controllers thin.
+description: "Dex::Form leaves persistence to the application. Define .for to load initial values and save to update a record or call an operation."
 ---
 
 # Conventions
 
-`Dex::Form` handles data holding, normalization, and validation. Persistence and record mapping are your responsibility – the form doesn't know (or care) how your data gets saved. These are the recommended patterns.
+This page uses two application methods. `.for` builds a form from a record, and `save` validates the form and writes the changes. Define them on the forms that need them.
 
 ## .for – loading from a record
 
-Define a class method that maps record attributes to form attributes and binds the record:
+Copy the editable attributes into the form, then bind the record.
 
 ```ruby
 class Employee::Form < Dex::Form
@@ -27,11 +27,11 @@ end
 @form = Employee::Form.for(@employee)
 ```
 
-`with_record` sets `persisted?` to true and gives the uniqueness validator a record to exclude.
+`with_record` delegates `persisted?` to the bound record and lets the uniqueness validator exclude it.
 
 ### Multi-model forms
 
-This is where form objects really shine. When a single form spans multiple models, `.for` maps each model's data into the flat form structure:
+When a form edits several records, `.for` can collect fields from each of them.
 
 ```ruby
 class Employee::OnboardingForm < Dex::Form
@@ -42,7 +42,7 @@ class Employee::OnboardingForm < Dex::Form
   field :position, :string
   field :start_date, :date
 
-  normalizes :email, with: -> { it&.strip&.downcase.presence }
+  normalizes :email, with: ->(value) { value&.strip&.downcase.presence }
 
   validates :email, uniqueness: { model: Employee }
 
@@ -82,7 +82,7 @@ end
 
 ## #save – persisting with an Operation
 
-The `save` method validates the form and delegates persistence to whatever makes sense for your app. The cleanest pattern uses a `Dex::Operation`:
+Return early if validation fails. Delegate a change that spans several records to an operation.
 
 ```ruby
 class Employee::OnboardingForm < Dex::Form
@@ -110,7 +110,7 @@ class Employee::OnboardingForm < Dex::Form
 end
 ```
 
-The Operation handles all the multi-model persistence – creating or updating Employee, Department, and Position inside a transaction:
+The operation can update the employee and related records in one transaction.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -144,7 +144,7 @@ end
 
 ### Simple persistence
 
-For single-model forms, you can skip the Operation:
+A form that edits one record can write it directly.
 
 ```ruby
 def save
@@ -157,7 +157,7 @@ end
 
 ## Controller pattern
 
-No `permit` needed – the form's field declarations are the whitelist. Just `require` the top-level key:
+The form accepts the submitted parameter group. Bind the record separately for updates.
 
 ```ruby
 class EmployeesController < ApplicationController
@@ -194,7 +194,7 @@ end
 
 ## Testing
 
-Forms are standard ActiveModel objects. Test them with plain Minitest – no special helpers needed:
+Test the submitted values, validation errors and saved records with Minitest.
 
 ```ruby
 class EmployeeOnboardingFormTest < Minitest::Test

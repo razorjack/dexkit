@@ -1,10 +1,10 @@
 ---
-description: Dex::Query filtering — built-in strategies for common patterns like equals, contains, and range, plus custom filter blocks.
+description: "Dex::Query filters apply conditions to a scope. Match one or several columns, or write a custom filter block."
 ---
 
 # Filtering
 
-Filters connect props to query conditions. Each filter references a prop by name and applies a strategy (or a custom block) to narrow the scope.
+Each filter uses the value of a declared prop. For example, a `name` filter can require an exact match or look for a substring.
 
 ## Built-in strategies
 
@@ -22,13 +22,11 @@ Filters connect props to query conditions. Each filter references a prop by name
 | `:in` | `IN (values)` | `filter :roles, :in, column: :role` |
 | `:not_in` | `NOT IN (values)` | `filter :excluded, :not_in, column: :role` |
 
-String strategies (`:contains`, `:starts_with`, `:ends_with`) are case-insensitive. Wildcards in user input are auto-sanitized – no manual escaping needed.
-
-The adapter is auto-detected from the scope: ActiveRecord uses Arel `matches` (LIKE), Mongoid uses case-insensitive regex. Mongoid association scopes/proxies are normalized to `Mongoid::Criteria`, so scopes like `current_user.posts` work with built-in filters too.
+The string strategies escape wildcard characters in the input. Active Record uses Arel's `matches`, so case sensitivity depends on the database and collation. Mongoid uses a case-insensitive regular expression.
 
 ## Column mapping
 
-When the prop name doesn't match the database column, use `column:`:
+Use `column:` when the prop and column have different names.
 
 ```ruby
 class Order::Query < Dex::Query
@@ -42,11 +40,11 @@ class Order::Query < Dex::Query
 end
 ```
 
-Multiple filters can target the same column – they compose as AND conditions.
+Separate filters on the same column must all match.
 
 ## Multiple columns (OR)
 
-To match one value across several columns – a search box that hits name, email, and nickname, or an id that lives in either of two foreign keys – use `columns:`:
+Use `columns:` to search several columns with one field.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -57,20 +55,20 @@ class Employee::Query < Dex::Query
 end
 ```
 
-`Employee::Query.call(q: "ali")` generates `name ILIKE '%ali%' OR email ILIKE '%ali%' OR nickname ILIKE '%ali%'`. The filter owns the per-column wildcard sanitization and the OR composition – Arel `.or` on ActiveRecord, `any_of` on Mongoid – so the same declaration works on both backends.
+`Employee::Query.call(q: "ali")` matches an employee if the name, email or nickname contains `ali`. Dex combines the comparisons with OR using Arel in Active Record and `any_of` in Mongoid.
 
-It works with any positive-match strategy:
+The same option works for equality and membership.
 
 ```ruby
 filter :owner, :eq, columns: [:owner_id, :delegate_id]
 filter :ids,   :in, columns: [:primary_id, :secondary_id]
 ```
 
-Allowed strategies are `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt`, and `:lte`. The negation strategies `:not_eq` and `:not_in` are rejected with `columns:` – "not across columns" is ambiguous (neither matches vs not both), so spell those out with a [custom block](#custom-blocks). `columns:` can't be combined with `column:` or a block, and the value still nil-skips (and empty-`:in`-skips) exactly like a single-column filter.
+`columns:` accepts `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt` and `:lte`. For a negative condition, use a [block](#custom-blocks) to specify whether one or all columns must differ.
 
 ## Custom blocks
 
-For anything the built-in strategies can't express, use a block. The block receives the current scope and the prop value, and runs in instance context – other props are accessible inside it:
+A block receives the current scope and can read the query's props. Return the updated scope.
 
 ```ruby
 prop? :search, String
@@ -86,16 +84,14 @@ Built-in strategies sanitize LIKE wildcards automatically. Block filters don't �
 
 ## Nil skipping
 
-Optional props (`prop?`) automatically skip their filter when the value is nil. No conditional logic needed. The check uses the prop as the current class declares it, so a subclass that makes an inherited prop optional also makes the inherited filter optional:
+Dex skips the filter for an optional prop whose value is `nil`.
 
 ```ruby
 prop? :status, String
 filter :status              # skipped entirely when status is nil
 ```
 
-`:in` and `:not_in` also skip when the value is an empty array – querying `WHERE role IN ()` is never useful.
-
-Block filters skip on `nil` too, but not on an empty collection – the block owns its logic, so an empty array still runs it. When a block reads an array prop, guard it yourself:
+`:in` and `:not_in` also skip empty arrays. An empty selection leaves the search unrestricted by that field. Custom blocks still receive empty collections, so you can choose whether to match all records or none.
 
 ```ruby
 filter(:tags) do |scope, values|
@@ -106,7 +102,7 @@ end
 
 ## Block filters returning nil
 
-If a block filter returns `nil`, the scope is preserved unchanged. This is useful for conditional logic inside the block:
+A filter block that returns `nil` leaves the current scope unchanged.
 
 ```ruby
 filter(:search) do |scope, value|
@@ -116,7 +112,7 @@ end
 
 ## Validation rules
 
-Filters are validated at class definition time:
+Dex checks each declaration when the class loads.
 
 - Filter names and `column:` must be non-blank Symbols or Strings
 - Every filter must reference a declared prop with the same name

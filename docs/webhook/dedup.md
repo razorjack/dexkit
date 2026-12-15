@@ -1,14 +1,14 @@
 ---
-description: "Dex::Webhook deduplication – the leased, fenced claim protocol on the WebhookDelivery store, plus recovery, pruning, and retention."
+description: "Dex::Webhook uses a delivery key to recognize duplicates. Configure a store, recover interrupted work and set retention periods."
 ---
 
-# Delivery Deduplication
+# Delivery deduplication
 
-Providers deliver at-least-once – duplicates are documented behavior, and a *when*, not an *if*. Stripe retries for days; Shopify retries eight times; a network blip mid-response redelivers immediately. Deduplication is the most important delivery guarantee a webhook endpoint has, which is why dexkit refuses to let it be silently absent.
+If a sender misses your response, the same request may arrive again. Give Dex a stable identifier that stays the same across attempts.
 
-## The required stance
+## Choosing a delivery key
 
-Every endpoint owner must declare a dedup stance, like `verify`:
+Declare `dedup` on the endpoint. Use the provider's delivery ID, or `dedup false` to process each request independently.
 
 ```ruby
 class StripeWebhook < Dex::Webhook
@@ -16,15 +16,15 @@ class StripeWebhook < Dex::Webhook
 end
 
 class Acme::UsageReported < Dex::Webhook
-  dedup false               # explicit, greppable opt-out
+  dedup false
 end
 ```
 
-The block is evaluated on the [request contract](/webhook/verification#the-request-contract). A nil or blank dedup key is `:malformed` – never a shared `""` key silently collapsing all deliveries into one. `dedup { }` requires a configured `webhook_store` and raises at mount otherwise, pointing at the generator.
+A blank or missing key produces `:malformed` (422). Dex combines the key with `source` and hashes the pair with SHA-256. The store keeps the original provider ID in `external_id` for lookups.
 
 ## The WebhookDelivery store
 
-Dedup is backed by a single store model – one row per delivery – configured via:
+Both `dedup { ... }` and `mode :async` require a store. The [generator](/webhook/#quick-start) creates an Active Record or Mongoid model and configures it for you.
 
 ```ruby
 Dex.configure do |config|
@@ -32,48 +32,37 @@ Dex.configure do |config|
 end
 ```
 
-`bin/rails generate dex:webhook <provider>` creates the migration and model on its first run (ActiveRecord or Mongoid, detected from your app). The store protocol ships with a conformance suite, and both adapters prove the same races and transitions against it – claim atomicity, lease takeover, fencing – so the guarantees on this page hold identically on either ORM.
+## Concurrent requests
 
-The claim key is a bounded SHA-256 digest of `source` plus the dedup value (provider IDs are unbounded foreign strings). The raw provider delivery ID is stored alongside in `external_id` for lookups and support.
+Dex tries to claim the delivery in one database operation. The claim reserves the work for a limited time, called a lease. The default lease is 300 seconds. A shared scheduler renews it during long jobs.
 
-## The claim protocol
+| Existing claim | What happens |
+| --- | --- |
+| Completed or discarded | Return 200 `:duplicate` and skip `perform`. |
+| Still active | Return 503 `:concurrent` with `Retry-After`. |
+| Expired | Take over the work and issue a new `whc_` token. |
 
-"Check then insert" cannot survive concurrent deliveries or crashes, and a claim without an expiry strands deliveries forever when a worker dies holding one. So dedup is a protocol of **leased, fenced claims**:
-
-```text
-claim (atomic, unique on key; issues claim_token + lease_until)
-  → processing (lease renewed while working / awaiting a retry)
-      → completed | discarded | failed (reclaimable) → abandoned
-  expired lease → atomic takeover (fresh whc_ token; old token fenced)
-```
-
-- **Claim** is an atomic unique insert-or-takeover. Winning it issues a `whc_...` fencing token and a lease (`lease_until = now + Dex.configuration.webhook_lease`, default 300 seconds).
-- **A key already `completed` or `discarded`** is a duplicate – answered 200, status `:duplicate`, and `perform` never runs.
-- **A live lease** means another delivery of the same key is in flight right now – answered 503 with a `Retry-After` header, status `:concurrent`. "Temporarily busy, come back" is the instruction, not 409's "resource conflict".
-- **An expired lease** is taken over atomically with a fresh fencing token. Every terminal transition (`complete`, `discard`, `fail`) is compare-and-swap on the caller's token – a stalled worker waking up after a takeover cannot overwrite the new owner's outcome. Its transition is dropped and instrumented as [`:webhook_fenced`](/webhook/receiving#instrumentation).
-- **A provider redelivery** that takes over an expired claim resets the attempt budget and refreshes the snapshot – a redelivery is a fresh delivery. Internal takeover by `recover` preserves attempts.
+The store checks the token before recording a result. If the original worker resumes after a takeover, its update is ignored and Dex emits `:webhook_fenced`. A provider redelivery that takes over refreshes the snapshot and retry budget. Internal recovery keeps the attempt count.
 
 ## Crash windows and recovery
 
-A persisted-but-abandoned delivery – a crash between claim and enqueue, a job lost after the 202, a worker death mid-run – is only durable if something re-drives it:
+Schedule `recover` to pick up expired leases and due retries. It enqueues background work again, reruns inline work and marks exhausted failures `abandoned`. Use `prune` to remove old records.
 
 ```ruby
 Dex::Webhook.recover   # => { reenqueued:, rerun:, abandoned:, skipped: }
 Dex::Webhook.prune     # => { completed:, abandoned: }
 ```
 
-`recover` is idempotent: it scans expired leases and failed rows with a due retry, re-enqueues async deliveries, re-runs inline ones, and marks failures past their retry budget `abandoned`. Scheduling policy is deliberately yours – cron it every minute, wire it to your supervisor, or run it after deploys.
-
-`prune` deletes terminal rows past retention: `completed`/`discarded` after `Dex.configuration.webhook_completed_retention` (default 30 days), `abandoned` after `webhook_abandoned_retention` (default 90 days). Failures that will never be redelivered must not accumulate forever – but must not vanish before someone can look at them either.
-
-Both ship as rake tasks:
+Both methods are available as Rake tasks.
 
 ```bash
 rake dex:webhooks:recover
 rake dex:webhooks:prune
 ```
 
-## Configuration
+## Retention
+
+By default, Dex keeps completed and discarded rows for 30 days and abandoned rows for 90 days. Once a row is gone, the same key can run again. Choose a retention period that covers the sender's retry window.
 
 ```ruby
 Dex.configure do |config|
@@ -84,11 +73,9 @@ Dex.configure do |config|
 end
 ```
 
-## What dedup is not
+## Repeated effects
 
-Delivery deduplication is **not** exactly-once side effects. A fenced-out worker may already have committed its side effects before losing the claim; a crash after `perform` but before the terminal transition means the next claim runs `perform` again. No delivery store can close that window – only your operations can.
-
-The honest contract: dedup removes the common case (provider redeliveries of an already-handled delivery); idempotent operations close the window dedup cannot. The canonical `perform` delegates to operations built for at-least-once execution – the [idempotency recipe](/operation/recipes/idempotency) exists for exactly this:
+A worker may commit an order update and exit before it records completion. A later attempt can call `perform` again. Make the underlying operation safe to repeat, for example by checking a unique payment ID.
 
 ```ruby
 def perform
@@ -97,9 +84,4 @@ def perform
 end
 ```
 
-## What's next
-
-- [Async](/webhook/async) – the claim doubles as the durability outbox for `mode :async`
-- [Dispositions](/webhook/dispositions) – how `discard!`/`fail!` land on the claim
-- [Idempotency recipe](/operation/recipes/idempotency) – run-once operations behind the webhook
-- [Overview](/webhook/) – the full picture
+See the [idempotency recipe](/operation/recipes/idempotency).

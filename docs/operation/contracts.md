@@ -1,14 +1,14 @@
 ---
-description: Dex::Operation contracts — introspect declared inputs, success types, error codes, and guards programmatically or as JSON Schema.
+description: "Dex::Operation.contract lists the declared inputs, return type, errors, guards and authorization rules. Export them or inspect them in Ruby."
 ---
 
 # Contracts
 
-Contracts let you declare and introspect an operation's interface – what it accepts, what it returns, and which errors it can raise.
+Use `contract` to inspect what an operation accepts and what callers can expect back. The contract is available without building an instance or running `perform`.
 
 ## Declaring a success type
 
-Use `success` to declare the expected return type. The return value of `perform` is validated at runtime:
+Declare the type of the value returned by `perform` or passed to `success!`.
 
 ```ruby
 class Employee::Find < Dex::Operation
@@ -26,13 +26,13 @@ end
 Employee::Find.new(employee_id: 1).call!  # => Employee instance (validated)
 ```
 
-Returning a mismatched type raises `ArgumentError` immediately. `nil` is validated too – if the declared type doesn't accept `nil`, returning `nil` raises. Declare `success _Nilable(String)` when `nil` is a valid result.
+Dex checks every return value, including `nil`. Use `success _Nilable(String)` if `nil` is valid. A type mismatch raises `ArgumentError`.
 
-One timing detail: the validation runs at the outer edge of the pipeline, after the transaction has committed. A success type violation means `perform` completed and its work persisted – the raise reports a broken declaration (or a wrong return value), it doesn't undo valid committed work. Treat it as a bug report about the contract, not a rollback mechanism.
+The check runs after the operation's own transaction ends. It cannot undo committed writes. Put any validation that must prevent a write inside the transaction.
 
 ## Declaring error codes
 
-Use `error` to declare which error codes the operation may raise:
+Declare the codes that callers can handle.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -68,7 +68,7 @@ end
 
 ## Introspecting with .contract
 
-Every operation exposes a `.contract` class method that returns a frozen `Contract` data object:
+The class method `contract` returns a frozen object.
 
 ```ruby
 Employee::Onboard.contract
@@ -82,7 +82,7 @@ Employee::Onboard.contract
 #      annotations={}>
 ```
 
-The contract fields:
+Read the fields directly when you need the Ruby types.
 
 | Field | Type | Description |
 |---|---|---|
@@ -98,7 +98,7 @@ See [Guards](/operation/guards) for details on declaring and introspecting guard
 
 ## Annotations
 
-`annotate` attaches class-level metadata to the operation – JSON-safe, deep-frozen, merged across inheritance (child keys override parent keys):
+Use `annotate` for class metadata that can be represented in JSON. Dex freezes the metadata and merges it with inherited annotations. A subclass can override individual keys.
 
 ```ruby
 class Order::Refund < Dex::Operation
@@ -113,7 +113,7 @@ Annotations flow into [authorization](/operation/authorization) checks and scope
 
 ## Pattern matching on contracts
 
-`Contract` is a `Data.define`, so it supports pattern matching and `to_h`:
+A contract supports pattern matching. Use `to_h` for its exported representation.
 
 ```ruby
 Employee::Onboard.contract => { params:, success:, errors:, guards: }
@@ -140,18 +140,11 @@ Employee::Onboard.contract.to_h
 # }
 ```
 
-`to_h` is the export shape, not the raw `Data` fields: types are serialized to
-strings, props carry `required:`, and it adds `name:`, `pipeline:`, and
-`settings:`. `success:` appears only when a success type is declared (as a
-string), and `guards:`, `error_definitions:`, and `annotations:` only when
-non-empty; `authorization:` always appears. For the raw values –
-`params` as live type objects, `success` as the type, `guards` as definition
-hashes – read the `Contract` fields directly (`contract.params`,
-`contract.success`, `contract.guards`).
+For export, `to_h` converts types to strings, marks required props and includes `name`, `pipeline`, `settings` and `authorization`. It includes `success` when declared and omits empty `guards`, `error_definitions` and `annotations`. Read `contract.params`, `contract.success` and `contract.guards` directly for the original Ruby objects.
 
 ## Inheritance
 
-Contracts inherit from parent classes. A child class's declared errors are merged with the parent's:
+A subclass inherits its parent's error codes and can add more.
 
 ```ruby
 class Operation < Dex::Operation
@@ -172,13 +165,4 @@ Employee::Onboard.contract.errors  # => [:unauthorized, :email_taken]
 
 Success types also inherit – a child class can override the parent's success type.
 
-## Use cases
-
-Contracts are useful for:
-
-- **Documentation** – describe intent at the class level, not just in comments
-- **Testing** – assert the contract without calling the operation by reading `MyOp.contract` directly in a test
-- **Tooling** – build admin panels, API docs, or monitoring dashboards from contract data
-- **Export** – serialize contracts as hashes or JSON Schema for external tools (see [Registry & Export](/tooling/registry))
-- **LLM integration** – turn operations and queries into LLM-callable tools (see [Tool](/tool/))
-- **Catching mistakes** – typos in error codes and wrong return types are caught at runtime
+See [Registry and export](/tooling/registry) for bulk export and [Kiosk](/tooling/kiosk) for selecting inputs and errors to share with external callers.

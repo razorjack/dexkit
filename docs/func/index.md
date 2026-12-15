@@ -1,14 +1,12 @@
 ---
-description: Dex::Func — typed computations without the side-effect machinery of Operation. Same props and errors, no transactions, callbacks, or async.
+description: "Dex::Func wraps a calculation in a Ruby class with typed inputs, a return type and named errors. Use the same calculation in a preview and an operation."
 ---
 
 # Dex::Func
 
-Computations. Same props, same error handling, same `call` convention
-as Operation – but without transactions, callbacks, or async. The
-minimal surface tells readers "this class computes a value."
+Use `Dex::Func` for a calculation that several callers need. Declare its inputs with `prop`, name the errors callers can handle and return the computed value from `perform`.
 
-## Basic anatomy
+## Defining a function
 
 ```ruby
 class Shipping::Estimate < Dex::Func
@@ -31,10 +29,6 @@ class Shipping::Estimate < Dex::Func
 end
 ```
 
-Declare typed inputs with `prop`, declare what can go wrong with
-`error`, implement `perform`. The return value of `perform` is the
-result.
-
 ## Calling a Func
 
 ```ruby
@@ -45,40 +39,16 @@ result = Shipping::Estimate.new(cart: cart, destination: "DE").call
 plan = Shipping::Estimate.new(cart: cart, destination: "DE").call!
 ```
 
-`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises
-`Dex::Error`. For one-off calls with no chaining, `.call(kwargs)` and
-`.call!(kwargs)` are class-level shortcuts – same convention as Operation.
+`call` returns `Ok` or `Err`. `call!` returns the value or raises `Dex::Error` for a business error. Both are available on the class and on instances. Unexpected exceptions propagate in either case.
 
-For string-keyed input (JSON payloads, queue messages, replay rows),
-`call_serialized` coerces values to the declared prop types and runs
-the func:
+For a JSON payload or a queue message, `call_serialized` converts input to the declared prop types before calling the function.
 
 ```ruby
 Shipping::Estimate.call_serialized("cart" => cart_hash, "destination" => "DE")
 # => Ok / Err
 ```
 
-## When to use Func vs Operation
-
-Operations do things – create records, send emails, charge cards.
-Funcs compute things – calculate prices, check eligibility, estimate
-shipping.
-
-The distinction matters. When you see `Dex::Func` in a codebase, the
-API surface tells you:
-
-- No transactions, no locks, no callbacks
-- No async dispatch
-- No `after_commit`, no `rescue_from`
-- Designed to be called from anywhere, as many times as needed
-
-If your class has a `transaction`, `after_commit`, `before`/`after`/`around`,
-or `async` – it's an Operation. If it takes inputs and returns a computed
-value, it's a Func.
-
-## What Func has
-
-Everything you need for typed computations:
+## Function API
 
 | Feature | Example |
 |---|---|
@@ -93,24 +63,11 @@ Everything you need for typed computations:
 | `description` | Human-readable description |
 | `contract` / `to_h` / `to_json_schema` | Introspection and export |
 
-## What Func does not have
-
-The whole point. Func strips away everything that implies side effects:
-
-- No `transaction` / `after_commit`
-- No `guard`
-- No `before` / `after` / `around` callbacks
-- No `rescue_from`
-- No `async` / tickets
-- No tracing
-- No `explain`
-- No pipeline customization (`use`)
-
-This isn't a limitation – it's the feature.
+Use an [operation](/operation/) when the work needs guards, callbacks, a transaction, `rescue_from`, tracing or async execution. A function has a fixed result layer. It rejects `use` and `meta`. Ruby still allows side effects in `perform`.
 
 ## Properties
 
-Same `prop` / `prop?` system as Operation, powered by Literal:
+Declare required inputs with `prop` and optional inputs with `prop?`.
 
 ```ruby
 class Order::PriceBreakdown < Dex::Func
@@ -129,13 +86,11 @@ class Order::PriceBreakdown < Dex::Func
 end
 ```
 
-All type constructors work: `_Ref`, `_Nilable`, `_Array`, `_Integer`,
-`_Union`. See [Properties & Types](/operation/properties) for the full
-reference.
+See [Properties and types](/operation/properties) for `_Ref`, `_Nilable`, `_Array`, `_Integer` and `_Union`.
 
 ## Error handling
 
-Declare error codes and halt with `error!`:
+Use `error!` to stop the calculation with a declared error.
 
 ```ruby
 class Leave::Balance < Dex::Func
@@ -164,7 +119,7 @@ class Leave::Balance < Dex::Func
 end
 ```
 
-Early return with `success!`:
+Use `success!` to return a value early.
 
 ```ruby
 class Employee::EligibilityCheck < Dex::Func
@@ -184,7 +139,7 @@ end
 
 ## Pattern matching
 
-`.call` returns `Ok` or `Err`, which pattern-matches cleanly:
+Match the result of `call` with `Ok` and `Err`. Outside a function or operation, include `Dex::Match` first.
 
 ```ruby
 case Shipping::Estimate.new(cart: cart, destination: "IR").call
@@ -197,8 +152,7 @@ in Err(code: :oversized)
 end
 ```
 
-`Ok` and `Err` are available without prefix inside Func bodies. In
-controllers, tests, or other classes, `include Dex::Match` first:
+In a controller, match each error that needs a different response.
 
 ```ruby
 class ShippingController < ApplicationController
@@ -218,11 +172,9 @@ class ShippingController < ApplicationController
 end
 ```
 
-## The tandem pattern
+## Using a function in an operation
 
-The real power of Func shows up when paired with Operation. **Func
-decides, Operation executes.** The computation is separated from the
-side effects, and each class does exactly one thing.
+A checkout page can show a shipping estimate before the customer places the order. The booking operation accepts the same `ShippingPlan` that the page displays.
 
 ```ruby
 class Shipping::Estimate < Dex::Func
@@ -260,7 +212,7 @@ class Shipping::Arrange < Dex::Operation
 end
 ```
 
-The caller composes them:
+If an invalid destination should stop the caller, use `call!`.
 
 ```ruby
 plan = Shipping::Estimate.new(
@@ -269,7 +221,7 @@ plan = Shipping::Estimate.new(
 Shipping::Arrange.new(plan: plan, order: order).call!
 ```
 
-Or pattern-match on the estimate for full control:
+To offer another shipping method, match the error code from `call`.
 
 ```ruby
 include Dex::Match
@@ -287,20 +239,9 @@ in Err(code: :oversized)
 end
 ```
 
-This pattern shines because:
-
-- **Func is trivially testable** – no database, no mocks, no setup.
-  Pass inputs, assert outputs
-- **Func is reusable** – show the estimate in a UI preview, use it in
-  a background recalculation job, feed it to an LLM tool
-- **Operation stays focused** – it receives a validated plan and
-  executes it. No decision logic cluttering the transaction
-- **Errors surface early** – the Func catches business rule violations
-  before any side effects happen
-
 ## Your app's Func base class
 
-Funcs rarely need a shared base – they're computations with no layers, no callbacks, and no transaction machinery. But if several funcs share a context mapping or description style, the canonical home is `app/funcs/func.rb`, named just `Func`:
+Use a shared base if several functions need the same context mappings or helpers.
 
 ```ruby
 # app/funcs/func.rb
@@ -316,7 +257,7 @@ end
 
 ## Context
 
-Funcs support the same `context` DSL as Operation:
+The `context` declaration supplies inputs from the current context.
 
 ```ruby
 class Order::PriceBreakdown < Dex::Func
@@ -338,12 +279,11 @@ Dex.with_context(currency: :usd) do
 end
 ```
 
-See [Ambient Context](/operation/context) for the full reference –
-resolution order, nesting, and inheritance all work the same way.
+See [Ambient context](/operation/context) for resolution order, nesting and inheritance.
 
 ## Introspection and export
 
-Funcs support `contract`, `to_h`, and `to_json_schema`:
+Inspect the function's inputs, errors and return type with `contract` or export the declarations.
 
 ```ruby
 Shipping::Estimate.contract
@@ -359,7 +299,7 @@ Shipping::Estimate.contract.to_json_schema
 # => JSON Schema (Draft 2020-12)
 ```
 
-Add `description` and `desc:` for richer metadata:
+Add `description` and `desc:` to include documentation in the export.
 
 ```ruby
 class Shipping::Estimate < Dex::Func
@@ -374,9 +314,7 @@ end
 
 ## Testing
 
-Funcs are the easiest thing in your codebase to test. No database
-setup, no transaction concerns, no mocking infrastructure – just
-inputs and outputs.
+For a calculation that uses only its arguments, pass the inputs and assert on the result.
 
 ### Setup
 
@@ -389,9 +327,7 @@ class Minitest::Test
 end
 ```
 
-::: tip
-If you use operations, events, and funcs, `require "dex/test_helpers"` and `include Dex::TestHelpers` gives you everything in one shot. See [Installation](/guide/installation#test-setup) for details.
-:::
+Use `require "dex/test_helpers"` and `include Dex::TestHelpers` for the combined helpers.
 
 ### With test helpers
 
@@ -433,7 +369,7 @@ end
 
 ### Without test helpers
 
-Plain Minitest works fine too:
+You can also call the function directly in Minitest.
 
 ```ruby
 class ShippingEstimateTest < Minitest::Test

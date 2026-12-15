@@ -1,10 +1,10 @@
 ---
-description: Dex::Event — typed, immutable domain events with pub/sub handlers, async dispatch, causality tracing, and optional persistence.
+description: "Dex::Event publishes a fact such as an order placement to handlers that run inline or through Active Job."
 ---
 
 # Dex::Event
 
-Typed, immutable event value objects with publish/subscribe, async handler dispatch, causality tracing, suppression, and optional persistence.
+Publish an event when other parts of the application need to know about a change. Here checkout publishes `Order::Placed` and a handler decides what to do with the order.
 
 ## Quick Start
 
@@ -33,24 +33,18 @@ end
 ### 3. Publish
 
 ```ruby
-Order::Placed.publish(order_id: 1, total: 99.99)
+Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))
 ```
 
-## What you get
+Rails must [load the handlers](#loading-handlers-in-rails) before the first publication. Each handler chooses [when to run](/event/handling#execution-mode).
 
-- **Typed properties** – same `prop` / `prop?` system as `Dex::Operation`
-- **Immutability** – events are frozen on creation, along with copies of their Hash, Array, and String prop values
-- **Auto metadata** – prefixed `ev_...` IDs, UTC `timestamp`, `trace_id`, `event_ancestry`
-- **Handler-owned execution** – each handler declares `inline` or `async`; publishers stay oblivious
-- **Causality tracing** – events share `trace_id` with the execution trace; explicit `caused_by:` links parent-child events
-- **Suppression** — block-scoped silencing for tests and migrations
-- **Ambient context** — auto-fill props from `Dex.with_context`, captured when the event is built
-- **Optional persistence** — store events to DB when configured
-- **Test helpers** — event capturing, assertions, trace verification
+Dex freezes the event and copies and freezes its hashes, arrays and strings. Other objects, including models, may still change. Include the values you need at publication time, such as the order total.
+
+[Publishing](/event/publishing) covers context and storage. [Tracing](/event/tracing) shows how to follow related events or suppress them in a block. See [Testing](/event/testing) for assertions.
 
 ## Description
 
-Add a human-readable description to events, and `desc:` to individual props:
+Use `description` for the event and `desc:` for individual props.
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -62,11 +56,9 @@ class Order::Placed < Dex::Event
 end
 ```
 
-Descriptions flow into export methods and JSON Schema output.
-
 ## Registry
 
-All named Event subclasses are tracked automatically:
+Dex registers named event classes as they load.
 
 ```ruby
 Dex::Event.registry
@@ -80,7 +72,7 @@ See [Registry & Export](/tooling/registry) for details on deregistering, Zeitwer
 
 ## Export
 
-Events support `to_h` and `to_json_schema` at the class level:
+Inspect an event class with `to_h` or `to_json_schema`.
 
 ```ruby
 Order::Placed.to_h
@@ -108,14 +100,14 @@ Order::Placed.to_json_schema
 #      title: "Order::Placed", ... }
 ```
 
-Bulk export across all registered events:
+Export the registered events together.
 
 ```ruby
 Dex::Event.export(format: :hash)
 Dex::Event.export(format: :json_schema)
 ```
 
-Handlers also support `to_h` and bulk export:
+Handlers also support `to_h` and bulk export.
 
 ```ruby
 NotifyWarehouse.to_h
@@ -127,13 +119,9 @@ NotifyWarehouse.to_h
 Dex::Event::Handler.export(format: :hash)
 ```
 
-## Zero-config
-
-Everything works without configuration. Define events, define handlers, publish. Persistence and context capture are opt-in.
-
 ## App base classes
 
-When several events or handlers share configuration – a callback, a transaction default, a custom layer on every handler – hoist it onto a shared base class. Canonical homes:
+Use a common base for callbacks, transaction settings or custom layers that apply to several handlers.
 
 ```ruby
 # app/events/event.rb
@@ -147,7 +135,7 @@ class Handler < Dex::Event::Handler
 end
 ```
 
-Subclasses read naturally:
+Inherit from these classes in your application.
 
 ```ruby
 class Order::Placed < Event
@@ -163,11 +151,11 @@ class NotifyWarehouse < Handler
 end
 ```
 
-The file paths carry the "this is your app's base" signal – no `Application` prefix needed. If a top-level `Event` or `Handler` collides with another gem, qualify it (`class MyApp::Event < Dex::Event`). Most apps don't need the handler base – inherit from `Dex::Event::Handler` directly until a shared concern shows up.
+If `Event` is already in use, choose a name such as `ApplicationEvent`.
 
 ## Loading handlers in Rails
 
-Handlers must be loaded so `on` can register subscriptions. With Zeitwerk, add an initializer:
+`on` registers a subscription when Ruby loads the handler class. In Rails, load the directory on boot and after each reload.
 
 ```ruby
 # config/initializers/events.rb
@@ -179,11 +167,11 @@ Rails.application.config.to_prepare do
 end
 ```
 
-See [Installation](/guide/installation#event-handler-loading) for why `eager_load_dir` and not `require`.
+See [Installation](/guide/installation#event-handler-loading) for the Rails configuration.
 
 ## Configuration
 
-All optional:
+Configure only the settings your application needs.
 
 ```ruby
 Dex.configure do |config|

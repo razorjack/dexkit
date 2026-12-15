@@ -1,14 +1,14 @@
 ---
-description: Dex::Operation callbacks — before, after, around, and after_commit hooks that run inside the execution pipeline.
+description: "Dex::Operation callbacks run before, after or around perform. Check which callbacks run when an operation stops early."
 ---
 
 # Callbacks
 
-Hook into the operation lifecycle with `before`, `after`, and `around`. Callbacks run inside the transaction boundary, so errors in callbacks trigger a rollback.
+Use callbacks to share setup or cleanup across operations. By default they run inside the operation's transaction. Use [`after_commit`](/operation/transactions#after-commit) for work that must wait until the transaction commits.
 
 ## before
 
-Runs before `perform`. Use it for setup, data preparation, or acquiring resources that `perform` needs. For precondition checks, prefer [Guards](/operation/guards) – they're introspectable, collect all failures, and power `callable?`.
+A `before` callback runs before `perform` and can prepare data for the operation.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -34,11 +34,11 @@ class Order::Place < Dex::Operation
 end
 ```
 
-`before` callbacks can also call `error!` to stop execution – `perform` is never reached.
+If `before` calls `error!`, Dex skips `perform` and the `after` callbacks.
 
 ## after
 
-Runs after `perform` succeeds (or after `success!`). Skipped if `perform` raises or calls `error!`.
+An `after` callback runs when `perform` returns normally or calls `success!`. An error skips it.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -60,7 +60,7 @@ end
 
 ## around
 
-Wraps the entire before/perform/after sequence. Your callback must yield (or call the continuation) to proceed – otherwise `perform` is never invoked and the operation returns `nil`. The operation's return value is always `perform`'s result – whatever the around callback itself returns is ignored.
+An `around` callback receives a continuation. Call it to run the `before` callbacks, `perform` and the `after` callbacks.
 
 ```ruby
 class Product::Import < Dex::Operation
@@ -84,7 +84,7 @@ end
 
 ## Callback forms
 
-All three callbacks accept exactly one of a Symbol (method name), a block, or a callable (lambda/proc). Passing a Symbol or callable together with a block raises `ArgumentError`:
+Provide a method name as a symbol, a callable or a block. Passing a symbol or callable together with a block raises `ArgumentError`.
 
 ```ruby
 class Order::Process < Dex::Operation
@@ -105,7 +105,7 @@ end
 
 ## Execution order
 
-Multiple callbacks of the same type run in declaration order:
+Dex runs callbacks of the same kind in declaration order.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -117,7 +117,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-The full callback execution order is:
+The combined callbacks run in this order.
 
 ```
 around do
@@ -129,7 +129,7 @@ end
 
 ## Inheritance
 
-Callbacks inherit from parent classes. Parent callbacks run first, then child callbacks:
+Parent callbacks run before callbacks added by a subclass.
 
 ```ruby
 class Operation < Dex::Operation
@@ -150,4 +150,4 @@ end
 - `error!` in a `before` callback prevents `perform` and `after` from running
 - `error!` in `perform` prevents `after` from running
 - `success!` in `perform` still runs `after` callbacks (the operation succeeded)
-- `error!` anywhere rolls back the transaction
+- `error!` inside the transaction rolls back its writes.

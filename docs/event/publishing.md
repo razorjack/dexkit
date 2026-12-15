@@ -1,45 +1,34 @@
 ---
-description: Dex::Event publishing – publishers emit events without picking an execution mode; each handler runs in its own declared mode.
+description: "Dex::Event.publish returns the event. Use it to link later events to their cause or inspect the metadata captured at publication."
 ---
 
 # Publishing Events
 
-## Class-level publish
+## Publishing from a class
 
-The most common way to publish:
+Pass the event's props to `publish`.
 
 ```ruby
-Order::Placed.publish(order_id: 1, total: 99.99)
+Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))
 ```
 
 ## Instance-level publish
 
-Create the event first, then publish:
+If you already have an event instance, call `publish` on it.
 
 ```ruby
-event = Order::Placed.new(order_id: 1, total: 99.99)
+event = Order::Placed.new(order_id: 1, total: BigDecimal("99.99"))
 event.publish
 ```
 
-Useful when you need the event object first (for example, to pass it as `caused_by:`).
-
-Both forms return the event, so you can grab its `id` or pass it as `caused_by:` to a follow-up event:
-
-```ruby
-placed = Order::Placed.publish(order_id: 1, total: 99.99)
-Shipment::Reserved.publish(order_id: 1, caused_by: placed)
-```
-
-## Publishers don't pick the execution mode
-
-A publisher never decides how its subscribers run. Each handler class declares its own execution mode – `inline` or `async` – and one publish call can fan out to multiple handlers running in different contexts. See [Handling Events](./handling) for the mode DSL.
+Both forms return the event. Each [handler](./handling#execution-mode) chooses when to run.
 
 ## Caused by
 
-Link an event to its cause:
+Pass the earlier event as `caused_by:` to record which change led to this one.
 
 ```ruby
-order_event = Order::Placed.new(order_id: 1, total: 99.99)
+order_event = Order::Placed.new(order_id: 1, total: BigDecimal("99.99"))
 Shipment::Reserved.publish(order_id: 1, caused_by: order_event)
 ```
 
@@ -47,7 +36,7 @@ The child event's `caused_by_id` is set to the parent's `id`, and they share the
 
 ## Context
 
-Events support the same `context` DSL as operations. Context-mapped props are resolved when the event is **constructed** – publish time for `Order::Placed.publish(...)`, `new` time for a prebuilt event – and stored as regular props on the event. Handlers don't need ambient context because the event carries everything:
+Dex resolves context mappings when it builds the event. For a prebuilt event, that happens at `new`. Later changes to the caller's context leave those prop values unchanged.
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -65,12 +54,11 @@ end
 Order::Placed.publish(order_id: 1, customer: customer)
 ```
 
-See [Ambient Context](/operation/context#events) for the full story.
+See [context in events](/operation/context#events) for how Dex resolves these values.
 
 ## What happens on publish
 
-1. Check [suppression](./tracing#suppression) – skip everything if suppressed
-2. Serialize the current trace (used for persistence and dispatch)
-3. Persist to `event_store` if configured (failure doesn't halt)
-4. Fire the `:event_published` [instrumentation](/tooling/instrumentation) notification
-5. Find subscribed handlers; enqueue every `async` handler first, then run `inline` handlers in the publisher's call stack – so a crashing inline handler can't drop downstream async subscribers. Inside an open database transaction, the async enqueues [wait for the commit](./handling#execution-mode) and are dropped on rollback
+1. Dex skips [suppressed events](./tracing#suppression).
+2. It serializes the trace and attempts to save the event if you configured `event_store`. A storage failure doesn't stop dispatch.
+3. Dex emits the [`:event_published` notification](/tooling/instrumentation).
+4. Dex schedules async handlers before calling inline handlers. With Active Record on Rails 7.2+, [enqueue waits for the outermost commit](./handling#execution-mode). A rollback cancels deferred jobs.

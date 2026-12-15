@@ -1,12 +1,12 @@
 ---
-description: "Dex::Webhook Slack recipe – v0 request signing with a staleness window, event routing, the url_verification handshake via reply!."
+description: "Dex::Webhook Slack example – verify timestamped Slack requests and answer the URL verification challenge."
 ---
 
 # Slack
 
-Slack's v0 signing scheme HMACs a basestring of `v0:{timestamp}:{raw_body}` with your signing secret, delivered as `X-Slack-Signature`. The timestamp in `X-Slack-Request-Timestamp` must be checked for staleness – without the window, a captured request replays forever. Slack also has a wrinkle no other provider here has: the Events API wraps events in an envelope, and subscribing at all requires answering a `url_verification` handshake with the challenge echoed back.
+Slack signs `v0:{timestamp}:{raw_body}` with the signing secret. Compare the digest with `X-Slack-Signature` and check `X-Slack-Request-Timestamp` to limit how long a signed request remains valid.
 
-Slack retries failed deliveries 3 times and honors an `X-Slack-No-Retry: 1` response header – which the `respond` block below sets on discards, so deliberately dropped events don't come back twice more.
+Slack sends a challenge when you subscribe to the Events API. The provider class routes that request separately from event callbacks. Its [`respond` block](/webhook/receiving) sets `X-Slack-No-Retry: 1` on discarded requests.
 
 ## The provider base
 
@@ -56,11 +56,11 @@ end
 post "webhooks/slack", to: SlackWebhook.endpoint
 ```
 
-The dedup fallback matters: a nil or blank dedup key is [`:malformed`](/webhook/dedup#the-required-stance) by design, and the handshake genuinely has no `event_id`. The challenge string is unique per verification attempt, so it makes an honest dedup key.
+A verification request has no `event_id`. Use the challenge as the [delivery key](/webhook/dedup) because a missing or blank key gives `:malformed`.
 
 ## The handshake class
 
-`url_verification` must echo the challenge in the response body – exactly what [`reply!`](/webhook/dispositions#reply-inline-handshakes) is for. Handshake webhooks are `mode :inline` by necessity; `reply!` raises in async mode because the 202 already went out.
+Slack expects the challenge in the response body. Handle `url_verification` inline with [`reply!`](/webhook/dispositions). An async job cannot change the response.
 
 <!-- recipe: handshake -->
 ```ruby
@@ -80,7 +80,7 @@ end
 
 ## A webhook class
 
-The HR app posts leave-request messages to Slack; a white-check-mark reaction from a manager approves the request:
+In this HR application, a manager approves a leave request by adding a check mark reaction to a message.
 
 <!-- recipe: handler -->
 ```ruby
@@ -111,7 +111,7 @@ end
 
 For this synthetic fixture, set `slack_signing_secret` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
 
-`test/fixtures/webhooks/slack/url_verification.raw`:
+`test/fixtures/webhooks/slack/url_verification.raw`
 
 <!-- recipe: fixture -->
 ```text
@@ -124,7 +124,7 @@ X-Slack-Signature: v0=e1e6344cb7de602106899ac871c9406aafcb4eee4e1b8654abe99a1016
 {"token":"Jhj5dZrVaK7ZwHHjRyZWjbDl","challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P","type":"url_verification"}
 ```
 
-Note: the staleness window means a committed fixture's timestamp is always stale – stub `Time.now` (or use your time-travel helper) around `deliver_webhook` in the verifier test, or regenerate the fixture's signature with a fresh timestamp.
+Freeze time at the fixture timestamp to test the signature. Advance it beyond the allowed window to test expiry.
 
 ## The verifier test
 
@@ -162,9 +162,3 @@ class SlackWebhookTest < Minitest::Test
   end
 end
 ```
-
-## What's next
-
-- [Recipes overview](/webhook/recipes/) – all providers and their redelivery behavior
-- [Dispositions](/webhook/dispositions) – `reply!` and why it's inline-only
-- [Receiving](/webhook/receiving) – the `respond` surface behind `X-Slack-No-Retry`

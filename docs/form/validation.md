@@ -1,10 +1,10 @@
 ---
-description: Dex::Form validation — ActiveModel validators, custom rules, validation contexts, and database-backed uniqueness checks.
+description: "Dex::Form checks submitted values with Active Model validators. Add cross-field checks, conditional requirements and database uniqueness checks."
 ---
 
 # Validation
 
-`Dex::Form` includes the full `ActiveModel::Validations` DSL – the same one you use in Rails models.
+Use Active Model validators for individual fields. For a rule that involves several fields, add a validation method.
 
 ## Standard validators
 
@@ -38,8 +38,6 @@ form.errors.full_messages
 
 ## Custom validators
 
-Use `validate` with a method name for cross-field checks:
-
 ```ruby
 class Leave::RequestForm < Dex::Form
   field :start_date, :date
@@ -71,7 +69,7 @@ form.valid?          # => true (description not required)
 form.valid?(:launch) # => false (description required for launch)
 ```
 
-For required fields declared with `field`, Dex keeps the base requirement in place even if you add a scoped presence validator:
+A presence validator with a condition or validation context leaves the requirement from `field` in place.
 
 ```ruby
 class Product::Form < Dex::Form
@@ -83,11 +81,11 @@ Product::Form.new.valid?          # => false
 Product::Form.new.valid?(:publish) # => false
 ```
 
-If you want a field to be optional until a specific context, declare it with `field?` and add the scoped validator yourself.
+If a field is required only in a particular context, use `field?` with a presence validator for that context.
 
 ## Uniqueness
 
-`Dex::Form` ships a `UniquenessValidator` that checks values against the database:
+The uniqueness validator checks for an existing record with the submitted value.
 
 ```ruby
 class Employee::Form < Dex::Form
@@ -113,13 +111,13 @@ The validator queries the model declared with `model` to check for duplicates. W
 
 ### Model resolution
 
-The validator figures out which model to query in this order:
+Dex looks for a model in this order.
 
 1. The `model:` option on the validator itself
 2. The class-level `model` declaration
-3. Inferred from the form class name – `Employee::Form` → `Employee`
+3. The form class name without a trailing `Form`, for example `EmployeeForm` becomes `Employee`
 
-If none of these resolve to a model, the validation silently passes.
+If Dex can't resolve the model, it skips the check. Declare `model Employee` explicitly on `Employee::Form`. Use a unique database index to handle simultaneous submissions.
 
 ### Scoped uniqueness
 
@@ -144,7 +142,7 @@ With ActiveRecord, this generates a `LOWER(column) = LOWER(value)` query. With M
 
 ## ValidationError
 
-For cases where you want to raise on invalid forms:
+To raise an exception when validation fails, use `Dex::Form::ValidationError`.
 
 ```ruby
 form = Employee::Form.new(email: "")

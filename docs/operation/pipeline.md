@@ -1,20 +1,20 @@
 ---
-description: Dex::Operation middleware — inspect the execution pipeline, understand layer ordering, and add custom layers with the use DSL.
+description: "Dex::Operation runs each call through ordered layers. Add middleware, choose its position and observe or replay a result."
 ---
 
 # Middleware
 
-Every operation runs through a pipeline of middleware layers. Understanding the pipeline is useful for debugging, and the `use` API lets you extend it with custom behavior.
+Use a layer when you need to run code around an operation, for example to measure its duration or limit how often a caller can run it.
 
 ## Default pipeline
 
-The default pipeline, from outermost to innermost:
+Dex checks authorization before entering the pipeline. The default layers run from left to right.
 
 ```
 trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
-Each layer wraps everything inside it. `trace` assigns the execution ID and pushes the operation frame before anything else runs. `transaction` wraps `rescue`, `callbacks`, and `perform`. `result` converts `error!` halts into `Dex::Error` exceptions.
+Each layer wraps the steps to its right. The transaction covers exception mapping, callbacks and `perform`. The result layer handles business errors and checks the success type after the transaction ends.
 
 ## Inspecting the pipeline
 
@@ -32,15 +32,15 @@ Employee::Onboard.pipeline.layers
 
 ## Writing middleware
 
-A layer is a class that inherits from `Dex::Layer` and defines `call(ctx, &next_step)`. Call `next_step.call` to proceed down the pipeline. This is the same pattern as Rack middleware.
+Subclass `Dex::Layer` and implement `call(ctx, &next_step)`. Call `next_step.call` to run the remaining layers.
 
 ### Where layers live
 
-Custom layers are app-specific plumbing, not portable library code – they close over your AR models, `Rails.logger`, and gem-specific APIs. The canonical home is `app/lib/layers/`, namespaced under `Layers::`. Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier tells a reader "this is pipeline wiring" at a glance.
+In a Rails app, a class named `Layers::RateLimit` can live in `app/lib/layers/rate_limit.rb`. Keep configuration shared by operations on their base class.
 
 ### Instrumentation
 
-A minimal layer that emits `ActiveSupport::Notifications` events, letting you hook into every operation from the outside – for logging, metrics, or APM:
+This layer reports the duration of a call through `ActiveSupport::Notifications`.
 
 ```ruby
 # app/lib/layers/instrumentation.rb
@@ -61,7 +61,7 @@ class Operation < Dex::Operation
 end
 ```
 
-Every operation inheriting from `Operation` now emits instrumentation events. Subscribe to them anywhere:
+Subscribe to the notification to collect timings from operations that inherit this layer.
 
 ```ruby
 ActiveSupport::Notifications.subscribe("dex.operation") do |*, payload|
@@ -71,7 +71,7 @@ end
 
 ### Rate limiting
 
-A more advanced layer with a class-level DSL for configuration:
+A rate limit may differ by operation. Define a class method in `DSL` to configure it.
 
 ```ruby
 # app/lib/layers/rate_limit.rb
@@ -111,10 +111,10 @@ The `DSL` module is automatically extended onto the operation class when you cal
 
 ## Positioning middleware
 
-By default, new layers are added at the inner end of the pipeline (just before `perform`). You can control placement:
+Dex inserts each layer just before `perform` unless you specify another position.
 
 ```ruby
-# At the outermost position (before everything)
+# Outermost layer, after authorization
 use MyLayer, at: :outer
 
 # At the innermost position (closest to perform)
@@ -129,17 +129,17 @@ use MyLayer, after: :rescue
 
 ## Explicit naming
 
-Layer names are derived from the class name (converting `CamelCase` to `snake_case`). Override with `as:`:
+Dex derives a snake_case name from the class name. Override it with `as:`.
 
 ```ruby
 use Layers::Telemetry, as: :rate_limit
 ```
 
-Step names must be unique within a pipeline, because `before:`, `after:`, and `remove` refer to them. Adding a second step under an existing name raises `ArgumentError`; pass a distinct `as:` to use the same layer class twice.
+`before:`, `after:` and `remove` refer to layers by name. Repeating a name raises `ArgumentError`. To use a layer twice, give each registration a distinct `as:` value.
 
 ## Removing middleware
 
-Pipeline layers can be removed by name:
+Remove a layer by name with `pipeline.remove`.
 
 ```ruby
 class PublicRead < Dex::Operation
@@ -167,7 +167,7 @@ The `ctx` is a `Dex::Execution` object with `ctx.operation` (the operation insta
 
 ## Layer anatomy
 
-A layer can have up to four parts:
+A layer can define up to four parts.
 
 ```ruby
 module Layers
@@ -203,24 +203,24 @@ module Layers
 end
 ```
 
-`use` wires them automatically: extends `DSL`, includes `InstanceMethods`, and registers the layer class in the pipeline. `explain` is called by the introspection system at runtime.
+When you call `use`, Dex extends the operation class with `DSL`, includes `InstanceMethods` when present and registers the layer.
 
 ### Execution context
 
-The `ctx` object (`Dex::Execution`) provides:
+The `Dex::Execution` object supplies the following values.
 
 - `ctx.operation` – the operation instance
 - `ctx.id` – the execution ID (`op_...`)
 - `ctx.trace_id` – the current trace ID
-- `ctx.meta` – a frozen hash of call-site metadata set via `op.meta(key: value)`, survives async serialization
+- `ctx.meta` – a frozen snapshot of the call's metadata
 
-`ctx.meta` carries call-site metadata into layers. Set it before calling: `MyOp.new(...).meta(idempotency_key: "wh-123").call`. Both `DirectJob` and `TicketJob` serialize and restore meta across the job boundary. Layers read `ctx.meta` for user-defined concerns – idempotency keys, correlation IDs, priority hints.
+Set metadata before the call, for example `Order::Place.new(...).meta(idempotency_key: "wh-123").call`. Both job types serialize and restore it.
 
-Inside `perform`, `meta` with no arguments returns the live meta hash, so the operation can read (`meta[:idempotency_key]`) or mutate (`meta[:key] = v`) its own metadata. Meta persists across repeat calls on the same instance. `ctx.meta` is a frozen deep-copied snapshot taken at call start, so mutating `meta` during `perform` doesn't change what layers already saw.
+Inside `perform`, `meta` returns the instance's live hash. Changes persist across calls on the same instance. Dex copies hashes, arrays and strings for `ctx.meta` at the start of each call, so later changes to those entries don't affect the current snapshot.
 
 ### Capturing outcomes
 
-`Dex::Layer` provides `capture_outcome` – a helper that intercepts the result of the inner pipeline (success, business error, or exception), yields it to a block, then re-propagates normally:
+Use `capture_outcome` to record a success, a business error or an exception while preserving the original outcome.
 
 ```ruby
 def call(ctx, &next_step)
@@ -237,7 +237,7 @@ def call(ctx, &next_step)
 end
 ```
 
-The outcome hash has one of three shapes:
+The status determines which fields the outcome includes.
 
 | Status | Keys |
 |---|---|
@@ -245,15 +245,13 @@ The outcome hash has one of three shapes:
 | `:error` | `code`, `message`, `details` |
 | `:failed` | `exception` |
 
-After the observer block runs, `capture_outcome` re-raises exceptions and re-throws halts – the outer pipeline sees exactly the same outcome as if the layer wasn't there.
+When the observer finishes, Dex propagates the original return value, halt or exception. Both `error!` and a raised `Dex::Error` count as `:error`.
 
-A business error is `:error` however it reaches the layer. Below `:result` it arrives as a thrown `error!` halt; above `:result`, from a nested `call!`, or from a `rescue_from` conversion it arrives as a raised `Dex::Error`. In both cases `message` falls back to the code as a string when no message was given, and the original halt or exception object propagates unchanged.
-
-The outcome reflects what is visible at the layer's position. An exception that `rescue_from` converts is `:failed` for a layer placed `at: :inner` (below `:rescue`), because the conversion has not happened yet, and `:error` for any layer above `:rescue`. Every other exception is `:failed`.
+Position matters for `rescue_from`. Inside the rescue layer, the observer sees the original exception as `:failed`. Outside it, the observer sees the mapped business error as `:error`.
 
 ### Replaying outcomes
 
-`replay_outcome` reads a stored record and re-injects its result into the pipeline. It handles two terminal states:
+Use `replay_outcome` to return a previously stored result or raise a stored business error.
 
 ```ruby
 def call(ctx, &next_step)
@@ -264,12 +262,6 @@ def call(ctx, &next_step)
 end
 ```
 
-For `completed` records, it decodes and returns the result (using `ResultCoder` for type-safe round-trips when `success Type` is declared). For `error` records, it raises the reconstructed `Dex::Error`. Non-terminal states (`pending`, `running`, `failed`) raise `ArgumentError` – handle those explicitly in your layer logic.
+For `completed`, Dex decodes the result using the declared success type when available. For `error`, it raises a reconstructed `Dex::Error`. Other statuses raise `ArgumentError`. Decide how to handle them before calling `replay_outcome`.
 
-## More recipes
-
-Copy-ready layers that build on these primitives live in [Operation Recipes](/operation/recipes/):
-
-- [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks.
-- [Idempotency](/operation/recipes/idempotency) – run-once semantics: claim a scoped key before running, replay the original outcome.
-- [Outcome Recording](/operation/recipes/recording) – persist every execution for audit, debugging, or analytics.
+See [Operation recipes](/operation/recipes/) for layers that use these helpers to record calls, prevent concurrent writes or replay a previous result.

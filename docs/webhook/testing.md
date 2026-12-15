@@ -1,10 +1,10 @@
 ---
-description: "Dex::Webhook testing – deliver_verified and deliver_webhook helpers, raw fixtures for verifier tests, and receipt assertions."
+description: "Dex::Webhook tests can check a handler with parsed data or verify a signed request using a raw fixture."
 ---
 
 # Testing
 
-Webhook test helpers live in their own module – not autoloaded, so they stay out of production:
+Load the helpers explicitly in your test suite.
 
 ```ruby
 # test/test_helper.rb
@@ -15,7 +15,9 @@ class Minitest::Test
 end
 ```
 
-## An example test class
+## Testing a handler
+
+Create an order with `stripe_charge_id: "ch_9"` for the first test. If the provider deduplicates deliveries, configure the [test store](#store-backed-tests) first.
 
 ```ruby
 class ChargeSucceededTest < Minitest::Test
@@ -30,7 +32,7 @@ class ChargeSucceededTest < Minitest::Test
     })
 
     assert_handled receipt
-    assert order.reload.paid?
+    assert Order.find_by!(stripe_charge_id: "ch_9").paid?
   end
 
   def test_unknown_charge_is_discarded
@@ -41,23 +43,18 @@ class ChargeSucceededTest < Minitest::Test
 
     assert_discarded receipt, :unknown_order
   end
-
-  def test_signature_actually_verifies
-    receipt = deliver_webhook(fixture_request("stripe/charge_succeeded.raw"))
-    assert_handled receipt
-  end
 end
 ```
 
-`testing` declares the subject class once; `to:` overrides per call. Both delivery helpers resolve the endpoint owner from a routed leaf automatically – delivering "to" `Stripe::ChargeSucceeded` enters through `StripeWebhook`'s endpoint, exactly like production.
+`testing` sets the default class. Override it with `to:` for one request. When you specify `Stripe::ChargeSucceeded`, the request still enters through `StripeWebhook` and has to match the route.
 
 ## The two delivery helpers
 
-**`deliver_verified(...)`** delivers as-if-already-verified. The bypass is explicit in the *name*, and it covers ONLY verification – parse, route, extract, dedup, and execution all run for real. This is the honest everyday unit-test tool: extraction and `perform` tests shouldn't have to compute real signatures. (A silent default bypass could green-light a misconfigured verifier – hence no such default exists.)
+`deliver_verified` skips signature verification. Dex still parses the request, checks the route and delivery key, extracts props and runs the handler.
 
-**`deliver_webhook(...)`** runs the real flow, verification included – the tool for verifier tests against raw fixtures.
+Use `deliver_webhook` to test verification too. The [Stripe recipe](/webhook/recipes/stripe) includes a signed request and tests for a changed body and an expired timestamp.
 
-Both take either a request positionally (a `fixture_request` result) or kwargs:
+Pass either a request from `fixture_request` or keyword arguments.
 
 | Kwarg | Content |
 |---|---|
@@ -71,9 +68,9 @@ Both take either a request positionally (a `fixture_request` result) or kwargs:
 
 ## Raw fixtures
 
-`fixture_request("stripe/charge_succeeded.raw")` reads raw bytes from `test/fixtures/webhooks/` – copy a real delivery from the provider dashboard once, replay it forever. Raw bytes are what make verifier tests possible at all: signatures are computed over the exact body bytes, and any re-serialization would break them.
+`fixture_request("stripe/charge_succeeded.raw")` reads the bytes in `test/fixtures/webhooks/stripe/charge_succeeded.raw`. Sign synthetic data with a test key. Reformatting JSON or adding a newline changes the signature. For a timestamped signature, freeze time at the fixture timestamp.
 
-The format is HTTP-message shaped – an optional request line, header lines, a blank line, then the exact body bytes:
+Start with an optional request line, then add headers, a blank line and the exact body bytes.
 
 ```text
 POST /webhooks/stripe HTTP/1.1
@@ -83,7 +80,7 @@ Stripe-Signature: t=1492774577,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56
 {"id":"evt_1","type":"charge.succeeded","data":{"object":{"id":"ch_9","amount":4999}}}
 ```
 
-A file that is only body bytes (no header block) also works. Override `webhook_fixture_path` in the test class to relocate fixtures:
+You can also supply the body alone. Override `webhook_fixture_path` to use another directory.
 
 ```ruby
 def webhook_fixture_path
@@ -101,15 +98,13 @@ assert_unmatched receipt
 assert_duplicate receipt
 assert_rejected receipt
 assert_malformed receipt
-assert_failed receipt, :code     # code optional — the fail! disposition
+assert_failed receipt, :code     # optional failure code
 assert_unauthorized receipt
 assert_oversized receipt
 assert_concurrent receipt
 ```
 
-There is one assertion per receipt status.
-
-Failure messages carry the receipt's actual status, its code, and – for `:failed` – the captured exception, so a surprising outcome explains itself:
+Each status has an assertion. On failure, the message includes the actual status and code. For `:failed` it also includes the captured exception.
 
 ```text
 Expected receipt status :handled, got :failed
@@ -118,7 +113,7 @@ Captured exception: NoMethodError: undefined method `paid!' for nil
 
 ## Store-backed tests
 
-Dedup and async behavior need a configured `webhook_store`. Without it, `dedup { }` and `mode :async` classes refuse to receive at all (that's the mount-time validation doing its job). The fastest way to get one in a unit test is the in-memory store – **unit-test dedup and async webhooks without a database**:
+An inline webhook with `dedup false` needs no store. For a `dedup` block or `mode :async`, set `webhook_store` to a fresh in-memory store in each test.
 
 ```ruby
 def setup
@@ -142,13 +137,4 @@ def test_replay_is_a_duplicate
 end
 ```
 
-`Dex::Webhook::Store::Memory` is an instantiable, thread-safe, in-memory delivery store that satisfies the full claim protocol – the same conformance suite the ActiveRecord and Mongoid adapters pass. It is **test infrastructure, not a production store**: its state lives in one process's memory and vanishes on restart, so it offers no durability and no cross-process claims. Real deployments back the store with the generated model. For integration tests that assert on persisted rows, point `webhook_store` at that model instead.
-
-Pure inline webhooks with `dedup false` test with zero setup.
-
-## What's next
-
-- [Receiving](/webhook/receiving) – the full receipt matrix behind the assertions
-- [Verification](/webhook/verification) – what `deliver_webhook` exercises that `deliver_verified` skips
-- [Recipes](/webhook/recipes/) – each recipe ends with a raw fixture and a verifier test
-- [Overview](/webhook/) – the full picture
+`Dex::Webhook::Store::Memory` is thread-safe. It loses all entries on restart and cannot share claims between processes. Use the generated Active Record or Mongoid model in production and in tests that check persisted deliveries.

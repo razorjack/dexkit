@@ -1,10 +1,10 @@
 ---
-description: Dex::Form in Rails — use with form_with, fields_for, and controllers. No strong params needed, the field declarations are the whitelist.
+description: "Dex::Form works with form_with and fields_for. Use a controller to bind the record for an update and pass submitted fields to the form."
 ---
 
 # Rails Integration
 
-`Dex::Form` is built on ActiveModel, so it works with Rails form builders and controllers exactly as you'd expect.
+Pass a `Dex::Form` instance to `form_with`. A form can represent a new record or edit an existing one.
 
 ## form_with
 
@@ -27,7 +27,7 @@ description: Dex::Form in Rails — use with form_with, fields_for, and controll
 
 ## fields_for
 
-Nested forms work with `fields_for`:
+Use `fields_for` for each nested form.
 
 ```erb
 <%= form_with model: @form, url: employees_path do |f| %>
@@ -64,7 +64,7 @@ Rails sends nested fields as `address_attributes` and `emergency_contacts_attrib
 
 ## model_name and routing
 
-When you declare `model Employee` on your form, `model_name` delegates to `Employee.model_name`. This means `form_with model: @form` generates the correct routes and param keys:
+Declare `model Employee` to delegate `model_name` to `Employee.model_name`. Rails then uses the employee routes and parameter key in `form_with`.
 
 ```ruby
 class Employee::Form < Dex::Form
@@ -81,7 +81,7 @@ Without a `model` declaration, the form uses its own class name.
 
 ## persisted? and record
 
-Rails uses `persisted?` to decide between POST (create) and PATCH (update). Bind a record with `with_record` to signal an edit:
+Bind an existing record with `with_record`. Rails uses `persisted?` to choose between POST for creation and PATCH for updates.
 
 ```ruby
 form = Employee::Form.new(name: "Alice").with_record(@employee)
@@ -90,17 +90,17 @@ form.to_key      # => @employee.to_key (for URL generation)
 form.to_param    # => @employee.to_param
 ```
 
-`with_record` is chainable and returns the form instance. It's the recommended way to bind a record from controllers – see [why with_record?](#why-with-record) below.
+`with_record` returns the form so you can bind the record as you build it.
 
 ## Strong parameters are optional
 
-The form's field declarations are the whitelist – you don't need `permit`. Pass `params.require(...)` directly:
+When you pass `ActionController::Parameters` to `new`, Dex accepts only declared attributes and nested fields. You can pass the required parameter group directly.
 
 ```ruby
 @form = Employee::Form.new(params.require(:employee))
 ```
 
-Undeclared attributes are silently dropped. `permit` still works if you prefer it, but it's redundant.
+Dex ignores unknown attributes. If only some of the declared fields are editable on this page, restrict them with `permit` or use a separate form.
 
 ## Controller patterns
 
@@ -144,20 +144,18 @@ class EmployeesController < ApplicationController
 end
 ```
 
-The `.for` method is a convention you define on your form – see [Conventions](/form/conventions) for the full pattern.
+Define `.for` on your form to load the initial values. See [Conventions](/form/conventions).
 
 ## Why with_record? {#why-with-record}
 
-`record` is a privileged attribute – it controls `persisted?`, `to_key`, and uniqueness exclusion. Because the form accepts controller params without `permit`, a `record` key in user-submitted data could sneak through if it were extracted from the params hash.
-
-`with_record` solves this by keeping record binding separate from user input. It's a method call you make in your controller code, not something that can come from a form submission:
+The bound record determines `persisted?` and `to_key` and tells the uniqueness validator which record to exclude. Load the record in the controller using the current user's permissions. Bind it separately from the editable fields.
 
 ```ruby
 # record comes from your controller, never from params
 form = Employee::Form.new(params.require(:employee)).with_record(@employee)
 ```
 
-For plain Ruby usage (tests, scripts), you can still pass `record` in the constructor hash:
+In a test or script, you can pass an object that responds to `persisted?` as `record:`.
 
 ```ruby
 form = Employee::Form.new(name: "Alice", record: employee)

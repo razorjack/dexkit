@@ -1,18 +1,10 @@
 ---
-description: Dex::Operation guards — declare named preconditions that run before perform, with introspection for views and controllers.
+description: "Dex::Operation guards check business rules before the transaction starts. Use callable to inspect all failures without running perform."
 ---
 
 # Guards
 
-Guards are named precondition checks declared inline on an operation. They detect **threats** – conditions under which the operation should not proceed. The guard name is the error code, and the block detects the bad state. Truthy means the threat is present and the operation fails.
-
-This follows the same mental model as Ruby's `raise`:
-
-```ruby
-raise "Out of stock" if !product.in_stock?
-error!(:out_of_stock) if !product.in_stock?
-guard :out_of_stock, "Product must be in stock" do !product.in_stock? end
-```
+A guard stops an operation when its block returns a truthy value. Name the guard after the error the caller should receive. For example, `:out_of_stock` applies when the product is unavailable.
 
 ## Basic usage
 
@@ -36,30 +28,9 @@ class Order::Place < Dex::Operation
 end
 ```
 
-The guard name is the error code. The message is the human-readable description. The block detects the threat – return `true` (or any truthy value) to block execution.
-
-## Name guards as failure modes
-
-Because the guard name becomes the error code, guards must be named for what goes wrong, not for the precondition that should hold. `:out_of_stock` reads correctly at the call site; `:available_stock` reads backwards.
-
-```ruby
-# Wrong – :available_stock fires when product is OUT of stock.
-# Callers see Err(code: :available_stock) for the no-stock case.
-guard :available_stock, "Product must be in stock" do
-  !product.in_stock?
-end
-
-# Right – code matches the failure.
-guard :out_of_stock, "Product must be in stock" do
-  !product.in_stock?
-end
-```
-
-The block always detects the threat (truthy = threat present). The name must describe that threat, not its opposite. If you find yourself writing `guard :active_employee { !employee.active? }`, rename to `:inactive_employee`. The rule of thumb: read the guard name with "raised when …" in front of it – if that sentence describes the failure, the name is right.
-
 ## Dependencies between guards
 
-When guards depend on each other, use `requires:` to skip dependent guards when a dependency fails:
+Use `requires:` when a check makes sense only after another guard has passed.
 
 ```ruby
 class Employee::Transfer < Dex::Operation
@@ -77,9 +48,9 @@ class Employee::Transfer < Dex::Operation
 end
 ```
 
-If the employee is inactive, only `:inactive_employee` is reported. `:same_department` is skipped entirely – not run, not reported.
+For an inactive employee, Dex reports `:inactive_employee` and skips the department comparison.
 
-Multiple dependencies:
+A guard can depend on several earlier guards.
 
 ```ruby
 guard :invalid_transfer, "Source and target must use same currency",
@@ -90,14 +61,11 @@ end
 
 ## Execution model
 
-- Guards run in declaration order, before `perform`
-- All independent guards run – failures are collected, not short-circuited
-- Guards whose `requires:` dependencies failed are skipped
-- The result reports all root-cause failures, not cascading noise
+Dex evaluates guards in declaration order before `perform`. It collects failures from all independent guards and skips any guard whose prerequisites failed.
 
-## callable? – can this operation run?
+## Checking guards with callable?
 
-Check whether guards pass without actually running the operation:
+Call `callable?` to check every guard or pass the name of a specific guard.
 
 ```ruby
 Order::Place.callable?(
@@ -113,11 +81,11 @@ Order::Place.callable?(
 # => true (this guard passes) or false (this guard fires)
 ```
 
-A guard whose `requires:` dependency failed is skipped – it never runs. `callable?(:that_guard)` returns `false` for a skipped guard, since the operation can't reach it.
+A skipped guard also returns `false` when you ask about it by name.
 
-## callable – rich result
+## Inspecting failures with callable
 
-Returns an `Ok` or `Err` with all failure details:
+`callable` returns `Ok` if all guards pass. Otherwise `Err` reports the first failure and lists all failures in `details`.
 
 ```ruby
 result = Order::Place.callable(
@@ -136,11 +104,13 @@ result.details
 # ]
 ```
 
-`callable` bypasses the pipeline entirely – no locks, no transactions, no callbacks. It's cheap and side-effect-free.
+On a normal call, `rescue_from` can convert exceptions raised by guards. When you inspect a guard with `callable`, `callable?` or `explain`, those exceptions propagate.
 
-For a richer report that includes guards plus context and all other settings, see [Explain](/operation/explain).
+These methods skip the operation's transaction, callbacks and `perform`. They still build the instance and run your checks. A reference can load a record and a guard can query the database. Keep guard blocks free of writes. See [Explain](/operation/explain) to inspect the inputs and settings too.
 
 ## UI patterns
+
+These examples assume the caller has already checked permission. Use `executable?` if the button also depends on [authorization](/operation/authorization).
 
 ### Show or hide a button
 
@@ -201,15 +171,13 @@ def create
 end
 ```
 
-## Guards are not authorization
+## Permissions and business rules
 
-Guards answer a feasibility question: "can this run for these inputs?" – business preconditions about the current state of the world. Stock levels, credit limits, lifecycle states. They know nothing about who is calling.
-
-"May *this caller* do this?" is a different question with a different answer path – identity, policies, and denial semantics. That's the `authorize` DSL, covered in [Authorization](/operation/authorization). Keep access control there and feasibility here: a guard failure is an `Err` the caller can pattern-match; a denial raises `Dex::NotAuthorized` and never becomes a business result.
+Use `authorize` to decide whether this user may place an order. Use guards to check stock and credit. A denial raises `Dex::NotAuthorized`. A guard failure returns `Err` from `call`. Checking guards alone can reveal details about an order, so check permission before showing the reasons.
 
 ## Guards auto-declare errors
 
-A guard implicitly registers its name as an error code – no separate `error :unauthorized` needed. It also carries the guard's message, so `error!(:guard_code)` from `perform` inherits the guard's copy unless an `error :guard_code, "…"` declaration gives a message, which takes precedence. A guard declared without a message fails with the declared message, or with the code. See [Default messages](/operation/errors#default-messages). The guard code is usable with `error!` in `perform`:
+A guard declares its own error code. You can also use that code inside `perform`.
 
 ```ruby
 guard :out_of_stock do
@@ -226,7 +194,7 @@ Because a guard declares an error code, adding your first guard switches `error!
 
 ## Contract introspection
 
-Guard codes appear in both `contract.errors` and `contract.guards`:
+The contract lists guard codes in both `errors` and `guards`.
 
 ```ruby
 contract = Order::Place.contract
@@ -245,7 +213,7 @@ contract.guards
 
 ## Inheritance
 
-Guards inherit from the parent class. Parent guards run first, child guards are appended:
+Parent guards run before new guards declared in a subclass.
 
 ```ruby
 class Order::Operation < Dex::Operation
@@ -263,7 +231,7 @@ end
 # Both guards run: :suspended_customer first, then :already_shipped
 ```
 
-A subclass can redeclare an inherited guard to override it. The child's block replaces the parent's, and the guard keeps the parent's evaluation position – it isn't moved to the end:
+Redeclaring a guard in a subclass replaces its block and keeps its position.
 
 ```ruby
 class Order::Cancel < Order::Operation
@@ -276,7 +244,7 @@ end
 
 ## Pipeline position
 
-Guards run right after `result`, before transactions:
+The default pipeline runs guards inside the result layer, before the transaction.
 
 ```
 trace > result > guard > transaction > rescue > callbacks > perform
@@ -286,7 +254,7 @@ Guard failures are caught by `result` (normal `error!` behavior). If a guard blo
 
 ## DSL validation
 
-`guard` validates all arguments at declaration time:
+Dex checks the declaration as the class loads.
 
 - **code** must be a Symbol
 - **block** is required

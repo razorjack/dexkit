@@ -1,12 +1,12 @@
 ---
-description: Dex::Operation — service objects with typed inputs, structured error handling, and a configurable middleware pipeline for transactions, callbacks, and async.
+description: "Dex::Operation groups the inputs, business rules and writes for one action. Call it from a controller, a job or another operation."
 ---
 
 # Dex::Operation
 
-Operations are service objects that encapsulate a single business action. They bring typed properties, error handling, transactions, callbacks, and more – all in a clean, composable API.
+An operation groups the checks and writes for one action. For example, a controller and an import job can both call `Employee::Onboard` to create an employee.
 
-## Basic anatomy
+## Defining an operation
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -19,7 +19,7 @@ class Employee::Onboard < Dex::Operation
 end
 ```
 
-Every operation has a `perform` method that contains the business logic. Properties declared with `prop` become the operation's inputs – typed, validated, and available as instance methods.
+Declare inputs with `prop`. Inside `perform`, read each input by name.
 
 ## Calling an operation
 
@@ -35,21 +35,21 @@ employee = Employee::Onboard.new(
 ).call!
 ```
 
-`.call` returns `Ok` or `Err`. `.call!` returns the raw value or raises. Chain `.meta`, `.async`, or any other modifier onto the instance. For one-off calls with no chaining, `.call(kwargs)` and `.call!(kwargs)` are class-level shortcuts – see [Call & Results](/operation/calling-convention) for the full story, including the fire-and-forget warning.
+Use [`call`](/operation/calling-convention) to handle a business error as a result. Use `call!` when the caller needs the value or wants the error to raise.
 
 ## What happens when you call
 
-Behind the scenes, `call` doesn't just run `perform` – it runs it through a pipeline of middleware layers. The default pipeline, from outermost to innermost:
+Dex checks [authorization](/operation/authorization) before entering the default [pipeline](/operation/pipeline).
 
 ```
 trace > result > guard > transaction > rescue > callbacks > perform
 ```
 
-Each step wraps the next one. Transactions wrap your database calls. Callbacks hook into the lifecycle. Errors are caught and converted. You get all of this out of the box, and every step can be configured or disabled.
+Each layer wraps the steps to its right. A failed guard stops the call before the transaction begins. An exception in a callback can roll back the transaction.
 
 ## Return values
 
-Whatever `perform` returns is the operation's return value:
+On success, the value comes from `perform`.
 
 ```ruby
 class Employee::BadgeLabel < Dex::Operation
@@ -64,11 +64,11 @@ end
 Employee::BadgeLabel.new(first: "John", last: "Doe").call!  # => "John Doe"
 ```
 
-You can also halt early with `success!` or `error!` – see [Error Handling](/operation/errors) for the full story.
+You can also halt early with `success!` or `error!` – see [Error Handling](/operation/errors).
 
 ## Inheritance
 
-Operations are regular Ruby classes, so inheritance works as expected:
+A subclass can add rules to an existing operation.
 
 ```ruby
 class Read < Dex::Operation
@@ -84,11 +84,11 @@ class Employee::Find < Read
 end
 ```
 
-Settings, callbacks, error declarations, and pipeline steps all inherit from parent classes. Child classes can override or extend anything.
+Subclasses inherit settings, callbacks, declared errors and pipeline steps.
 
 ## Your app's Operation base class
 
-When several operations share configuration – a callback, a guard, a custom layer – hoist it onto a shared base class. The canonical home is `app/operations/operation.rb`, and the canonical name is just `Operation`:
+Share callbacks, guards and settings in an application base class.
 
 ```ruby
 # app/operations/operation.rb
@@ -102,13 +102,9 @@ class Order::Place < Operation
 end
 ```
 
-`class Order::Place < Operation` reads like the code you'd want to write. The file path (`app/operations/operation.rb`) carries the "this is your app's base" signal – no `Application` prefix needed.
+If another gem defines `Operation`, use a name such as `MyApp::Operation` for your base class.
 
-If a top-level `Operation` collides with another gem's constant, qualify it: `class MyApp::Operation < Dex::Operation`, and have subclasses inherit from `MyApp::Operation`. But default to the bare name – most apps don't collide.
-
-::: tip Computations?
-If your class computes a value – no database writes, no external API calls – see [Dex::Func](/func/). Same props, same errors, same `call` – but without transactions, callbacks, or async. The minimal surface tells readers "this class computes, it doesn't mutate."
-:::
+For a calculation such as a shipping estimate, see [`Dex::Func`](/func/). It uses the same arguments and results with a smaller API.
 
 ## What's next
 
@@ -117,16 +113,16 @@ If your class computes a value – no database writes, no external API calls –
 - [Guards](/operation/guards) – inline precondition checks before `perform`
 - [Error Handling](/operation/errors) – `error!`, `success!`, `rescue_from`
 - [Authorization](/operation/authorization) – `authorize`, identity, policy bridges, and scoped references
-- [Call & Results](/operation/calling-convention) – `call` vs `call!`, pattern matching, fire-and-forget warning
+- [Call & Results](/operation/calling-convention) – choosing how to handle a result or exception
 - [Callbacks](/operation/callbacks) – `before`, `after`, `around`
 - [Transactions](/operation/transactions) – automatic database transactions
 - [Async](/operation/async) – background execution via ActiveJob
 - [Tracing](/operation/tracing) – automatic execution IDs, trace stacks, and actor tracking
 - [Middleware](/operation/pipeline) – customize the execution pipeline
-- [Recipes](/operation/recipes/) – copy-ready layers: advisory locking, idempotency, outcome recording
+- [Recipes](/operation/recipes/) – advisory locks, idempotency and recording
 - [Contracts](/operation/contracts) – introspect declared props, errors, and guards
-- [Explain](/operation/explain) – preflight check: context, guards, keys, and settings in one call
+- [Explain](/operation/explain) – inspect a call without running `perform`
 - [Registry & Export](/tooling/registry) – description DSL, class registry, contract export as hash or JSON Schema
-- [Kiosk](/tooling/kiosk) – expose operations and queries across an external boundary with one Ok/Err contract
+- [Kiosk](/tooling/kiosk) – choose which operations and queries external callers can use
 - [LLM Tools](/tool/) – render a kiosk's visible items as RubyLLM tools
-- [Testing](/operation/testing) – helpers, assertions, and stubbing
+- [Testing](/operation/testing) – helpers, assertions and stubs

@@ -1,10 +1,12 @@
 ---
-description: "Dex::Webhook verification – the required, strictly boolean airlock: verify blocks, the request contract, bounded body reads, and parsing."
+description: "Dex::Webhook verifies a request before routing it. Check signatures against the original body and distinguish rejection from a verifier failure."
 ---
 
 # Verification
 
-`verify` is the airlock. It runs before parsing, routing, dedup, and everything else – an unverified request never reaches any other part of the machinery.
+Define `verify` on the class you mount in Rails. Dex reads the request, checks its size and calls the verifier before routing it to a handler. A verifier on a routed subclass would run too late, so Dex rejects that declaration.
+
+For Stripe, pass the original bytes and signature header to the Stripe gem. Parsing and re-encoding JSON can change those bytes.
 
 ```ruby
 class StripeWebhook < Dex::Webhook
@@ -13,7 +15,8 @@ class StripeWebhook < Dex::Webhook
   verify do
     Stripe::Webhook::Signature.verify_header(
       raw_body, headers["Stripe-Signature"],
-      Rails.application.credentials.stripe_webhook_secret
+      Rails.application.credentials.stripe_webhook_secret,
+      tolerance: 300
     )
   rescue Stripe::SignatureVerificationError
     false
@@ -24,36 +27,25 @@ class StripeWebhook < Dex::Webhook
 end
 ```
 
-Verification is **required**. A class owning an endpoint with no `verify` stance raises at mount time. Endpoints genuinely secured elsewhere – mTLS, private network, gateway-verified – opt out explicitly:
+Every endpoint needs a verification declaration. Use `verify false` only if another component, such as a trusted gateway, already verifies the request.
 
-```ruby
-verify false   # deliberate and greppable, like `transaction false`
-```
+## Verification results
 
-`verify` belongs to the endpoint owner. Declaring it on a class under a
-dispatcher raises – verification runs on the dispatcher's endpoint before
-routing decides a target, so a leaf verifier could never run, and a
-declaration the runtime silently ignored would be a security lie.
+Return `false` when the signature check fails. Rescue only the exceptions that mean the signature is invalid. If the verifier cannot run because a dependency is unavailable, let the exception reach Dex.
 
-## The result contract is strictly boolean
+| Verifier result | Default response |
+| --- | --- |
+| `true` | Continue processing |
+| `false` | 401 `:rejected` with an empty body |
+| Any other value, including `nil` | 500 `:failed` |
+| Unexpected exception | 500 `:failed` |
+| Parsing fails while reading `payload` | 422 `:malformed` |
 
-The verify block must return exactly `true` or `false`. Each outcome means something different, and the distinctions are load-bearing:
+A provider may retry a 500. Check its redelivery policy before relying on retries.
 
-| Verify block does | Meaning | Outcome |
-|---|---|---:|
-| returns `false` | "I checked the signature and it is wrong" | 401 `:rejected` |
-| returns `true` | proceed | pipeline continues |
-| returns anything else, including `nil` | verifier bug | 500 `:failed` |
-| raises an exception | "I couldn't check" | 500 `:failed` |
-| touches `payload` and parsing fails | broken body, not a broken verifier | 422 `:malformed` |
+## Reusing a verifier
 
-The non-boolean rule exists because a trailing expression accidentally returning `nil` must not quietly tell the provider "unauthorized". And a raised exception is a **failure, never a rejection**: a secrets-manager outage or an SDK change must not masquerade as "invalid signature" – the safe default answers 500 so the provider redelivers. "Checked and wrong" versus "couldn't check" is knowledge only the verifier author has, which is why known signature exceptions are rescued into `false` by your code, as the Stripe example shows.
-
-On rejection, nothing leaks to the caller – the 401 carries an empty body. This is the one place dexkit errors are deliberately not prescriptive to the outside; they stay prescriptive in your logs and receipts.
-
-## Object form
-
-Anything responding to `call(request)` works, for reuse and isolated testing:
+An object that responds to `call(request)` can serve several endpoints. This example shows the verification part of the class.
 
 ```ruby
 class StripeVerifier
@@ -61,7 +53,8 @@ class StripeVerifier
     Stripe::Webhook::Signature.verify_header(
       request.raw_body,
       request.headers["Stripe-Signature"],
-      Rails.application.credentials.stripe_webhook_secret
+      Rails.application.credentials.stripe_webhook_secret,
+      tolerance: 300
     )
   rescue Stripe::SignatureVerificationError
     false
@@ -75,24 +68,22 @@ end
 
 ## The request contract
 
-`verify`, `route`, `dedup`, `actor`, and `external_url` blocks are instance-evaluated on a small, precise request abstraction – not the Rack env. Their available surface is exactly:
+The blocks for `verify`, `route`, `dedup`, `actor` and `external_url` can read these request values.
 
 | Method | Content |
 |---|---|
-| `raw_body` | The exact body bytes (frozen, binary encoding) – what signatures are computed over |
+| `raw_body` | The original request bytes as a frozen binary string |
 | `headers` | Case-insensitive access: `headers["Stripe-Signature"]`, `headers.key?(name)`, `headers.to_h` |
-| `url` | The *externally visible* URL, resolved proxy-aware – what Twilio signs |
+| `url` | The public URL, including the forwarded host and scheme |
 | `method` | HTTP method, uppercase String |
 | `content_type` | The Content-Type header value |
 | `query` | Query params as a String-keyed Hash, stdlib-parsed (no Rack) – for query-based verification challenges |
 | `payload` | The lazily parsed body (per `parses`), a deep-frozen Hash |
 | `secure_compare(a, b)` | Constant-time String comparison for token-style verification |
 
-The wide surface is deliberate. Twilio signs the exact external URL plus the form parameters – a verify API exposing only body and headers could not express a correct Twilio verifier.
+### The external URL
 
-### Proxy-aware `url` and `external_url`
-
-`url` resolves what the outside world sees: scheme from `X-Forwarded-Proto`, host from `X-Forwarded-Host` (falling back to `Host`), with engine mount prefixes included. For deployments where forwarding headers are wrong or absent, override the whole computation on the provider base:
+Dex uses the forwarded scheme and host, falls back to the request host and includes any mount prefix. If the URL seen by Rails differs from the one the provider signed, supply the public URL explicitly. See the [Twilio example](/webhook/recipes/twilio).
 
 ```ruby
 class TwilioWebhook < Dex::Webhook
@@ -100,11 +91,9 @@ class TwilioWebhook < Dex::Webhook
 end
 ```
 
-The block is evaluated on the request contract too, so `headers` and friends are available. See the [Twilio recipe](/webhook/recipes/twilio) for why this must be exactly right.
+## Body size
 
-## Bounded body reads
-
-Body reads are capped by `Dex.configuration.webhook_max_body_size` (default 1 MiB). A body over the limit is answered 413 `:oversized` before verification or parsing touch memory. The `Content-Length` header is used as nothing more than an early hint – it is never trusted; the receiver reads at most `limit + 1` bytes and checks what actually arrived.
+Dex reads at most one byte beyond `webhook_max_body_size` (1 MiB by default). It can reject a large `Content-Length` early and also checks the actual bytes read. Oversized requests get 413 before verification.
 
 ```ruby
 Dex.configure do |config|
@@ -114,7 +103,7 @@ end
 
 ## Parsing
 
-`parses` declares how `payload` is produced from `raw_body`:
+Dex parses the body on first access to `payload` or after verification. Pick one parser per endpoint.
 
 ```ruby
 parses :json    # the default; the document root must be a JSON object
@@ -122,19 +111,10 @@ parses :form    # Rack nested-param semantics (Twilio, Slack slash commands)
 parses { |raw_body| JSON.parse(raw_body).last }   # custom
 ```
 
-- Unparseable bodies and encoding failures are `:malformed` (422) – redelivery cannot fix a broken body.
-- A JSON root that is not an object is `:malformed`, with a message prompting a wrapping parser. A **custom** parser returning a non-Hash is a failure (500) – that's a parser bug, not a bad delivery. Prop extraction addresses into a document root, so parsers must return a Hash.
-- `parses :form` uses Rack's nested-param semantics (`Rack::Utils.parse_nested_query`), so `line_items[0][sku]=A1` nests the way Rails params do.
-- Form bodies produce String values; those reach props through the same strict serialized-boundary coercion the rest of the library uses – `"4999"` becomes an `Integer` by the one shared mechanism, never by a webhook-specific interpretation. See [Typed Extraction](/webhook/props).
+The default JSON parser requires an object at the root. Invalid input or encoding produces 422. A custom parser must return a Hash. A different return type means the parser failed and produces 500.
 
-## Why no built-in signature schemes
+`parses :form` uses Rack's nested parameter rules. The values start as strings. [Typed extraction](/webhook/props#coercion) converts them to the types you declare.
 
-dexkit deliberately ships zero cryptography. Every provider's scheme differs in tolerance windows, encoding, and versioned signatures, and most provider gems already ship a correct, maintained verifier. Owning those mechanics would mean owning their CVEs. The verify block owns the wiring; the provider gem owns the crypto. Copy-ready verify blocks for Stripe, GitHub, Shopify, Slack, and Twilio live in the [recipes](/webhook/recipes/).
+## Provider signatures
 
-## What's next
-
-- [Typed Extraction](/webhook/props) – what happens to the verified, parsed payload
-- [Receiving](/webhook/receiving) – how each verification outcome renders on the wire
-- [Testing](/webhook/testing) – raw fixtures make real verifier tests possible
-- [Recipes](/webhook/recipes/) – provider-specific verify blocks, ready to paste
-- [Overview](/webhook/) – the full picture
+The [recipes](/webhook/recipes/) show how to use provider libraries or OpenSSL for individual signature formats. Include a [raw fixture](/webhook/testing#raw-fixtures) in your tests so you can check that the verifier uses the bytes the provider signed.

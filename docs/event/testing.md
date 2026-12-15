@@ -1,5 +1,5 @@
 ---
-description: Dex::Event test helpers — capture published events, assert on payloads, and test handlers in isolation with a fake bus.
+description: "Dex::Event test helpers capture publications so you can check event counts and props without running subscribers."
 ---
 
 # Testing Events
@@ -15,18 +15,16 @@ class Minitest::Test
 end
 ```
 
-::: tip
-If you use both operations and events, `require "dex/test_helpers"` and `include Dex::TestHelpers` gives you everything in one shot. See [Installation](/guide/installation#test-setup) for details.
-:::
+Use `require "dex/test_helpers"` and `include Dex::TestHelpers` for the combined helpers.
 
 ## Capturing events
 
-Capture published events without dispatching handlers:
+Use `capture_events` to inspect publications without dispatching handlers.
 
 ```ruby
 def test_publishes_order_placed
   capture_events do
-    Order::Placed.publish(order_id: 1, total: 99.99)
+    Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))
 
     assert_event_published(Order::Placed)
     assert_event_published(Order::Placed, order_id: 1)
@@ -56,7 +54,7 @@ assert_event_count(Order::Placed, 2)
 
 ### Inline capture with `assert_publishes`
 
-When you just want to verify a block publishes a specific event:
+Use `assert_publishes` when a test needs to check a single publication.
 
 ```ruby
 assert_publishes(Order::Placed, order_id: 1) do
@@ -64,11 +62,11 @@ assert_publishes(Order::Placed, order_id: 1) do
 end
 ```
 
-Combines `capture_events` and `assert_event_published` into one call. Only events published inside the block are checked.
+Only publications inside the block count.
 
 ## Suppression in tests
 
-Suppress events when testing code that publishes as a side effect:
+Suppress events when the test doesn't need to inspect them or run subscribers.
 
 ```ruby
 def test_creates_order_without_events

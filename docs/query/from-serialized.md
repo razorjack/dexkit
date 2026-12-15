@@ -1,10 +1,10 @@
 ---
-description: "Dex::Query.from_serialized – the strict query boundary: unknown keys, unparseable values, and invalid sorts raise Dex::InvalidInput."
+description: "Dex::Query.from_serialized checks API input and reports invalid fields with their paths. Compare its behavior with Rails search forms."
 ---
 
 # from_serialized
 
-`from_serialized` is the strict sibling of [`from_params`](/query/rails#from_params). It builds a query from a flat serialized hash – an agent tool call, an API body, an MCP request – and nothing is silently dropped: every problem raises a typed `Dex::InvalidInput`.
+Use `from_serialized` when dropping an invalid filter could return the wrong records. It returns a query instance. Call `resolve` to get the relation.
 
 ```ruby
 class Employee::Query < Dex::Query
@@ -21,11 +21,11 @@ Employee::Query.from_serialized(
 ).resolve
 ```
 
-The signature is `from_serialized(hash, scope:)`, where `scope:` is optional. The hash owns query props and `sort`, keyed by String or Symbol – there is no `param_key` nesting, no direction-param folding, no blank-string leniency.
+Supply a flat hash with string or symbol keys for filters and `sort`. Use `"-name"` for descending order. Pass `scope:` separately. Rails form nesting and separate direction parameters belong to [`from_params`](/query/rails#from_params).
 
-## Everything raises
+## Invalid input
 
-All failures are `Dex::InvalidInput` – a subclass of `ArgumentError` carrying `path` and `expected`, and value-blind: the message names the path and the expected type, never the offending value.
+Invalid external fields raise `Dex::InvalidInput`, a subclass of `ArgumentError`. Inspect `path` and `expected` for the location and expected type. Dex omits the submitted value from the diagnostic. An invalid application scope or a missing required reference or context value can raise `ArgumentError` separately.
 
 | Input | `from_params` | `from_serialized` |
 |---|---|---|
@@ -54,11 +54,9 @@ Employee::Query.from_serialized({ "sort" => "salary" })
 #     :name, :age (prefix with \"-\" for descending)."
 ```
 
-Wrong-shaped values never escape as `Literal::TypeError` – Literal's message echoes the value, so `from_serialized` converts every type failure into a value-blind `InvalidInput` first.
-
 ## Coercion
 
-Values convert to their declared prop types with the same rules as `from_params` (see [Value conversion](/query/rails#value-conversion)): strings parse into `Integer`, `Float`, `Symbol`, `Date`, `Time`, `DateTime`, `BigDecimal`, `_Boolean` tokens, `_Union` members, and constrained types, and the per-prop `coerce:` hook takes precedence. The converted value is then checked against the declared type. The difference is failure mode: every failure raises instead of dropping.
+Dex uses the [same conversions as Rails search forms](/query/rails#value-conversion), including any custom `coerce:` hook. It checks each result against the declared type.
 
 Array props require an actual array. Dex converts each element using its declared type and reports failures at the element's index. For example, `_Array(_Nilable(_Boolean))` converts `["0", nil, "on"]` to `[false, nil, true]`.
 
@@ -73,11 +71,11 @@ Employee::Query.from_serialized({ "ages" => "25" })
 # => raises Dex::InvalidInput, path: "$.ages" (not an Array)
 ```
 
-An explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure as any wrong-shaped value. A required external prop that the hash omits raises `Dex::InvalidInput` at its path (`$.name`). Required context-mapped and `_Ref` props are not external input: when ambient context does not supply them, the constructor raises its own `ArgumentError`.
+`nil` clears an optional field. A missing or invalid required external field raises `Dex::InvalidInput` at the field's path.
 
 ## What is external input
 
-Ref-backed props (`_Ref`) hold model instances and context-mapped props carry ambient identity – neither is external input. Both are excluded from the projection and rejected as unknown keys:
+Dex rejects `_Ref` and context-mapped props as unknown keys in the input hash. The application supplies those values.
 
 ```ruby
 class LeaveRequest::Query < Dex::Query
@@ -92,7 +90,7 @@ LeaveRequest::Query.from_serialized({ "employee_id" => 99 })
 # => raises Dex::InvalidInput: unknown key "employee_id"
 ```
 
-Ambient context still injects – the boundary rejects external attempts to set identity, not identity itself:
+The query can still read the employee ID from `Dex.context`.
 
 ```ruby
 Dex.with_context(employee_id: 7) do
@@ -103,7 +101,7 @@ end
 
 ## Injecting a scope
 
-`scope:` narrows the query exactly as it does on `new` and `from_params`:
+Pass a scope to limit which rows the query can return.
 
 ```ruby
 LeaveRequest::Query.from_serialized(
@@ -112,7 +110,3 @@ LeaveRequest::Query.from_serialized(
 ```
 
 An explicit `scope: nil` raises `ArgumentError` – see [Scope injection](/query/#scope-injection).
-
-## When to use which
-
-`from_params` is for Rails controllers: user-facing search forms where a mistyped filter should degrade gracefully, not 500. `from_serialized` is for machine callers – agents, APIs, MCP servers – where silent dropping would hide bugs and every rejection should be a precise, relayable error. [Kiosk](/tooling/kiosk) query dispatch is built on it.

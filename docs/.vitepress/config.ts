@@ -6,7 +6,7 @@ import llmstxt from 'vitepress-plugin-llms'
 const SITE_URL = 'https://dex.razorjack.net/'
 const SITE_NAME = 'dexkit'
 const SITE_DESCRIPTION =
-  'Documentation for dexkit — a Ruby toolkit for structuring Rails business logic into typed operations, events, forms, and queries.'
+  'Use dexkit to write Rails service objects, handle events and webhooks, validate forms and build queries.'
 
 const SECTION_TITLES: Record<string, string> = {
   guide: 'Guide',
@@ -270,7 +270,7 @@ export default defineConfig({
         items: [
           { text: 'Introduction', link: '/guide/introduction' },
           { text: 'Design Philosophy', link: '/guide/philosophy' },
-          { text: 'DX Meets AI', link: '/guide/ai' },
+          { text: 'Working with AI', link: '/guide/ai' },
           { text: 'Installation', link: '/guide/installation' }
         ]
       },
@@ -285,30 +285,30 @@ export default defineConfig({
           { text: 'Authorization', link: '/operation/authorization' },
           { text: 'Callbacks', link: '/operation/callbacks' },
           { text: 'Async', link: '/operation/async' },
-          { text: 'Testing', link: '/operation/testing' }
-        ]
-      },
-      {
-        text: 'Operation (Advanced)',
-        collapsed: true,
-        items: [
-          { text: 'Ambient Context', link: '/operation/context' },
-          { text: 'Guards', link: '/operation/guards' },
-          { text: 'Transactions', link: '/operation/transactions' },
-          { text: 'Tracing', link: '/operation/tracing' },
-          { text: 'Middleware', link: '/operation/pipeline' },
-          { text: 'Contracts', link: '/operation/contracts' },
-          { text: 'Explain', link: '/operation/explain' }
-        ]
-      },
-      {
-        text: 'Operation (Recipes)',
-        collapsed: true,
-        items: [
-          { text: 'Overview', link: '/operation/recipes/' },
-          { text: 'Advisory Locking', link: '/operation/recipes/advisory-lock' },
-          { text: 'Idempotency', link: '/operation/recipes/idempotency' },
-          { text: 'Outcome Recording', link: '/operation/recipes/recording' }
+          { text: 'Testing', link: '/operation/testing' },
+          {
+            text: 'Advanced',
+            collapsed: true,
+            items: [
+              { text: 'Ambient Context', link: '/operation/context' },
+              { text: 'Guards', link: '/operation/guards' },
+              { text: 'Transactions', link: '/operation/transactions' },
+              { text: 'Tracing', link: '/operation/tracing' },
+              { text: 'Middleware', link: '/operation/pipeline' },
+              { text: 'Contracts', link: '/operation/contracts' },
+              { text: 'Explain', link: '/operation/explain' }
+            ]
+          },
+          {
+            text: 'Recipes',
+            collapsed: true,
+            items: [
+              { text: 'Overview', link: '/operation/recipes/' },
+              { text: 'Advisory Locking', link: '/operation/recipes/advisory-lock' },
+              { text: 'Idempotency', link: '/operation/recipes/idempotency' },
+              { text: 'Outcome Recording', link: '/operation/recipes/recording' }
+            ]
+          }
         ]
       },
       {
@@ -339,18 +339,18 @@ export default defineConfig({
           { text: 'Sorting', link: '/query/sorting' },
           { text: 'Rails Integration', link: '/query/rails' },
           { text: 'Serialized Input', link: '/query/from-serialized' },
-          { text: 'Testing', link: '/query/testing' }
-        ]
-      },
-      {
-        text: 'Query (Recipes)',
-        collapsed: true,
-        items: [
-          { text: 'Overview', link: '/query/recipes/' },
-          { text: 'Composing Queries', link: '/query/recipes/composing-queries' },
-          { text: 'Full-Text Search', link: '/query/recipes/custom-full-text-search' },
-          { text: 'SQL-Expression Columns', link: '/query/recipes/expression-columns' },
-          { text: 'Association Filters', link: '/query/recipes/association-filters' }
+          { text: 'Testing', link: '/query/testing' },
+          {
+            text: 'Recipes',
+            collapsed: true,
+            items: [
+              { text: 'Overview', link: '/query/recipes/' },
+              { text: 'Composing Queries', link: '/query/recipes/composing-queries' },
+              { text: 'Full-Text Search', link: '/query/recipes/custom-full-text-search' },
+              { text: 'SQL-Expression Columns', link: '/query/recipes/expression-columns' },
+              { text: 'Association Filters', link: '/query/recipes/association-filters' }
+            ]
+          }
         ]
       },
       {
@@ -377,23 +377,23 @@ export default defineConfig({
           { text: 'Async', link: '/webhook/async' },
           { text: 'Receiving', link: '/webhook/receiving' },
           { text: 'Testing', link: '/webhook/testing' },
-          { text: 'Contracts & Export', link: '/webhook/contracts' }
+          { text: 'Contracts & Export', link: '/webhook/contracts' },
+          {
+            text: 'Recipes',
+            collapsed: true,
+            items: [
+              { text: 'Overview', link: '/webhook/recipes/' },
+              { text: 'Stripe', link: '/webhook/recipes/stripe' },
+              { text: 'GitHub', link: '/webhook/recipes/github' },
+              { text: 'Shopify', link: '/webhook/recipes/shopify' },
+              { text: 'Slack', link: '/webhook/recipes/slack' },
+              { text: 'Twilio', link: '/webhook/recipes/twilio' }
+            ]
+          }
         ]
       },
       {
-        text: 'Webhook (Recipes)',
-        collapsed: true,
-        items: [
-          { text: 'Overview', link: '/webhook/recipes/' },
-          { text: 'Stripe', link: '/webhook/recipes/stripe' },
-          { text: 'GitHub', link: '/webhook/recipes/github' },
-          { text: 'Shopify', link: '/webhook/recipes/shopify' },
-          { text: 'Slack', link: '/webhook/recipes/slack' },
-          { text: 'Twilio', link: '/webhook/recipes/twilio' }
-        ]
-      },
-      {
-        text: 'AI & Exposure',
+        text: 'Kiosks & Tools',
         collapsed: true,
         items: [
           { text: 'Kiosk', link: '/tooling/kiosk' },

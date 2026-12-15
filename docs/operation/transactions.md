@@ -1,14 +1,14 @@
 ---
-description: Dex::Operation transactions — enabled by default, with automatic rollback on errors, after_commit hooks, and per-operation configuration.
+description: "Dex::Operation uses transactions for Active Record writes. Control rollback, nested calls and the timing of after_commit callbacks."
 ---
 
 # Transactions
 
-Operations run inside database transactions when Dex has an active transaction adapter. ActiveRecord is auto-detected – no configuration needed.
+With an active transaction adapter, Dex wraps the operation's writes in a transaction. A business error or exception during those writes rolls them back.
 
 ## Default behavior
 
-With ActiveRecord, you don't need to do anything – transactions are on by default:
+Active Record transactions are enabled by default.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -27,7 +27,7 @@ end
 
 ## Disabling transactions
 
-For read-only operations or cases where you manage transactions yourself:
+To manage the transaction yourself or skip it for a read, set `transaction false`.
 
 ```ruby
 class Order::Report < Dex::Operation
@@ -41,7 +41,7 @@ end
 
 ## Interaction with error! and success!
 
-`error!` triggers a rollback – any database changes made during `perform` are undone. `success!` commits the transaction normally.
+`error!` rolls back the operation's writes. `success!` allows them to commit.
 
 ```ruby
 class Order::Refund < Dex::Operation
@@ -59,11 +59,11 @@ class Order::Refund < Dex::Operation
 end
 ```
 
-This holds for nested operations too. When an operation runs inside another transaction – an outer operation's, or one you opened yourself – its transaction is a savepoint, so an inner `error!` rolls back only the inner operation's writes. The outer transaction continues and can commit its own work after handling the `Err`.
+Inside an existing transaction, Dex uses a savepoint. If the inner operation calls `error!`, Dex rolls back its writes to the savepoint. The caller can handle the `Err` and commit its own changes.
 
 ## after_commit
 
-Register blocks inside `perform` that run only after the transaction commits. Use this for side effects that shouldn't fire on rollback – emails, webhooks, cache invalidation:
+Use `after_commit` for work that depends on a successful commit, such as sending a confirmation.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -85,27 +85,17 @@ class Employee::Onboard < Dex::Operation
 end
 ```
 
-Multiple blocks run in registration order. If one raises, the rest still run – after_commit side effects are independent, so a failed email shouldn't skip a webhook. The first exception is re-raised after all callbacks have run; any others are logged via `Dex.warn`.
+Dex runs callbacks in registration order. If a callback raises, Dex runs the remaining callbacks, logs additional exceptions through `Dex.warn` and raises the first exception. The writes have already committed. Calling `error!` or `success!` from a commit callback raises `ArgumentError`.
 
-**On rollback** (`error!` or exception), callbacks are discarded – they never fire.
+On Rails 7.2 and later, Active Record defers callbacks until the outermost transaction commits. This includes nested operations and an operation with `transaction false` inside a caller's transaction. A rollback discards the callbacks. With transactions enabled on earlier Rails versions, registering a callback leads to `LoadError` when Dex tries to defer it.
 
-**No halting after commit.** Calling `error!` or `success!` inside an `after_commit` block raises `ArgumentError` – the transaction has already committed, so the operation's outcome can't change. Raise an exception or handle the failure inside the callback instead.
-
-**Without a database transaction**, `after_commit` still defers until the operation pipeline succeeds, then runs the block. This includes Mongoid-only apps where no transaction adapter is active.
-
-**Inside an ambient transaction**, even a `transaction false` operation defers its `after_commit` callbacks to the outermost real commit – and drops them on rollback. So an operation with its own transaction disabled, run inside a `ActiveRecord::Base.transaction` you opened yourself, still won't fire its callbacks until that transaction commits. This tracks the real transaction boundary, not the operation's setting. (Rails 7.2+; on older Rails a `transaction false` op with no ambient transaction flushes at pipeline end.)
-
-**Nested operations** work correctly – an inner operation's `after_commit` blocks are deferred until the outermost transaction commits. If the outer transaction rolls back, inner callbacks are discarded too.
-
-::: warning ActiveRecord requires Rails 7.2+
-`after_commit` uses `ActiveRecord.after_all_transactions_commit` under the hood, which was introduced in Rails 7.2. On older Rails versions, calling `after_commit` raises `LoadError`.
-:::
+Without an active transaction, Dex runs the callbacks when the outermost transaction layer finishes successfully. The result layer checks the operation's return type afterward.
 
 ## Mongoid
 
-Dex does not manage Mongoid transactions. In Mongoid-only apps, the transaction adapter is `nil`, so transactions are automatically disabled – but `after_commit` still works (callbacks fire immediately after the pipeline succeeds).
+In Mongoid-only apps, the transaction adapter is `nil`. Dex still runs `after_commit` callbacks, but it doesn't start or commit a Mongoid transaction.
 
-If you need multi-document transactions in a Mongoid app, call `Mongoid.transaction` directly inside `perform`:
+Call `Mongoid.transaction` inside `perform` for a multi-document transaction.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -122,7 +112,7 @@ end
 
 ## Inheritance
 
-Transaction settings inherit. A common pattern is a base class that disables transactions:
+Subclasses inherit the transaction settings of their base class.
 
 ```ruby
 class ReadOperation < Dex::Operation

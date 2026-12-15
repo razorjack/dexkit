@@ -1,12 +1,10 @@
 ---
-description: "Dex::Webhook Twilio recipe – form-encoded bodies, URL-inclusive signature validation via twilio-ruby, and the external_url override."
+description: "Dex::Webhook Twilio example – validate the public URL and form fields with twilio-ruby."
 ---
 
 # Twilio
 
-Twilio is the odd one out twice over: it POSTs form-encoded bodies, and its signature covers the **exact external URL plus the form parameters** – not the raw body. That second point is exactly why the [request contract](/webhook/verification#the-request-contract) exposes a proxy-aware `url` and why the `external_url` override exists: if the URL your app computes differs by so much as a scheme or a port from what Twilio signed, every valid delivery verifies as false.
-
-The twilio-ruby gem ships the validator.
+For form submissions, Twilio signs the public URL and the form parameters. Pass both to the validator in `twilio-ruby`. A different scheme, host or port changes the signature.
 
 ## The provider base
 
@@ -36,7 +34,7 @@ end
 post "webhooks/twilio", to: TwilioWebhook.endpoint
 ```
 
-`url` resolves the externally visible URL from `X-Forwarded-Proto`/`X-Forwarded-Host`, mount prefix included. If your proxy chain mangles or omits those headers, pin it explicitly – Twilio recipes are only honest when this is exactly right:
+Dex uses the forwarded protocol and host and includes the mount prefix in `url`. If your proxy doesn't preserve the public URL, set [`external_url`](/webhook/verification) explicitly.
 
 <!-- example: Optional URL override -->
 ```ruby
@@ -45,11 +43,11 @@ class TwilioWebhook < Dex::Webhook
 end
 ```
 
-Dedup uses the `I-Twilio-Idempotency-Token` header, which Twilio sends on status callbacks. If your account's callbacks lack it, `payload["MessageSid"]` is the alternative – note that then a status *update* for the same message would count as a duplicate, so combine it with the status: `dedup { "#{payload["MessageSid"]}/#{payload["MessageStatus"]}" }`.
+This example expects `I-Twilio-Idempotency-Token`. If your callbacks omit it, consider `dedup { "#{payload["MessageSid"]}/#{payload["MessageStatus"]}" }`. Using the message ID alone would suppress later status changes for the same message.
 
 ## A webhook class
 
-The e-commerce app sends shipping notification SMS; Twilio calls back as the message moves through delivery:
+The handler updates a shipping notification when Twilio reports the delivery status of an SMS.
 
 <!-- recipe: handler -->
 ```ruby
@@ -71,13 +69,13 @@ class Twilio::MessageDelivered < TwilioWebhook
 end
 ```
 
-Form bodies arrive as Strings on the wire; props coerce through the shared [scalar boundary table](/webhook/props#coercion) – an `Integer` prop happily accepts `"3"` from a form field.
+Form fields arrive as strings. Dex [converts](/webhook/props#coercion) values such as `"3"` to integers for `Integer` props.
 
 ## A raw fixture
 
 For this synthetic fixture, set `twilio_auth_token` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
 
-`test/fixtures/webhooks/twilio/message_delivered.raw`:
+`test/fixtures/webhooks/twilio/message_delivered.raw`
 
 <!-- recipe: fixture -->
 ```text
@@ -119,10 +117,4 @@ class TwilioWebhookTest < Minitest::Test
 end
 ```
 
-That second test is the Twilio-specific safety net: it proves the URL is part of what your verifier checks – the failure mode that bites Twilio integrations behind proxies.
-
-## What's next
-
-- [Recipes overview](/webhook/recipes/) – all providers and their redelivery behavior
-- [Verification](/webhook/verification) – the proxy-aware `url` and `external_url`
-- [Typed Extraction](/webhook/props) – form values through the scalar boundary
+The second test changes the URL while keeping the body intact. It reproduces a signature mismatch caused by proxy configuration.

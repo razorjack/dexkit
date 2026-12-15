@@ -1,10 +1,10 @@
 ---
-description: "Dex::Webhook typed extraction – prop with at: paths into the foreign payload, strict coercion, value-blind failures, and the _Ref ban."
+description: "Dex::Webhook reads typed fields from a provider payload. Use at: for nested data and coerce: for custom formats."
 ---
 
-# Typed Extraction
+# Typed extraction
 
-`prop` is dexkit's one word for typed input. On webhooks it gains one keyword – `at:`, a path into the parsed payload. Every declaration is simultaneously extraction, type validation (Literal), and documentation of exactly which slice of the provider's document your app depends on.
+Declare each value that `perform` needs with `prop` or `prop?`. The `at:` option tells Dex where to look in the parsed payload. In this example `amount` is an Integer by the time `perform` runs.
 
 ```ruby
 class Stripe::ChargeSucceeded < StripeWebhook
@@ -21,26 +21,22 @@ class Stripe::ChargeSucceeded < StripeWebhook
 end
 ```
 
-Inside `perform`, props are typed reader methods – `charge_id` is guaranteed to be a `String`, `amount` an `Integer`, before your code runs. The same Literal type cheatsheet as [Operation](/operation/properties) applies: `_Array(String)`, `_Union("succeeded", "failed")`, `_Nilable(Integer)`, and the rest. `desc:` is supported and flows into [export](/webhook/contracts).
-
 ## Paths
 
-`at:` defaults to the prop name as a top-level key:
+Omit `at:` for a top-level key with the same name as the prop.
 
 ```ruby
 prop :delivery_id_hint, String      # payload["delivery_id_hint"]
 ```
 
-**String form** – dot-separated segments. Integer-looking segments index arrays:
+In a dotted path, numeric segments select array elements.
 
 ```ruby
 prop :charge_id, String, at: "data.object.id"
 prop :first_line, String, at: "data.lines.0.id"   # arrays by index
 ```
 
-Addressing is strict: String segments only enter Hashes, Integer segments only index Arrays. A String segment meeting an Array (or vice versa) is a missing path, not a silent nil.
-
-**Array form** – the precise escape hatch. String and Symbol segments are hash keys, Integer segments are array indexes, so keys containing dots and *numeric hash keys* are expressible unambiguously:
+Use an array path for keys that contain dots or look like numbers. Strings and Symbols select hash keys. Integers select array positions. A segment that doesn't match its container counts as a missing path.
 
 ```ruby
 prop :line_id, String, at: ["data", "lines", 0, "id"]
@@ -48,13 +44,13 @@ prop :rate, Float, at: ["tiers", 0, "usage.metered"]   # a key with a dot
 prop :first, String, at: ["positions", "0", "sku"]     # a "0" hash key
 ```
 
-There are no wildcards and no JSONPath. When you need every element of an array, extract the array and iterate in `perform`:
+To read every item, extract the array and iterate over it in `perform`. Paths don't support wildcards.
 
 ```ruby
 prop :lines, _Array(Hash), at: "data.lines"
 ```
 
-**Subtree grabs** – declare a `Hash` prop to take a whole branch:
+A Hash prop can also hold a whole object.
 
 ```ruby
 prop :charge, Hash, at: "data.object"
@@ -62,46 +58,26 @@ prop :charge, Hash, at: "data.object"
 
 ## Coercion
 
-String values parse through the shared scalar boundary table – the same mechanism `call_serialized` uses everywhere else in the library. `"4999"` satisfies an `Integer` prop, `"0.5"` a `Float`, an ISO 8601 string a `Time`. That's what makes `parses :form` bodies (all Strings on the wire) work with typed props without a webhook-specific interpretation of `prop`.
-
-`coerce:` replaces the built-in string parsing for one prop – anything responding to `call`:
+Dex uses the same string conversions as [`call_serialized`](/operation/calling-convention#call_serialized). For example, `"4999"` becomes an Integer and an ISO 8601 timestamp can become a Time. A callable `coerce:` replaces the string conversion for that prop.
 
 ```ruby
 prop :created, Time, at: "created", coerce: ->(v) { Time.at(v) }
 ```
 
-Coercion has strict boundary semantics: a coercion failure is `:malformed`, never a silent nil.
-
-## Failures are value-blind
-
-A missing required path, a type mismatch, or a failed coercion classifies the delivery as `:malformed` (422 – redelivery cannot fix a schema mismatch). The failure is raised as `Dex::InvalidInput` carrying the class, the prop, the path, and the expected type – **never the offending value**.
+An absent or null optional field becomes `nil`. Missing required fields, conversion failures and type mismatches produce `:malformed` (422). `Dex::InvalidInput` identifies the prop, path and expected type and omits the submitted value.
 
 ```text
 Stripe::ChargeSucceeded prop :amount at data.object.amount:
 expected Integer, path missing or value did not match.
 ```
 
-Value-blindness is a boundary guarantee, not a style choice: webhook payloads are foreign documents that can carry emails, card fragments, and tokens. A report that names the path but not the value is safe to log, relay to error trackers, and page on without leaking PII.
+## Provider IDs
 
-`prop?` paths that are absent or null resolve to nil – optional means optional.
+Declare external identifiers as strings or numbers. Dex rejects `_Ref` in webhook declarations because it would perform a model lookup while reading provider data. Resolve the ID in application code where you can choose the right account and [authorization policy](/operation/authorization).
 
-## The `_Ref` ban
+## Inheritance
 
-`_Ref` is rejected on webhook props at declaration time:
-
-```ruby
-prop :order, _Ref(Order), at: "data.object.metadata.order_id"
-# => ArgumentError: Property :order uses _Ref, which is rejected on
-#    webhook props. Webhook payloads carry the provider's identifiers.
-#    Declare the external id as a String/Integer and resolve it inside
-#    an authorized operation.
-```
-
-The rationale is security, not aesthetics. `_Ref` auto-fetches records from input – exactly right for internal boundaries where the caller is trusted. A webhook payload is untrusted input from the network: auto-fetching from it would let a forged or misrouted payload choose a database read. External IDs stay `String`/`Integer`; an authorized operation resolves them (`Order.find_by(stripe_charge_id:)`), where scoping decisions belong.
-
-## Inheritance and overrides
-
-Paths and coercions are inherited and overridable per prop – a subclass can redeclare a prop with a different `at:` when a provider version moves a field:
+Subclasses inherit paths and conversions. Redeclare a prop if a new event version moves a field. Each handler must declare its own `on`.
 
 ```ruby
 class Stripe::ChargeSucceededV2 < Stripe::ChargeSucceeded
@@ -111,17 +87,13 @@ class Stripe::ChargeSucceededV2 < Stripe::ChargeSucceeded
 end
 ```
 
-Note that `on` itself is not inherited – the subclass answers only for its own declared values.
-
 ## Reserved names
 
-These names collide with the webhook instance surface and are rejected at declaration:
+`payload`, `metadata`, `call`, `call!`, `perform`, `meta`, `initialize`, `props_to_h`, `after_commit`, `principal` and `actor` are reserved.
 
-`payload`, `metadata`, `call`, `call!`, `perform`, `meta`, `initialize`, `props_to_h`, `after_commit`, `principal`, `actor`
+## Payload and metadata
 
-## The escape hatch
-
-Props are the API; `payload` and `metadata` are the escape hatch inside `perform`:
+Use `payload` for the full parsed document and `metadata` for information about the delivery.
 
 ```ruby
 def perform
@@ -133,17 +105,10 @@ def perform
 end
 ```
 
-Raw request headers are deliberately not part of `perform`'s surface – headers are a boundary concern (verify, route, dedup), and header sets carry secrets that must never ride a queue. A header a handler genuinely needs is allowlisted explicitly on the base class:
+Request headers can contain credentials. To make a particular header available in `metadata.headers`, list it on the provider class. Inline handlers and background jobs receive the same selection.
 
 ```ruby
 persist_headers "X-GitHub-Delivery"
 ```
 
-The allowlisted set is identical in `:inline` and `:async` mode – mode must not change the API a class is written against.
-
-## What's next
-
-- [Dispositions](/webhook/dispositions) – declaring each delivery's fate in `perform`
-- [Verification](/webhook/verification) – parsing rules and the request contract
-- [Contracts & Export](/webhook/contracts) – props with their paths in `to_h` and JSON Schema
-- [Overview](/webhook/) – the full picture
+[Contract exports](/webhook/contracts) include declared prop paths and descriptions.

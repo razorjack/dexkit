@@ -1,12 +1,12 @@
 ---
-description: Dex::Event::Handler — subscribe to events with handler classes that support retries, callbacks, transactions, and async dispatch.
+description: "Dex::Event::Handler subscribes to one or more events. Choose when the handler runs and how it handles retries and transactions."
 ---
 
 # Handling Events
 
 ## Defining a handler
 
-Subclass `Dex::Event::Handler` and implement `perform`:
+Declare the event with `on` and implement `perform`. Read the published event through `event`.
 
 ```ruby
 class NotifyWarehouse < Dex::Event::Handler
@@ -18,11 +18,9 @@ class NotifyWarehouse < Dex::Event::Handler
 end
 ```
 
-The `event` accessor gives you the published event instance with all typed props.
-
 ## Multi-event handlers
 
-Subscribe to multiple events in one handler:
+A handler can subscribe to several event classes.
 
 ```ruby
 class AuditLogger < Dex::Event::Handler
@@ -42,7 +40,7 @@ end
 
 ## Subscribing to a parent event class
 
-`on` matches by class hierarchy – a handler subscribed to a parent event class also receives every subclass:
+A subscription to a parent class includes events published by its subclasses.
 
 ```ruby
 class Order::PriorityPlaced < Order::Placed
@@ -58,11 +56,11 @@ class NotifyWarehouse < Dex::Event::Handler
 end
 ```
 
-Pair this with an [app base event class](./#app-base-classes) to build catch-all handlers (audit logs, event mirrors) without listing every event class.
+To audit every event in your app, subscribe to the [base event class](./#app-base-classes).
 
 ## Execution mode
 
-Each handler declares how it runs with `mode :inline` (in the publisher's call stack) or `mode :async` (dispatched via ActiveJob). The default is `:inline`, so zero infrastructure is needed to get started.
+Choose the execution mode on each handler. The same event can trigger an inline write and a background job.
 
 ```ruby
 class AuditTrail < Dex::Event::Handler
@@ -85,13 +83,13 @@ class SendReceipt < Dex::Event::Handler
 end
 ```
 
-`mode :inline` runs the handler synchronously in the publisher's call stack. It shares the publisher's transaction – if the publisher is inside `transaction true` and the handler raises, the publisher's transaction rolls back. Handler exceptions propagate to the publisher – broken handlers stay visible.
+`mode :inline` runs on the publisher's call stack. Exceptions reach the publisher and can roll back an open transaction.
 
-`mode :async` dispatches via ActiveJob, and the handler runs in its own execution context. When the publish happens inside an open database transaction, the job is enqueued only after the outermost transaction commits – and dropped if it rolls back – so async handlers never race ahead of uncommitted data and never run for events whose transaction was undone (the event store row rolls back with it). With no open transaction the job enqueues immediately. Deferral requires Rails 7.2+ with ActiveRecord; otherwise enqueue is always immediate. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+`mode :async` requires Active Job when the class loads. With Active Record on Rails 7.2+, Dex waits for the outermost transaction to commit before enqueueing. A rollback cancels the enqueue. Without an open transaction or without that Rails support, Dex enqueues immediately.
 
 `retries` applies only to async handlers. Declaring `retries` on an `inline` handler raises `ArgumentError` at declaration time.
 
-Mode is inherited from the parent handler class – a subclass can override:
+Subclasses can override the inherited mode.
 
 ```ruby
 class AuditBase < Dex::Event::Handler
@@ -110,7 +108,7 @@ class FastAudit < AuditBase
 end
 ```
 
-Project-wide default:
+Set a default for the application in an initializer.
 
 ```ruby
 # config/initializers/dex.rb
@@ -119,11 +117,11 @@ Dex.configure do |c|
 end
 ```
 
-Resolution order (highest priority wins): block override (see below) > explicit DSL on the handler class > mode inherited from parent > `Dex.configuration.event_handler_mode` > `:inline`.
+Dex first checks for a block override, then the handler's declaration, its ancestors and the application default. The fallback is `:inline`.
 
 ### Block-scoped override
 
-For bulk operations – backfills, data migrations, one-shot admin scripts – you sometimes want every handler for every event published in a block to run in a single uniform mode, regardless of what each handler declared. `Dex::Event.with_handler_mode` overrides the declared mode inside the block:
+To finish a backfill before the script exits, run its handlers inline with `with_handler_mode`.
 
 ```ruby
 Dex::Event.with_handler_mode(:inline) do
@@ -133,11 +131,7 @@ Dex::Event.with_handler_mode(:inline) do
 end
 ```
 
-Inside the block, every handler – whether it declared `inline` or `async` – runs in the overridden mode. The block restores the previous setting on exit (also on exception).
-
-Use sparingly. The override bypasses handler-author decisions: forcing an `async + retries 3` handler to run inline skips the retry config and couples failures to the caller. Reserve it for operator-driven bulk work where you accept those trade-offs.
-
-Nested calls work the way you'd expect – the inner block wins, the outer value restores afterwards:
+The override applies to every handler in the block. Forcing an async handler to run inline skips its retry settings and sends exceptions to the caller. Nested blocks use the innermost mode. Dex restores the previous mode on exit, even if the block raises.
 
 ```ruby
 Dex::Event.with_handler_mode(:inline) do
@@ -149,11 +143,11 @@ Dex::Event.with_handler_mode(:inline) do
 end
 ```
 
-[Suppression](./publishing#what-happens-on-publish) still takes precedence – a suppressed event is skipped before the override is consulted.
+[Suppressed events](./tracing#suppression) skip dispatch in either mode.
 
 ## Retries
 
-Configure automatic retries for transient failures. `retries` is async-only:
+Set `retries` on an async handler to retry temporary failures.
 
 ```ruby
 class ProcessOrderPayment < Dex::Event::Handler
@@ -175,13 +169,11 @@ end
 | `wait: 10` | Fixed 10s between retries |
 | `wait: ->(n) { n * 5 }` | Custom: 5s, 10s, 15s, ... |
 
-When retries are exhausted, the exception propagates to the job framework.
-
-Each retry is scheduled as a fresh job, so the queue backend records a retried attempt as a *successful* run – error trackers hooked into job failures never see it. The `:handler_retrying` [instrumentation notification](/tooling/instrumentation) is the failure signal for retried attempts; it carries the handler class, event id, attempt number, computed delay, and the exception. The final attempt raises normally, so exhausted retries do reach the backend's failure hooks.
+Each retry schedules a new job. The current attempt can appear successful to the queue because it scheduled the next one. Subscribe to [`:handler_retrying`](/tooling/instrumentation) for the handler class, event ID, attempt number, delay and exception. Once retries run out, the exception reaches the job backend.
 
 ## Callbacks
 
-Handlers support the same `before`, `after`, and `around` callbacks as operations:
+Use `before`, `after` and `around` to share behavior between handlers.
 
 ```ruby
 class ProcessOrderPayment < Dex::Event::Handler
@@ -206,7 +198,7 @@ class ProcessOrderPayment < Dex::Event::Handler
 end
 ```
 
-`around` callbacks receive a continuation:
+Call the continuation inside `around` to run the handler.
 
 ```ruby
 around ->(cont) {
@@ -218,7 +210,7 @@ Callbacks are inherited – child handlers run parent callbacks first, then thei
 
 ## Transactions
 
-Handlers can opt into database transactions with the `transaction` DSL. Transactions are **disabled by default** on handlers (unlike operations where they're on by default).
+A handler doesn't start a transaction by default. Declare `transaction` when its writes need to succeed or fail together.
 
 ```ruby
 class FulfillOrder < Dex::Event::Handler
@@ -241,7 +233,7 @@ Without `transaction`, `after_commit` blocks still defer until the handler pipel
 
 ## Custom pipeline
 
-Handlers have the same `use` DSL as operations for adding custom layers:
+Use `use` to add a [pipeline layer](/operation/pipeline).
 
 ```ruby
 class Monitored < Dex::Event::Handler
@@ -257,27 +249,15 @@ The default handler pipeline is `[:transaction, :callback]`.
 
 ## Loading handlers
 
-Handlers must be loaded for `on` to register subscriptions. In Rails with Zeitwerk:
-
-```ruby
-# config/initializers/events.rb
-Rails.application.config.to_prepare do
-  Dex::Event::Bus.clear!
-  Rails.autoloaders.main.eager_load_dir(
-    Rails.root.join("app/event_handlers")
-  )
-end
-```
-
-`eager_load_dir` loads through Zeitwerk so subscriptions survive code reloading. Don't `require` the files instead – `require` no-ops on the second `to_prepare` run, leaving the bus empty after the first reload in development.
+See [handler loading](/event/#loading-handlers-in-rails) for the Rails initializer.
 
 ## Manual subscription
 
-You can also subscribe/unsubscribe programmatically:
+To change subscriptions at runtime, call the subscription methods directly.
 
 ```ruby
 Dex::Event::Bus.subscribe(Order::Placed, NotifyWarehouse)
 Dex::Event::Bus.unsubscribe(Order::Placed, NotifyWarehouse)
 ```
 
-Subscriptions are idempotent — duplicate calls are harmless.
+Subscribing the same handler twice registers it once.

@@ -1,14 +1,12 @@
 ---
-description: Dex::Form nested forms — nested_one and nested_many with automatic coercion, validation propagation, and _destroy support.
+description: "Dex::Form groups related fields in a nested form and validates each member of a collection. Read nested errors and export the submitted values."
 ---
 
 # Nested Forms
 
-Forms often contain groups of related fields – an address block, a list of line items, a set of emergency contacts. `nested_one` and `nested_many` let you define these as nested form objects with their own attributes, validations, and error reporting.
+Use `nested_one` for a single address and `nested_many` for a collection such as line items. Each nested form declares its own fields and validations.
 
 ## nested_one
-
-Defines a single nested form:
 
 ```ruby
 class Order::Form < Dex::Form
@@ -34,7 +32,7 @@ form.shipping_address.class   # => Order::Form::ShippingAddress
 
 ### Hash coercion
 
-Pass a Hash and it gets automatically converted to the nested form:
+The setter converts a hash to an instance of the nested form.
 
 ```ruby
 form.shipping_address = { street: "456 Oak", city: "LA", zip: "90001" }
@@ -43,7 +41,7 @@ form.shipping_address.city  # => "LA"
 
 ### Default initialization
 
-When you don't provide a nested_one value, it initializes as an empty form:
+If you omit the address, Dex builds an empty nested form.
 
 ```ruby
 form = Order::Form.new
@@ -59,8 +57,6 @@ form.shipping_address.city  # => "SF"
 ```
 
 ## nested_many
-
-Defines a collection of nested forms:
 
 ```ruby
 class Order::InvoiceForm < Dex::Form
@@ -87,7 +83,7 @@ form.line_items[0].price          # => #<BigDecimal: 9.99>
 
 ### Default initialization
 
-When you don't provide a nested_many value, it initializes as an empty array:
+An omitted collection defaults to an empty array.
 
 ```ruby
 form = Order::InvoiceForm.new
@@ -103,7 +99,7 @@ form.line_items.size  # => 1
 
 ### Rails numbered hash format
 
-Rails form builders submit nested collections as numbered hashes. This is handled automatically:
+Dex accepts the numbered hashes that Rails form builders submit.
 
 ```ruby
 form = Order::InvoiceForm.new(line_items: {
@@ -115,7 +111,7 @@ form.line_items.size  # => 2
 
 ### _destroy support
 
-Items with `_destroy` set to a truthy value are filtered out during coercion:
+Dex omits an item when its `_destroy` value casts to true. This only removes the item from the form. Your application decides whether to delete any stored record.
 
 ```ruby
 form = Order::InvoiceForm.new(line_items: [
@@ -125,11 +121,11 @@ form = Order::InvoiceForm.new(line_items: [
 form.line_items.size  # => 1
 ```
 
-Truthy values include `"1"`, `"true"`, and `true` – the same values Rails considers truthy for `_destroy`.
+Dex uses the Active Model boolean type, which accepts `"1"`, `"true"` and `true`.
 
 ## Validation propagation
 
-Invalid nested forms bubble their errors up to the parent with prefixed attribute names:
+When a nested form fails validation, Dex adds the field's path to the parent error.
 
 ```ruby
 form = Order::Form.new(shipping_address: { street: "", city: "", zip: "" })
@@ -139,7 +135,7 @@ form.errors[:"shipping_address.street"]  # => ["can't be blank"]
 form.errors[:"shipping_address.city"]    # => ["can't be blank"]
 ```
 
-For nested_many, errors include the index:
+For `nested_many`, the path includes the item's index.
 
 ```ruby
 form = Order::InvoiceForm.new(line_items: [
@@ -154,7 +150,7 @@ form.errors[:"line_items[1].quantity"]     # => ["can't be blank"]
 
 ## Constant naming
 
-`nested_one :address` creates a constant `Address` on the parent form class. `nested_many :line_items` creates `LineItem` (singularized). Override with `class_name:`:
+`nested_one :address` defines `Address` under the form class. `nested_many :line_items` uses the singular name `LineItem`. Override either with `class_name:`.
 
 ```ruby
 nested_one :address, class_name: "HomeAddress" do
@@ -165,7 +161,7 @@ end
 
 ## Serialization
 
-`to_h` recursively serializes nested forms:
+`to_h` converts nested forms to hashes and collections to arrays of hashes.
 
 ```ruby
 form.to_h
@@ -178,7 +174,7 @@ form.to_h
 # }
 ```
 
-The class-level export APIs recurse too:
+Class exports include nested field definitions.
 
 ```ruby
 Order::Form.to_h
@@ -201,7 +197,7 @@ Dex::Form.export(format: :hash)
 
 ## Inheritance
 
-Nested definitions are safely inherited. Adding nested forms to a child class doesn't affect the parent:
+Subclasses inherit nested forms. Adding a nested form to a subclass leaves its parent unchanged.
 
 ```ruby
 class Order::ShippingForm < Dex::Form

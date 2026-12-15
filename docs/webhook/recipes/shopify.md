@@ -1,12 +1,12 @@
 ---
-description: "Dex::Webhook Shopify recipe – Base64 HMAC verification via X-Shopify-Hmac-Sha256, topic routing, and webhook-id dedup."
+description: "Dex::Webhook Shopify example – verify the Base64 digest, route by topic and deduplicate by webhook ID."
 ---
 
 # Shopify
 
-Shopify signs the raw body with HMAC-SHA256, Base64-encoded, in the `X-Shopify-Hmac-Sha256` header. The event topic rides in `X-Shopify-Topic`, and each delivery carries a unique `X-Shopify-Webhook-Id`. Note the encoding difference from GitHub: Base64 of the raw digest, not a hex string.
+Compare `X-Shopify-Hmac-Sha256` with the Base64 encoding of the binary HMAC-SHA256 digest of the raw body. Use `X-Shopify-Topic` for routing and `X-Shopify-Webhook-Id` for [deduplication](/webhook/dedup).
 
-Shopify retries failed deliveries 8 times over roughly 4 hours – and then may remove the webhook subscription entirely, so persistent 500s are not a safe steady state. Keep `perform` fast (or `mode :async`) and let [dedup](/webhook/dedup) absorb the redeliveries.
+Shopify may remove a subscription after repeated failures. If the handler takes too long to respond, consider [async delivery](/webhook/async).
 
 ## The provider base
 
@@ -69,13 +69,13 @@ class Shopify::OrderCreated < ShopifyWebhook
 end
 ```
 
-Shopify sends `total_price` as a JSON string (`"149.99"`) – the shared [scalar boundary coercion](/webhook/props#coercion) turns it into a `BigDecimal` without a custom `coerce:`.
+Shopify sends `total_price` as a JSON string. Dex [converts](/webhook/props#coercion) `"149.99"` to a `BigDecimal` when it extracts the prop.
 
 ## A raw fixture
 
 For this synthetic fixture, set `shopify_webhook_secret` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
 
-`test/fixtures/webhooks/shopify/order_created.raw`:
+`test/fixtures/webhooks/shopify/order_created.raw`
 
 <!-- recipe: fixture -->
 ```text
@@ -113,9 +113,3 @@ class ShopifyWebhookTest < Minitest::Test
   end
 end
 ```
-
-## What's next
-
-- [Recipes overview](/webhook/recipes/) – all providers and their redelivery behavior
-- [Deduplication](/webhook/dedup) – absorbing Shopify's 8-attempt redelivery schedule
-- [Typed Extraction](/webhook/props) – string-to-BigDecimal boundary coercion

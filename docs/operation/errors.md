@@ -1,14 +1,14 @@
 ---
-description: Dex::Operation error handling — declare error codes, halt with error!, rescue exceptions, and let transactions roll back automatically.
+description: "Dex::Operation reports business errors by code, message and details. Stop a call early or map exceptions to declared errors."
 ---
 
 # Error Handling
 
-Operations provide structured error handling through `error!`, `success!`, and `rescue_from`. All of these integrate with transactions (errors roll back) and the [Call & Results](/operation/calling-convention) convention (errors become `Err` in `call`, raise in `call!`).
+Use `error!` when the caller can handle a business failure such as insufficient stock. Declare the error code on the operation so callers can discover it through the [contract](/operation/contracts).
 
 ## error!
 
-Halts execution and raises `Dex::Error` to the caller. If a transaction is active, it's rolled back.
+`error!` stops the operation and rolls back its transaction. `call` returns an `Err`. `call!` raises `Dex::Error`.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -21,14 +21,14 @@ class Employee::Onboard < Dex::Operation
 end
 ```
 
-The full signature:
+The method accepts an optional message and details.
 
 ```ruby
 error!(code, message = nil, details: nil)
 ```
 
 - **code** (Symbol) – a machine-readable error identifier
-- **message** (String) – optional human-readable description; defaults to the code as a string
+- **message** (String) – optional text that overrides the [default message](#default-messages)
 - **details** (Hash) – optional structured data about the error
 
 ```ruby
@@ -36,7 +36,7 @@ error!(:validation_failed, "Invalid input",
   details: { field: "email", reason: "bad format" })
 ```
 
-The caller receives a `Dex::Error` with `.code`, `.message`, and `.details`:
+With `call!`, rescue `Dex::Error` to read `code`, `message` and `details`.
 
 ```ruby
 begin
@@ -50,7 +50,7 @@ end
 
 ## success!
 
-Halts execution with a successful result. The transaction is committed. Code after `success!` is never reached.
+`success!` ends `perform` early with a successful value. Dex still runs the remaining success callbacks and can commit the transaction.
 
 ```ruby
 class Order::Charge < Dex::Operation
@@ -70,7 +70,7 @@ result = Order::Charge.new(amount: 100).call!
 # => { charge_id: "ch_123", status: "paid" }
 ```
 
-You can pass a positional value, keyword arguments (becomes a Hash), or nothing:
+Pass one value or use keyword arguments to return a hash. With no arguments, `success!` returns `nil`.
 
 ```ruby
 success!(42)                          # returns 42
@@ -80,7 +80,7 @@ success!                              # returns nil
 
 ## Declared error codes
 
-You can declare which error codes an operation is allowed to raise. This catches typos and documents intent:
+Declare the errors callers should expect.
 
 ```ruby
 class Employee::Onboard < Dex::Operation
@@ -95,15 +95,11 @@ class Employee::Onboard < Dex::Operation
 end
 ```
 
-When error codes are declared, calling `error!` with an undeclared code raises `ArgumentError` immediately – a programming mistake caught at runtime. If no codes are declared, any code is allowed.
-
-::: warning Declaring your first code switches `error!` to strict mode
-`error!` accepts any code until the operation declares its first error code – or its first guard, since guards auto-declare their name as a code. From that point on, `error!` rejects any undeclared code. So adding a guard, or one `error :x` declaration, can make previously-fine `error!(:ad_hoc)` calls start raising `ArgumentError`. Declare every code the operation uses.
-:::
+Until the first declaration, `error!` accepts any code. Once an operation declares a code through `error`, `guard` or `rescue_from`, using an undeclared code raises `ArgumentError`.
 
 ### Default messages
 
-Declare a default message alongside a code so `error!(:code)` doesn't have to repeat the copy at every call site:
+Give a code a default message to use at each call site.
 
 ```ruby
 class Order::Refund < Dex::Operation
@@ -116,19 +112,17 @@ class Order::Refund < Dex::Operation
 end
 ```
 
-An explicit message at the call site (`error!(:not_found, "…")`) still wins. A subclass redeclaring the code with a new message overrides the inherited one. Messages are declared one code at a time – `error :a, :b, "msg"` raises `ArgumentError`. The multi-code form `error :a, :b` (no message) is unchanged.
+A message passed to `error!` takes precedence. Without one, Dex tries the following sources in order.
 
-`error!(code)` without a message picks the first of:
+1. The nearest `error` declaration with a message, starting on this class and continuing up its ancestors.
+2. The current guard's message. Overriding a guard without a message removes the inherited text.
+3. The code as a string.
 
-1. the nearest `error code, "message"` declaration, in this class or an ancestor;
-2. the message of the guard that currently owns the code. A subclass guard that replaces an inherited one without a message has none, so the parent guard's text does not come back;
-3. the code as a string.
+When a guard fails, its own message comes first, followed by the declared message and the code. A `rescue_from` message applies only when that handler converts an exception. Without `message:`, the handler uses the exception's message.
 
-A failing guard reports its own message first, then the declared message, then the code; `callable`, `explain`, and the actual `Err` agree. A `rescue_from` message applies only to the exceptions its handler converts (a handler without `message:` uses the exception's message), so `error!(code)` never borrows it.
+### Error definitions {#the-full-error-catalog}
 
-### The full error catalog
-
-`contract.error_definitions` is the complete public error catalog: every code the operation can produce, whatever declared it – `error`, a guard, or a `rescue_from` mapping:
+`contract.error_definitions` lists errors declared by `error`, `guard` and `rescue_from`.
 
 ```ruby
 class Order::Refund < Dex::Operation
@@ -155,13 +149,13 @@ Order::Refund.contract.error_definitions
 
 Each entry carries the code, its static message, and every source it's reachable from (`:declared`, `:guard`, `:rescue`). When a code appears in several places, the sources merge into one entry; an explicit `error code, "message"` declaration wins the message, nearest declaration first. Without one, the candidates are the effective guard's message and the `rescue_from` messages. A single distinct candidate is reported; conflicting ones give `message: nil` and `ambiguous: true` – declare the message explicitly to resolve it. A code reachable only through `rescue_from` appears in the catalog but is not added to `contract.errors`, so `error!` still rejects it in strict mode.
 
-The catalog is what [Kiosk](/tooling/kiosk) error projections are built from – the declarative answer to "what can this operation say when it fails".
+[Kiosks](/tooling/kiosk) use these definitions to select which errors callers may see.
 
 See also [Contracts](/operation/contracts) for introspecting declared errors.
 
 ## rescue_from
 
-Maps third-party exceptions to structured `Dex::Error` codes. No more boilerplate `begin/rescue/error!` blocks:
+Use `rescue_from` to map an exception from a dependency to a business error your callers already handle.
 
 ```ruby
 class Order::Charge < Dex::Operation
@@ -176,7 +170,7 @@ class Order::Charge < Dex::Operation
 end
 ```
 
-Multiple exception classes can share the same code:
+Several exceptions can map to the same code.
 
 ```ruby
 rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
@@ -194,10 +188,10 @@ rescue_from Net::OpenTimeout, Net::ReadTimeout, as: :timeout
 - The original exception is available in `details[:original]`
 - Only `StandardError` descendants can be registered. The layer rescues `StandardError`, so signals and other non-`StandardError` exceptions can never be caught – declaring them raises `ArgumentError`. `Dex::Error` (and subclasses) also raise: business errors are already results, so declare the code with `error` and use `error!` instead
 - `Dex::Error` (from `error!`) passes through untouched – `rescue_from` never intercepts it
-- `Dex::NotAuthorized` can never be caught – denials always propagate, from `call` and `call!` alike, and declaring a handler for it raises `ArgumentError`. Handle denials at the boundary (controller, Kiosk, worker), not inside the operation. See [Authorization](/operation/authorization)
+- Both `call` and `call!` propagate `Dex::NotAuthorized`. Declaring a handler for it raises `ArgumentError`. Handle denials at the boundary (controller, Kiosk, worker), not inside the operation. See [Authorization](/operation/authorization)
 - Unregistered exceptions propagate normally
-- Works naturally with `call` and transactions
-- Handlers inherit from parent classes; the most specific matching handler wins, regardless of declaration order. Re-declaring the same exception class overrides the earlier handler, so subclasses can replace inherited mappings
+
+- Dex selects the most specific matching handler, regardless of declaration order. A subclass can replace an inherited handler by declaring the same exception class.
 
 ```ruby
 include Dex::Match
@@ -214,7 +208,7 @@ end
 
 ## Dex::Error
 
-All operation errors are `Dex::Error` instances. They support pattern matching:
+`Dex::Error` represents a business failure. Match it by code or inspect its fields.
 
 ```ruby
 begin
@@ -257,7 +251,7 @@ rescue Dex::Timeout => e
 end
 ```
 
-The three exception types are categorically distinct:
+Handle each failure according to what happened.
 
 | Exception | Represents | Inherits |
 |---|---|---|

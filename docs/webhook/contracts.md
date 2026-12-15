@@ -1,21 +1,21 @@
 ---
-description: "Dex::Webhook introspection – the concrete-only registry, contract.to_h, normalized-props JSON Schema with x-dex-at paths, and export."
+description: "Dex::Webhook exports handler declarations and a JSON Schema for the fields each handler extracts from a request."
 ---
 
 # Contracts & Export
 
-Every webhook class declares its full external dependency – which provider event it answers to, which field paths it reads, which types it expects. That makes the app's inbound surface machine-readable: `Dex::Webhook.export` is the inventory of every external event the app consumes.
+Use `Dex::Webhook.export` to see which provider events your application handles and which fields it reads from each payload.
 
 ## Registry
 
-`Dex::Webhook.registry` lists **concrete webhook classes only** – dispatchers and `abstract` bases are excluded by explicit role filtering:
+`Dex::Webhook.registry` includes concrete handlers and excludes dispatchers and abstract classes.
 
 ```ruby
 Dex::Webhook.registry
 # => #<Set: {Stripe::ChargeSucceeded, Stripe::ChargeRefunded, ...}>
 ```
 
-Deregistering, Zeitwerk reload behavior, and the general registry mechanics are shared with the other primitives – see [Registry & Export](/tooling/registry).
+See [Registry and export](/tooling/registry) for deregistration and Rails reloading.
 
 ## contract and to_h
 
@@ -44,13 +44,11 @@ Stripe::ChargeSucceeded.to_h   # == .contract.to_h
 # }
 ```
 
-- `dedup` is `true` for a block stance, `false` for `dedup false`.
-- `failure:` lists declared `failure` codes (those `fail!` may use, including `rescue_from ... as:` codes) when present; `mode`, `queue`, and `retries` reflect the effective async configuration.
-- Every prop carries its `at:` path – the contract documents exactly which slices of the provider's document the app depends on.
+`dedup` is true when the class declares a block. `failure` lists codes for `fail!`, including those declared by `rescue_from ... as:`. The contract includes the effective `mode`, `queue` and `retries` settings.
 
 ## JSON Schema
 
-`contract.to_json_schema(section: :props)` describes the **normalized extracted props** – the shape `perform` sees – with each property carrying an `x-dex-at` extension recording its payload path:
+`contract.to_json_schema(section: :props)` describes the values available to `perform` after extraction and conversion. Each property includes its source path in `x-dex-at`.
 
 ```ruby
 Stripe::ChargeSucceeded.contract.to_json_schema(section: :props)
@@ -75,7 +73,7 @@ Stripe::ChargeSucceeded.contract.to_json_schema(section: :props)
 # }
 ```
 
-A schema for the provider's foreign document is deliberately **not** offered – dexkit doesn't own that schema and won't pretend to. What it does own is the normalized shape after extraction, and `x-dex-at` records how each field maps back into the document.
+The schema covers only the [fields you declare](/webhook/props). Use the provider's documentation for the complete request format.
 
 ## Bulk export
 
@@ -93,13 +91,4 @@ rake dex:export SECTION=webhooks
 rake dex:export SECTION=webhooks FORMAT=json_schema FILE=tmp/webhooks.json
 ```
 
-The task eager-loads first, so the registry is complete regardless of autoloading state.
-
-`bin/rails dex:guides` lists the LLM guides that ship with dexkit, the webhook reference `WEBHOOK.md` among them – so AI coding agents working in your app read the webhook DSL for the installed version. See [LLM Guides](/tooling/llm-guides).
-
-## What's next
-
-- [Typed Extraction](/webhook/props) – where the `at:` paths come from
-- [Registry & Export](/tooling/registry) – the shared registry and export mechanics
-- [Testing](/webhook/testing) – proving the contract holds
-- [Overview](/webhook/) – the full picture
+The Rake task eager loads the application before reading the registry.

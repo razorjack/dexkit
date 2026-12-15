@@ -1,12 +1,10 @@
 ---
-description: "Dex::Webhook recipes – copy-ready provider bases with real signature verification for Stripe, GitHub, Shopify, Slack, and Twilio."
+description: "Dex::Webhook examples for Stripe, GitHub, Shopify, Slack and Twilio include signature verification and tests with signed fixtures."
 ---
 
 # Recipes
 
-dexkit deliberately ships [no built-in signature schemes](/webhook/verification#why-no-built-in-signature-schemes) – the verify block owns the wiring, the provider gem owns the crypto. These recipes are the wiring: a complete, copy-ready provider base per provider, a sample webhook class, a raw fixture, and a verifier test.
-
-Copy the base into `app/webhooks/`, adjust the credentials lookup to your setup, and go. Each recipe uses the provider's documented signature scheme as of this writing – when a provider revs its scheme, your verify block is one greppable place to update.
+Each example includes a provider class, a route, a handler and a test. Put the classes in `app/webhooks/` and adjust the credentials lookup and model calls for your application. Check the provider's signing requirements when adapting the [verification block](/webhook/verification).
 
 ## Available recipes
 
@@ -18,7 +16,7 @@ Copy the base into `app/webhooks/`, adjust the credentials lookup to your setup,
 
 ## Redelivery behavior varies
 
-The [status table](/webhook/receiving#status-http-rendering) is Dex's classification with default rendering – what a provider *does* with a 500 differs wildly, and each recipe notes it:
+A [failed delivery](/webhook/receiving#status-http-rendering) returns HTTP 500 by default. Check the retry policy for your subscription before relying on redelivery.
 
 | Provider | On non-2xx |
 |---|---|
@@ -28,7 +26,7 @@ The [status table](/webhook/receiving#status-http-rendering) is Dex's classifica
 | Slack | retries 3 times, honors `X-Slack-No-Retry: 1` |
 | Twilio | retry behavior is configurable per webhook |
 
-`fail!` is only as good as the provider's redelivery (or your own [`retries`](/webhook/async) in async mode) – for GitHub especially, prefer `mode :async` with `retries` over leaning on redelivery.
+For providers that don't retry automatically, use [async delivery](/webhook/async) with `retries` to handle temporary failures in your own queue.
 
 ## Capturing fixtures
 

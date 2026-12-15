@@ -1,17 +1,17 @@
 ---
-description: Dex::Event tracing and suppression — track event causality with caused_by and event_ancestry, and suppress publication selectively.
+description: "Dex::Event records which event caused a publication. Follow a chain of events or suppress selected classes while a block runs."
 ---
 
 # Tracing & Suppression
 
 ## Causality tracing
 
-Every event gets a unique `ev_`-prefixed ID and a `trace_id`. When events are linked via `caused_by:`, they form a causal chain with a shared `trace_id` (when published within a `Dex::Trace.start` block).
+Each event has its own `ev_` ID. Related events share a `trace_id`. Use `caused_by:` to identify the immediate parent.
 
 ### Using caused_by
 
 ```ruby
-order_placed = Order::Placed.new(order_id: 1, total: 99.99)
+order_placed = Order::Placed.new(order_id: 1, total: BigDecimal("99.99"))
 
 Shipment::Reserved.publish(order_id: 1, caused_by: order_placed)
 # caused_by_id = order_placed.id
@@ -20,7 +20,7 @@ Shipment::Reserved.publish(order_id: 1, caused_by: order_placed)
 
 ### Handler context (automatic)
 
-When a handler publishes an event, the handler's source event automatically becomes `caused_by`:
+When a handler publishes an event, Dex uses the event being handled as the cause by default.
 
 ```ruby
 class OnOrderPlaced < Dex::Event::Handler
@@ -34,12 +34,12 @@ class OnOrderPlaced < Dex::Event::Handler
 end
 ```
 
-### Event ancestry (materialized path)
+### Event ancestry
 
-Every event carries `event_ancestry` – an ordered array of ancestor event IDs. This enables tree-building without traversing `caused_by_id` chains:
+`event_ancestry` lists ancestor event IDs in order. You can read the chain without loading each parent separately.
 
 ```ruby
-e1 = Order::Placed.new(order_id: 1, total: 99.99)
+e1 = Order::Placed.new(order_id: 1, total: BigDecimal("99.99"))
 e2 = Shipment::Reserved.publish(order_id: 1, caused_by: e1)
 e3 = Shipment::Shipped.publish(order_id: 1, caused_by: e2)
 
@@ -53,7 +53,7 @@ path = (e3.event_ancestry + [e3.id]).join("|")
 
 ### Metadata
 
-Every event includes:
+Inspect these fields on the event.
 
 | Field | Description |
 |---|---|
@@ -64,21 +64,21 @@ Every event includes:
 | `event_ancestry` | Array of ancestor event IDs (empty for root events) |
 | `origin_service` | Originating service name, set by [`dispatch_received`](./custom-dispatch#origin-metadata) (nil for locally-published events) |
 
-Events share the unified trace stack with operations and handlers – see [Operation Tracing](/operation/tracing) for the full `Dex::Trace` API and actor tracking.
+See [Operation tracing](/operation/tracing) for traces that include handlers and operations.
 
 ## Suppression
 
-Prevent events from being published. Block-scoped and nestable.
+During a migration, use `suppress` to skip publications that would otherwise trigger notifications. You can nest suppression blocks.
 
 ```ruby
 # Suppress all events
 Dex::Event.suppress do
-  Order::Placed.publish(order_id: 1, total: 99.99)  # silently skipped
+  Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))  # skipped
 end
 
 # Suppress specific classes
 Dex::Event.suppress(Order::Placed) do
-  Order::Placed.publish(order_id: 1, total: 99.99)  # skipped
+  Order::Placed.publish(order_id: 1, total: BigDecimal("99.99"))  # skipped
   Employee::Onboarded.publish(employee_id: 1)        # published normally
 end
 
@@ -88,17 +88,12 @@ Dex::Event.suppress(Order::Placed, Employee::Onboarded) do
 end
 ```
 
-Child event classes are suppressed when their parent class is:
+Suppressing a parent event class also suppresses its subclasses.
 
 ```ruby
 class Order::PriorityPlaced < Order::Placed; end
 
 Dex::Event.suppress(Order::Placed) do
-  Order::PriorityPlaced.publish(order_id: 1, total: 49.99)  # also suppressed
+  Order::PriorityPlaced.publish(order_id: 1, total: BigDecimal("49.99"))  # also suppressed
 end
 ```
-
-Suppression is commonly used in:
-- Tests (isolate what you're testing)
-- Data migrations (avoid triggering side effects)
-- Bulk operations (publish a summary event instead)

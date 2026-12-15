@@ -1,10 +1,10 @@
 ---
-description: Dex::Operation explain — run a side-effect-free preflight check that shows resolved context, guard status, and pipeline settings.
+description: "Dex::Operation.explain reports resolved inputs, permissions, guard results and pipeline settings without calling perform."
 ---
 
 # Explain
 
-`explain` is a preflight check that resolves context, coerces props, evaluates guards, computes derived keys, and reports effective settings – without executing `perform` or producing any side effects.
+Call `explain` to see which arguments Dex used and which checks passed. This is useful when the same operation behaves differently in a controller and a job.
 
 ## Basic usage
 
@@ -12,7 +12,7 @@ description: Dex::Operation explain — run a side-effect-free preflight check t
 info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 ```
 
-Returns a frozen Hash. The operation is instantiated (context resolved, types validated) but `perform` is never called. No database writes, no jobs enqueued, no side effects.
+Dex builds the instance and returns a frozen hash. It skips `perform` but can load records, evaluate policies, run guards and call layer-specific `explain` methods. Those blocks can have side effects. The report can contain private prop values.
 
 ## Return shape
 
@@ -83,13 +83,13 @@ Order::Place.explain(
 | `rescue_from` | Layer::Rescue | Exception-to-code mappings |
 | `callbacks` | Layer::Callback | Callback counts by type |
 | `pipeline` | Core | Ordered list of active step names |
-| `authorization` | Authorize | Stance, declarations, per-check results, `authorized` verdict |
+| `authorization` | Authorize | Authorization setting, declared checks and their results |
 | `callable` | Core | Boolean: all guards pass |
-| `executable` | Core | Boolean: declared stance AND authorized AND all guards pass |
+| `executable` | Core | Permission granted and all guards pass |
 
 ## Context resolution
 
-The `context` section shows how each context-mapped prop was resolved:
+For each mapped prop, `context` identifies the source of the value.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -107,7 +107,7 @@ info = Order::Place.explain(product: product, customer: customer)
 info[:context][:source][:customer]  # => :explicit
 ```
 
-Source values:
+The possible sources are
 - `:explicit` – passed as a keyword argument
 - `:ambient` – filled from `Dex.context`
 - `:default` – fell through to the prop's default value
@@ -115,7 +115,7 @@ Source values:
 
 ## Guard results
 
-Guard results include a `skipped` flag when a guard was skipped due to a failed dependency:
+If a prerequisite failed, the dependent guard has `skipped: true`.
 
 ```ruby
 info[:guards][:results]
@@ -129,7 +129,7 @@ Failed guards include a `:message` with the reason. Skipped guards have `skipped
 
 ## Authorization section
 
-The `:authorization` key reports the operation's [authorization](/operation/authorization) posture and – for `:protected` operations – how each check evaluated for the current principal:
+The `authorization` section reports the [permission checks](/operation/authorization) for this call.
 
 ```ruby
 info[:authorization]
@@ -147,17 +147,17 @@ info[:authorization]
 # }
 ```
 
-`declarations` lists the class's effective `authorize` declarations; `checks` carries per-check results (populated only when the stance is `:protected` and the instance is valid). `authorized` is the verdict: `true` for `:open`, `false` for `:undeclared`, and "every check allowed" for `:protected`.
+`declarations` lists the effective rules. For a valid protected operation, `checks` reports each decision. `authorized` is true for an open operation with resolved references, false for an undeclared operation, and depends on every policy check passing for a protected one.
 
-`executable` combines everything external callability needs: a declared stance (`:protected` or `:open`), an authorized principal, and passing guards. `callable` remains the guards-only answer.
+`callable` reports guard results alone. `executable` also requires a declared authorization policy or `authorize false` and successful authorization.
 
 ## Pipeline awareness
 
-`explain` respects pipeline customization. If a step is removed via `pipeline.remove(:guard)`, explain skips guard evaluation and reports `callable: true`. Each section reflects the actual pipeline — an inactive section shows its own empty shape: guards `{ passed: true, results: [] }`, transaction `{ enabled: false }`, rescue `{}`, callbacks `{ before: 0, after: 0, around: 0 }`.
+Removing a layer changes its report. For example, after `pipeline.remove(:guard)`, Dex reports `{ passed: true, results: [] }` for guards on a valid instance. Removing the transaction layer gives `{ enabled: false }`.
 
 ## Partial explain
 
-When props are invalid (wrong types, missing required arguments), `explain` returns a partial result instead of raising. Only prop validation errors (`Literal::TypeError`, `ArgumentError`) trigger partial mode – other errors (bugs in initialization hooks, coercion failures) propagate normally. An `error` key appears with the error message, and sections that require a valid instance degrade gracefully:
+Missing or invalid arguments can prevent Dex from building the instance. For `Literal::TypeError` or `ArgumentError` during prop validation, the partial report includes an `error` message. Other exceptions propagate.
 
 ```ruby
 info = Order::Place.explain(product: "not an id")
@@ -176,7 +176,7 @@ The `error` key is absent when props are valid.
 
 ## Custom layers
 
-Custom layers can contribute to explain by defining an `explain(ctx)` method:
+Define `explain(ctx)` on a custom layer to include its settings in the report.
 
 ```ruby
 class RateLimitLayer < Dex::Layer
@@ -233,19 +233,15 @@ unless info[:callable]
 end
 ```
 
-## Relationship to the preflight methods
+## Checking one condition
 
-Four preflight class methods answer narrower questions than `explain`, all side-effect-free:
+Use a narrower method when you need only one part of the report.
 
 ```ruby
 Order::Cancel.callable?(order: order)     # guards only
 Order::Cancel.authorized?(order: order.id) # authorization only
-Order::Cancel.executable?(order: order.id) # stance + authorization + guards
+Order::Cancel.executable?(order: order.id) # permissions and guards
 Order::Cancel.callable(order: order)      # guards, as Ok/Err with details
 ```
 
-`callable` and `callable?` evaluate guards only. They're optimized for the "should I show this button?" use case.
-
-`authorized?` asks whether the current principal (installed with `Dex.with_actor`) may run the operation: `false` for an `:undeclared` stance, `true` for `:open`, and the evaluated check results for `:protected`. A scoped ref that doesn't resolve under the principal's scope means `false`, not an exception – for every stance, and whether you pass an ID or a loaded record, because preflight re-resolves scoped refs the way execution does. `executable?` is the full external answer: declared stance AND authorized AND guards pass. See [Authorization](/operation/authorization).
-
-`explain` is the superset – it evaluates everything and returns a comprehensive report. `explain[:callable]` matches `callable?`, `explain[:authorization][:authorized]` matches `authorized?`, and `explain[:executable]` matches `executable?` – plus the full context, pipeline settings, and all other introspection data in a single call.
+`callable` and `callable?` check guards only. `authorized?` checks permission under the current principal. An unresolved scoped reference makes `authorized?` and `executable?` return false even for an open operation. See [Authorization](/operation/authorization) for how Dex resolves records.

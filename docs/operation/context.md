@@ -1,14 +1,14 @@
 ---
-description: Dex::Operation ambient context — wire props to Dex.with_context so current_user, tenant, and locale are filled in automatically.
+description: "Dex.with_context supplies default prop values within a block. Map a context key to a prop or pass the value directly."
 ---
 
 # Ambient Context
 
-Some inputs are per-request ambient data – `current_user`, `current_tenant`, `locale` – that many operations need but shouldn't receive explicitly every time. The `context` DSL wires props to an ambient store so they auto-fill when not passed.
+When several calls need the same locale or customer, set the value once for the request. Each class declares which values it reads. For the identity used in permission checks, use [`Dex.with_actor`](/operation/authorization).
 
 ## Setting context
 
-Set ambient context in a controller `around_action` or middleware:
+Set the context in middleware or a controller's `around_action`.
 
 ```ruby
 class ApplicationController < ActionController::Base
@@ -25,11 +25,11 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-`Dex.with_context` uses fiber-local storage (Ruby 3.2+). Safe with Puma, Falcon, and Rails executor – no thread-local leakage.
+Context belongs to the current fiber. Set it in each new execution context that needs it. Dex restores the previous values when the block exits, including after an exception.
 
 ## Declaring context on an operation
 
-Props are declared normally. The `context` line maps prop names to ambient keys:
+Declare the props first, then map them to context keys.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -46,9 +46,9 @@ end
 
 Now `Order::Place.new(product: product).call` auto-fills `customer` from `Dex.context[:current_customer]`.
 
-### Identity shorthand
+### Matching names
 
-When the prop name matches the context key:
+When the names match, supply the key once.
 
 ```ruby
 prop :locale, Symbol
@@ -63,7 +63,7 @@ context :locale, customer: :current_customer
 
 ### Multiple calls
 
-Calls are additive:
+Each declaration adds mappings.
 
 ```ruby
 context :locale
@@ -72,14 +72,14 @@ context customer: :current_customer
 
 ## Resolution order
 
-When an operation is instantiated, context-mapped props resolve in this order:
+Dex looks up each argument when it builds the instance.
 
 1. **Explicit kwarg** – `Order::Place.new(customer: admin).call` always wins
 2. **Ambient context** – `Dex.context[:current_customer]`
 3. **Prop default** – if `prop?` or `default:`
 4. **Nothing** – `ArgumentError: missing keyword` for required props
 
-This makes tests trivial – just pass everything explicitly, no `Dex.with_context` needed:
+Tests can pass explicit arguments without setting context.
 
 ```ruby
 Order::Place.new(product: product, customer: customer).call
@@ -94,7 +94,7 @@ context tenant: :current_tenant
 
 If ambient context has `:current_tenant`, it fills in. If not, `tenant` is nil.
 
-A context key present with an explicit `nil` value counts as "provided" and overrides prop defaults. If your middleware doesn't have a tenant, omit the key entirely rather than setting it to `nil`:
+An explicit `nil` overrides a prop default. Omit the tenant key to keep the default when middleware cannot find a tenant.
 
 ```ruby
 ctx = { locale: I18n.locale }
@@ -106,7 +106,7 @@ end
 
 ## Nesting
 
-Inner blocks merge with the outer context and restore on exit:
+Nested blocks add to the outer context and can replace individual values until the block exits.
 
 ```ruby
 Dex.with_context(current_customer: admin, locale: :en) do
@@ -117,15 +117,17 @@ Dex.with_context(current_customer: admin, locale: :en) do
 end
 ```
 
-In practice, nesting is rarely needed. Set context once in the controller, pass explicit kwargs for one-off overrides.
-
 ## Snapshots
 
-`Dex.with_context` copies Hash, Array, and String values and freezes the copies, and `Dex.context` returns a frozen Hash. Mutating the original after the block starts does not change what operations see, and mutating a value read from `Dex.context` raises `FrozenError` instead of changing what sibling and nested scopes see. A prop filled from context receives the frozen copy; `dup` it when the operation needs to change it. Models and other objects are shared as-is and are never frozen, so `Dex.context[:current_customer]` is the same record you passed. A `HashWithIndifferentAccess` stays one, so Symbol lookups still work.
+Dex copies and freezes hashes, arrays and strings when you enter `with_context`. Changing the original data later leaves the context unchanged. Use `dup` before editing a frozen value.
+
+
+
+Models and other objects remain shared. `Dex.context[:current_customer]` returns the same record you supplied. A `HashWithIndifferentAccess` keeps its lookup behavior.
 
 ## Nested operations
 
-Operations called inside another operation inherit the same ambient context:
+Nested operations can read the same context.
 
 ```ruby
 class Order::PlaceAndNotify < Dex::Operation
@@ -143,7 +145,7 @@ end
 
 ## Guards
 
-Guards have access to context-resolved props – they're just regular instance methods:
+A guard reads a prop the same way whether its value came from an argument or from context.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -161,7 +163,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-Introspection with ambient context:
+You can check the same guards within a context block.
 
 ```ruby
 Dex.with_context(current_customer: customer) do
@@ -174,7 +176,7 @@ Order::Place.callable?(product: product, customer: admin)
 
 ## Events
 
-Events use the same `context` DSL. Context-mapped props are captured when the event is **constructed** (publish time for `Class.publish`, `new` time for a prebuilt event) and stored as regular typed props on the event. Handlers don't need ambient context – they read from the event:
+An event captures context values when you build it. Publishing the event later keeps those values.
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -199,7 +201,7 @@ Order::Place.context_mappings
 
 ## Inheritance
 
-Child classes inherit parent context mappings and can add their own:
+Subclasses inherit mappings and can add their own.
 
 ```ruby
 class Operation < Dex::Operation

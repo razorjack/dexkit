@@ -1,15 +1,10 @@
 ---
-description: Dex::Operation call & results – call returns Ok/Err for pattern matching, call! returns the raw value or raises. Covers the fire-and-forget warning.
+description: "Dex::Operation.call returns Ok or Err for a business result. Use call! to get the value or raise the business error."
 ---
 
 # Call & Results
 
-Every operation has two entry points:
-
-- `.call` – returns `Ok` or `Err`. Pattern-match or branch on `.ok?`. This is the default path.
-- `.call!` – returns the raw value on success or raises `Dex::Error` on failure. Use when you want exceptions.
-
-Build an operation with `new`, then call it:
+Use `call` if you plan to inspect the result. Use `call!` if you want the return value and a business error should interrupt the caller.
 
 ```ruby
 Order::Place.new(customer: 42, product: 7).call      # => Ok or Err
@@ -18,14 +13,14 @@ Order::Place.new(customer: 42, product: 7).call!     # => raw value or raises
 
 `.call` captures **only** `Dex::Error` into `Err`. Every other exception propagates normally, just like it would from `.call!`.
 
-`.meta` and `.async` compose onto the instance the same way:
+Configure metadata or background execution on the instance.
 
 ```ruby
-Order::Place.new(customer: 42).meta(request_id: "r_1").call
-Order::Place.new(customer: 42).async(queue: :low).call   # => Ticket
+Order::Place.new(customer: 42, product: 7).meta(request_id: "r_1").call
+Order::Place.new(customer: 42, product: 7).async(queue: :low).call   # => Ticket
 ```
 
-For one-off calls with no chaining, `.call(kwargs)` and `.call!(kwargs)` are class-level shortcuts for `.new(kwargs).call` / `.new(kwargs).call!`:
+You can also pass the arguments directly to the class methods.
 
 ```ruby
 Order::Place.call(customer: 42, product: 7)    # same as .new(...).call
@@ -34,25 +29,23 @@ Order::Place.call!(customer: 42, product: 7)   # same as .new(...).call!
 
 ## call_serialized
 
-When you have a string-keyed hash – a webhook body, a queue message, a row from a JSON column – `call_serialized` coerces the values to the declared prop types and runs the operation:
+Pass a hash from JSON, a queue message or a stored request to `call_serialized`. Dex converts the values to the declared prop types before calling the operation.
 
 ```ruby
 Order::Place.call_serialized("customer" => 42, "product" => 7, "quantity" => 2)
 # => Ok / Err, same as .call
 ```
 
-Symbol keys work too, and keys not in the input are left to fall through to ambient context or prop defaults. Useful for generic "execute by name from JSON" dispatch – admin tooling, replay-from-log, webhook endpoints.
-
-The boundary is hardened for untrusted input. `Dex::InvalidInput` is raised for:
+Keys may be strings or symbols. Omitted props can use defaults or context. These inputs raise `Dex::InvalidInput`.
 
 - **Unknown keys** – `"typo" => 2` raises with the allowed key list and a `path` (`$.typo`)
 - **Duplicate String/Symbol keys** – `"count" => 1, :count => 2` is rejected, never silently merged
 - **Non-String/Symbol keys** – `42 => 1` raises
 - **Unparseable values** – `"date" => "not-a-date"` raises naming the prop and the expected type
 
-All of these are value-blind: the error message never echoes the input value, so hostile payloads can't reflect content into logs or responses. A value that parses but doesn't match the declared type raises `Literal::TypeError`, the same failure mode as passing bad kwargs to `.call`.
+These diagnostics include a path and omit the submitted value. If conversion succeeds but the result fails the constructor's type check, `Literal::TypeError` can still include the value.
 
-`call_serialized!` is the strict twin: it returns the raw value or raises `Dex::Error`, mirroring the `call` / `call!` duality (same coercion and unknown-key rules):
+`call_serialized!` uses the same input rules and raises on business errors.
 
 ```ruby
 Order::Place.call_serialized!("customer" => 42, "product" => 7)
@@ -61,23 +54,23 @@ Order::Place.call_serialized!("customer" => 42, "product" => 7)
 
 Both methods exist on `Dex::Func` too.
 
-## Fire-and-forget warning
+## Handling errors in jobs
 
-If you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. Your background error tracker never sees it.
+If a job ignores the `Err` returned by `call`, the queue can mark the job successful even though the operation failed.
 
 ```ruby
 Order::Place.new(customer: 1, product: 7).call   # ignored Err – silent failure
 ```
 
-For fire-and-forget code that should raise on failure – background jobs, cron tasks, after_commit hooks – use `call!`:
+Use `call!` when you want the job backend to see that failure.
 
 ```ruby
-Order::Place.new(customer: 1, product: 7).call!  # raises Dex::Error – Sentry catches it
+Order::Place.new(customer: 1, product: 7).call!  # raises on business errors
 ```
 
-The rule is simple: if you're going to use the return value, `call`. If you're going to ignore it, `call!`.
-
 ## Pattern matching
+
+Operations and forms already include `Dex::Match`. Include it in other classes to use `Ok` and `Err` without a prefix.
 
 ```ruby
 result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
@@ -92,9 +85,7 @@ in Err(code:, message:)
 end
 ```
 
-`Ok` and `Err` are available without prefix inside operations and forms. In other contexts (controllers, POROs), `include Dex::Match` to get the short names.
-
-Two deconstruct forms are supported:
+The two patterns bind different values.
 
 - **Hash** `Ok(key:)` – forwards to the value's `deconstruct_keys`, so you destructure the value's contents directly
 - **Array** `Ok[value]` – binds the entire value as one variable
@@ -103,7 +94,7 @@ Two deconstruct forms are supported:
 case result
 in Ok(order_id:, total:)   # hash – destructure into the value
   redirect_to order_path(order_id)
-in Ok[value]               # array – grab the whole thing
+in Ok[value]               # bind the whole value
   render json: value
 end
 ```
@@ -112,7 +103,7 @@ end
 
 ## Ok
 
-Returned when the operation succeeds. Wraps the return value.
+An `Ok` wraps the value returned by the operation.
 
 ```ruby
 result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
@@ -128,7 +119,7 @@ result.error   # => nil (symmetric with Err#error)
 
 ## Err
 
-Returned when the operation calls `error!` or a `rescue_from` mapping triggers. Wraps the `Dex::Error`.
+An `Err` wraps a `Dex::Error` from `error!` or a `rescue_from` mapping.
 
 ```ruby
 result = Order::Place.new(customer: 42, product: 7, quantity: 2).call
@@ -144,7 +135,7 @@ result.details  # => nil or Hash
 
 ## In controllers
 
-`include Dex::Match` in your controller (or `ApplicationController`) to use `Ok` / `Err` without prefix:
+Include `Dex::Match` in the controller or `ApplicationController` to use `Ok` and `Err` directly.
 
 ```ruby
 class OrdersController < ApplicationController
@@ -181,20 +172,20 @@ Order::SendConfirmation.new(order_id: order_result.value.id).call!
 
 ## Async
 
-`async.call` returns a `Ticket` – it neither returns `Ok`/`Err` nor raises. There is no `async.call!`: the safe-vs-strict choice happens at retrieval time via `ticket.wait` / `ticket.wait!`, which already follows this convention.
+A successful `async.call` returns a ticket. Enqueue can still raise, for example if Active Job rejects the job. There is no `async.call!`. Choose how to retrieve the result when you wait on a stored ticket.
 
 ```ruby
-ticket = Order::Place.new(customer: 42).async.call
+ticket = Order::Place.new(customer: 42, product: 7).async.call
 
 outcome = ticket.wait(3.seconds)    # => Ok / Err / nil (nil on timeout)
 value   = ticket.wait!(3.seconds)   # => raw value or raises
 ```
 
-Calling `ticket.wait!` gives you the exact same semantics as `call!` – raw value or raise.
+On timeout, `wait` returns `nil` and `wait!` raises `Dex::Timeout`. Both raise `Dex::NotAuthorized` for a denied ticket. See [Async](/operation/async) for failed jobs and store configuration.
 
 ## Exhaustive matching
 
-`case/in` is exhaustive – if no branch matches, Ruby raises `NoMatchingPatternError`. `Ok` and `Err` include rich `inspect` output that makes the crash immediately actionable: the operation name, the error code, message, and all declared error codes.
+If no `case/in` branch matches, Ruby raises `NoMatchingPatternError`. The result's `inspect` output identifies the operation and lists its declared error codes.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -203,7 +194,7 @@ class Order::Place < Dex::Operation
 end
 ```
 
-Handle all three – runs cleanly:
+Handle each declared error separately when each needs a different response.
 
 ```ruby
 include Dex::Match
@@ -222,7 +213,7 @@ in Err(code: :fraud_detected)
 end
 ```
 
-Forget `:fraud_detected` – crashes with:
+If you omit `:fraud_detected`, a call that returns that error raises the following exception during pattern matching.
 
 ```
 #<Dex::Err(Order::Place) :fraud_detected>
@@ -230,9 +221,7 @@ Forget `:fraud_detected` – crashes with:
   (NoMatchingPatternError)
 ```
 
-You see the operation, the code you got, and every code you could handle. The fix is obvious – add `in Err(code: :fraud_detected)`.
-
-Use a wildcard `in Err` branch as a catch-all when you don't need per-code handling:
+Add the missing branch, or handle the remaining codes together with a final `in Err` pattern.
 
 ```ruby
 case Order::Place.new(customer: 42, product: 7, quantity: 2).call
@@ -247,6 +236,4 @@ in Err(code:, message:)
 end
 ```
 
-This works automatically with `call` and `ticket.wait` – no opt-in needed.
-
-Note that `case/in` exhaustiveness is a **runtime** check – Ruby raises `NoMatchingPatternError` when an unmatched value is actually encountered, not at definition time. It catches bugs the moment they happen in a running app or test, but it won't flag a missing branch that never executes. Review your declared error codes to make sure every branch is covered.
+Ruby checks the branch that runs. Exercise each error in tests to catch missing cases.

@@ -1,12 +1,10 @@
 ---
-description: "Dex::Webhook Stripe recipe – provider base with Stripe-Signature verification, event routing, dedup on evt_ ids, and a verifier test."
+description: "Dex::Webhook Stripe example – verify Stripe-Signature, route charge events and test timestamp expiry."
 ---
 
 # Stripe
 
-The canonical integration. Stripe signs the raw body with the `Stripe-Signature` header (timestamped HMAC, tolerance window included), routes on `payload["type"]`, and carries a unique `evt_...` delivery id – everything the envelope DSL wants, in the obvious places. The stripe gem ships the verifier.
-
-Stripe retries failed deliveries with backoff for up to 3 days, so `fail!` genuinely means "try later".
+The Stripe gem verifies the timestamp and signature in `Stripe-Signature` against the raw body. Route on `payload["type"]` and use the Stripe event ID for [deduplication](/webhook/dedup).
 
 ## The provider base
 
@@ -37,7 +35,7 @@ end
 post "webhooks/stripe", to: StripeWebhook.endpoint
 ```
 
-`verify_header` returns `true` on success and raises on a bad signature – the rescue converts "checked and wrong" into `false` (401), while an unexpected exception propagates and is classified as a [verifier failure](/webhook/verification#the-result-contract-is-strictly-boolean), 500, so Stripe redelivers.
+`verify_header` raises on an invalid signature. Rescue the signature error and return `false` so Dex responds with 401. Unexpected exceptions count as [verification failures](/webhook/verification) and return 500.
 
 ## A webhook class
 
@@ -66,7 +64,7 @@ end
 
 For this synthetic fixture, set `stripe_webhook_secret` to `whsec_dexkit_recipe` in the test environment only. Save the body without a trailing newline.
 
-Save the synthetic delivery as `test/fixtures/webhooks/stripe/charge_succeeded.raw`:
+`test/fixtures/webhooks/stripe/charge_succeeded.raw`
 
 <!-- recipe: fixture -->
 ```text
@@ -114,10 +112,4 @@ class StripeWebhookTest < Minitest::Test
 end
 ```
 
-Everyday extraction and `perform` tests use [`deliver_verified`](/webhook/testing#the-two-delivery-helpers) – no signatures needed.
-
-## What's next
-
-- [Recipes overview](/webhook/recipes/) – all providers and their redelivery behavior
-- [Verification](/webhook/verification) – the contract this verify block satisfies
-- [Deduplication](/webhook/dedup) – what `dedup { payload["id"] }` buys you
+For tests of extraction and `perform` alone, use [`deliver_verified`](/webhook/testing#the-two-delivery-helpers).

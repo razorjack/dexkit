@@ -1,24 +1,14 @@
 ---
-description: Dex::Operation recipe – add advisory locking via the with_advisory_lock gem. Serialize concurrent calls with database-backed locks.
+description: "Dex::Operation example uses a database advisory lock to prevent overlapping calls for the same resource and report timeouts."
 ---
 
 # Advisory Locking
 
-## What it does
-
-Wraps an operation in a database advisory lock so only one instance with the same key can run at a time. Other callers wait until the lock releases, or return an error with code `:lock_timeout` if you set a `:timeout`.
-
-This used to ship as a built-in layer. It was pulled out because it's a thin wrapper around an external gem – short enough to drop into your app and own directly.
-
-## When to reach for it
-
-- Serializing writes that can't overlap – payment capture, daily report generation, cron-triggered sync jobs.
-- Protecting an external system that doesn't tolerate concurrent calls – a fragile vendor API, a filesystem export, a third-party webhook replay.
-- Per-resource mutual exclusion – one lock per order ID, one lock per customer.
+To keep two workers from capturing the same payment concurrently, acquire a database advisory lock using the payment ID. Workers using different keys can proceed independently. A later call can still repeat the work. To reuse a saved result, see [Idempotency](./idempotency).
 
 ## The layer
 
-Requires the [`with_advisory_lock`](https://github.com/ClosureTree/with_advisory_lock) gem:
+Add the [`with_advisory_lock`](https://github.com/ClosureTree/with_advisory_lock) gem to your Gemfile.
 
 <!-- example: Gemfile dependency -->
 ```ruby
@@ -67,7 +57,7 @@ end
 
 ## DSL usage
 
-Wire the layer onto a shared base class, or individual operations:
+Add the layer to a shared base class or an individual operation.
 
 <!-- recipe: base -->
 ```ruby
@@ -76,7 +66,7 @@ class Operation < Dex::Operation
 end
 ```
 
-Declare the `:lock_timeout` error code on any operation that uses the DSL so the contract stays honest:
+Declare `:lock_timeout` so callers can find the error in the operation contract.
 
 <!-- recipe: operation -->
 ```ruby
@@ -93,7 +83,7 @@ class Order::Fulfill < Operation
 end
 ```
 
-Lock key forms:
+Choose how to derive the key.
 
 <!-- example: Alternative lock keys -->
 ```ruby
@@ -106,18 +96,18 @@ advisory_lock "import", timeout: 10    # wait up to 10s then raise
 
 ## Pipeline position
 
-The lock must acquire **before** the transaction opens, otherwise you're holding a DB transaction open while waiting on a lock. Wire it with `before: :transaction`:
+Place the lock before the transaction so the database doesn't hold a transaction open while the caller waits.
 
 <!-- example: Placement shown in the base above -->
 ```ruby
 use Layers::AdvisoryLock, before: :transaction
 ```
 
-Omitting this puts the layer at the innermost position (after the transaction opens), which defeats the purpose.
+Without an explicit position, the layer runs just before `perform`, inside the transaction.
 
 ## Error handling
 
-On timeout the layer raises `Dex::Error(code: :lock_timeout)`. Under `.call` it becomes `Err(code: :lock_timeout)`:
+On timeout, `call` returns `Err(code: :lock_timeout)`. `call!` raises `Dex::Error` with that code.
 
 <!-- example: Controller flash messages -->
 ```ruby
@@ -168,8 +158,8 @@ class LockTest < Minitest::Test
 end
 ```
 
-## Variations
+## Other locking options
 
-- **Re-entrant locks** – `with_advisory_lock` supports nesting; nested calls with the same key are no-ops.
+- **Re-entrant locks** – nested calls with the same key reuse the lock.
 - **Transaction-scoped locks** – move `use Layers::AdvisoryLock, after: :transaction` if you explicitly want the lock held only for the transaction's duration. Most callers don't want this.
 - **Telemetry** – wrap `next_step.call` in `ActiveSupport::Notifications.instrument("operation.lock", key: key)` for observability.

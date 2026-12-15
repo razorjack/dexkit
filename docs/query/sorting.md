@@ -1,10 +1,10 @@
 ---
-description: Dex::Query sorting — declare sortable columns, set defaults, and handle user-facing sort params with validated direction toggling.
+description: "Dex::Query accepts declared sort names. Define a default order, add tie breakers and let a custom sort handle both directions."
 ---
 
 # Sorting
 
-Sorts declare which columns (or custom orderings) are available. At call time, the caller picks one and optionally reverses direction with a `-` prefix.
+Declare the sort names callers can use. Prefix a name with `-` to request descending order.
 
 ## Column sorts
 
@@ -12,7 +12,7 @@ Sorts declare which columns (or custom orderings) are available. At call time, t
 sort :name, :created_at, :salary
 ```
 
-Declare multiple columns at once or one at a time. At call time, prefix with `-` for descending:
+You can declare one column at a time or list several together.
 
 ```ruby
 Employee::Query.call(sort: "name")          # ORDER BY name ASC
@@ -21,25 +21,25 @@ Employee::Query.call(sort: "-created_at")   # ORDER BY created_at DESC
 
 ## Compound sorts
 
-A sort often needs a stable tiebreaker – "by last activity, then by email" or "by last name, then first name, then id". Declare the tiebreak columns with `then:`. They travel with the primary sort and inherit its direction:
+Use `then:` to order records that share a value, for example employees with the same last name.
 
 ```ruby
 sort :last_seen_at, then: :email           # ORDER BY last_seen_at, email
 sort :last_name, then: [:first_name, :id]   # multi-column tiebreak
 ```
 
-The `-` prefix flips the whole group:
+The `-` prefix reverses every column in the group.
 
 ```ruby
 Employee::Query.call(sort: "-last_name")
 # ORDER BY last_name DESC, first_name DESC, id DESC
 ```
 
-Tiebreak columns aren't independently selectable sorts – they don't show up in `sorts` and you can't sort by them directly. `then:` takes exactly one primary column and can't combine with a block (a block owns its full ordering).
+Declare a tie breaker separately if callers should also be able to select it by name. `then:` requires one primary column and cannot be combined with a block.
 
 ## Custom sorts
 
-For complex ordering that can't be expressed as columns:
+A block can order the scope by a computed expression.
 
 ```ruby
 sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
@@ -47,7 +47,7 @@ sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 
 Like filter blocks, sort blocks run in instance context, so props are accessible inside them.
 
-A one-argument block bakes its direction in and rejects the `-` prefix – passing `sort: "-relevance"` raises `ArgumentError`. When a sort needs to toggle direction (and a single column won't do, say it requires a join or a computed expression), declare a second parameter. The block then receives `(scope, descending)` and the `-` prefix becomes valid:
+A one-argument block defines a fixed order. Passing `sort: "-relevance"` to `call` raises `ArgumentError`. To support both directions, give the block a second parameter. Dex passes `true` for descending order.
 
 ```ruby
 sort(:author_name) do |scope, descending|
@@ -62,13 +62,13 @@ Employee::Query.call(sort: "-author_name")   # authors.name DESC
 
 ## Default sort
 
-Set a default that applies when no sort is provided:
+Set a default for callers that omit `sort`.
 
 ```ruby
 sort :name, :created_at, default: "-created_at"
 ```
 
-The standalone form references an already-declared sort – handy when a subclass only wants a different default:
+A subclass can choose a different default from the inherited sorts.
 
 ```ruby
 class Employee::RecentQuery < Employee::Query
@@ -76,7 +76,7 @@ class Employee::RecentQuery < Employee::Query
 end
 ```
 
-One default per class – setting a second one in the same class raises `ArgumentError`, but subclasses can override the inherited default. The default can reference any declared sort. A `-` default works for column sorts, compound sorts, and direction-aware blocks; only a one-argument custom block rejects it.
+Each class may declare one default. A second declaration on the same class raises `ArgumentError`.
 
 ## Introspection
 
@@ -86,7 +86,7 @@ Employee::Query.sorts   # => [:name, :created_at, :salary, :relevance]
 
 ## Validation rules
 
-Sorts are validated at class definition time:
+Dex checks sort declarations when the class loads.
 
 - Sort names must be non-blank Symbols or Strings and can't start with `-` (the prefix selects descending order at call time)
 - Duplicate sort names raise `ArgumentError`, including a name listed twice in one declaration

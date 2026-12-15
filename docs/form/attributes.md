@@ -1,12 +1,12 @@
 ---
-description: Dex::Form fields — define typed fields with defaults, auto-presence validation, ActiveModel coercion, and input normalization.
+description: "Dex::Form casts fields with Active Model. Set required and optional fields, normalize values and supply defaults from context."
 ---
 
 # Fields & Normalization
 
 ## Declaring fields
 
-Fields are declared with `field` (required) and `field?` (optional):
+Declare required fields with `field` and optional fields with `field?`.
 
 ```ruby
 class Employee::Form < Dex::Form
@@ -18,13 +18,11 @@ class Employee::Form < Dex::Form
 end
 ```
 
-`field` declares a required field – it auto-adds presence validation. `field?` declares an optional field that defaults to `nil` (unless overridden). Both delegate to ActiveModel's `attribute` under the hood, so values are type-cast on assignment – `"30"` becomes `30` for an integer field, `"1"` becomes `true` for a boolean.
-
 ### `field` vs `field?`
 
 | | `field` | `field?` |
 |---|---|---|
-| **Auto-presence** | Yes – blank values are invalid | No |
+| **Required by default** | Yes – blank values are invalid | No |
 | **Default** | None (unless `default:` given) | `nil` (unless `default:` given) |
 | **In JSON Schema** | Listed in `required` | Not required |
 | **Mirrors** | `prop` in Operation/Event | `prop?` in Operation/Event |
@@ -48,25 +46,27 @@ All other options are forwarded to ActiveModel's `attribute`.
 | `:decimal` | `BigDecimal` | `"9.99"` → `BigDecimal("9.99")` |
 | `:boolean` | `TrueClass`/`FalseClass` | `"1"`, `"true"` → `true` |
 | `:date` | `Date` | `"2024-01-15"` → `Date` |
-| `:datetime` | `DateTime` | ISO 8601 strings |
+| `:datetime` | `Time` | ISO 8601 strings |
 | `:time` | `Time` | ISO 8601 strings |
 
-### Auto-presence validation
+Casting can turn a typo into a valid value. For example, an integer field can turn `"abc"` into `0`. If zero is a valid input and you need to reject nonnumeric text, validate the original string before converting it.
 
-Required fields (`field`) automatically validate presence. If the user also writes `validates :name, presence: true`, no duplicate error is generated – the auto-presence check detects existing presence validators and skips fields already covered.
+### Required fields
 
-For boolean fields, `field :active, :boolean` checks for `nil` rather than `blank?` – so `false` is a valid value.
+Dex checks required fields when you call `valid?`. An unconditional presence validator replaces the default check. Conditional validators leave it in place.
 
-For contextual requirements, use `field?` with an explicit validator:
+For `field :active, :boolean`, `false` is a valid answer. Only `nil` counts as missing.
+
+If the requirement itself depends on a condition, start with `field?`.
 
 ```ruby
 field? :published_at, :datetime
 validates :published_at, presence: true, on: :publish
 ```
 
-### Raw `attribute` escape hatch
+### Active Model attributes
 
-`attribute` remains available for edge cases where you need raw ActiveModel behavior without Dex metadata tracking:
+Use `attribute` for a value you want to keep out of the field registry and class export.
 
 ```ruby
 field :name, :string       # tracked, auto-presence, in export
@@ -75,15 +75,15 @@ attribute :temp, :string   # raw ActiveModel, not in field registry
 
 ## Normalization
 
-`normalizes` transforms values on every assignment – during initialization, `assign_attributes`, or direct setter calls:
+On Rails 7.1 and later, `normalizes` applies during initialization, when you call `assign_attributes` and when you set a field directly.
 
 ```ruby
 class Employee::Form < Dex::Form
   field :email, :string
   field :phone, :string
 
-  normalizes :email, with: -> { it&.strip&.downcase.presence }
-  normalizes :phone, with: -> { it&.gsub(/\D/, "").presence }
+  normalizes :email, with: ->(value) { value&.strip&.downcase.presence }
+  normalizes :phone, with: ->(value) { value&.gsub(/\D/, "").presence }
 end
 
 form = Employee::Form.new(
@@ -99,30 +99,26 @@ form.email  # => "bob@test.com"
 
 ### Multiple attributes
 
-Apply the same normalizer to several attributes at once:
+One normalizer can apply to several fields.
 
 ```ruby
-normalizes :first_name, :last_name, with: -> { it&.strip.presence }
+normalizes :first_name, :last_name, with: ->(value) { value&.strip.presence }
 ```
 
 ### Nil handling
 
-If your normalizer returns `nil`, the attribute becomes `nil`. This is useful with `.presence` to convert blank strings:
+Returning `nil` clears the field. For example, `presence` converts a blank string to `nil`.
 
 ```ruby
-normalizes :bio, with: -> { it&.strip.presence }
+normalizes :bio, with: ->(value) { value&.strip.presence }
 
 form = Employee::Form.new(bio: "   ")
 form.bio  # => nil
 ```
 
-::: warning
-`normalizes` requires Rails 7.1+. On older Rails versions, the method won't be available.
-:::
-
 ## Ambient context
 
-Forms support the same `context` DSL as Operation and Event – auto-fill fields from `Dex.context`:
+Map a field to `Dex.context` to supply a value when the caller omits it.
 
 ```ruby
 class Order::Form < Dex::Form
@@ -155,7 +151,7 @@ form.assign_attributes(department: "Product")  # bulk update
 
 ## String keys
 
-Forms accept both symbol and string keys – handy when working with ActionController params:
+Forms accept both string and symbol keys.
 
 ```ruby
 form = Employee::Form.new("name" => "Alice", "department" => "Engineering")

@@ -1,10 +1,10 @@
 ---
-description: "Dex::Wire::Strict – the strict JSON projection for boundary output: Symbols normalize to Strings, everything non-primitive raises with a path."
+description: "Dex::Wire::Strict checks JSON values, converts symbols to strings and reports the path of a value that needs explicit serialization."
 ---
 
 # Wire Strict
 
-`Dex::Wire::Strict` is a strict JSON projection. `call` takes a value and returns its normalized form – String keys throughout, Symbols converted to Strings – or raises `Dex::Wire::UnsafeValue` naming the exact path of the first thing that cannot safely cross a serialization boundary.
+Call `Dex::Wire::Strict.call` to check that a value contains only supported JSON data. A failure identifies the path of the invalid value.
 
 ```ruby
 Dex::Wire::Strict.call({ status: :ok, items: [{ id: 1 }] })
@@ -16,15 +16,15 @@ Dex::Wire::Strict.call({ created_at: Time.now })
 #     (e.g. value.iso8601) (at $.created_at)"
 ```
 
-This is the projection every outgoing [kiosk](/tooling/kiosk) value passes through – serialized operation results, query records, projected error details, and the manifest itself. If a serialize lambda accidentally returns a model, the value never leaves the process.
+A [kiosk](/tooling/kiosk) checks its manifest, serialized results, query records and public error details this way. A serializer that accidentally returns a model fails the check.
 
 ## What passes
 
-`nil`, `true`/`false`, `String`, `Integer`, finite `Float`, and `Hash`/`Array` nestings of the same. The one deliberate normalization is Symbols becoming Strings – keys and values alike. The input is never mutated; hashes and arrays come back as new objects.
+Dex accepts `nil`, booleans, strings, integers, finite floats and nested hashes and arrays of those values. It converts symbols to strings in keys and values and returns new containers.
 
 ## What raises
 
-Everything else. Each rejection carries a prescriptive message and the path to the offending value:
+Dex rejects other values. Convert them explicitly before returning them.
 
 | Rejected | Fix |
 |---|---|
@@ -37,7 +37,7 @@ Everything else. Each rejection carries a prescriptive message and the path to t
 | Circular references | Acyclic data only (shared subtrees are fine) |
 | Nesting deeper than `MAX_DEPTH` (64) | Flatten the structure |
 
-The path is JSONPath-style, rooted at `$`:
+A path starts at `$` and identifies the field or array entry that failed.
 
 ```ruby
 begin
@@ -49,7 +49,7 @@ end
 
 ## Strict vs Sanitizer
 
-`Dex::Wire::Sanitizer` is the permissive twin: it coerces anything into a JSON-safe shape – objects go through `as_json` or `to_s`, exceptions become `"Class: message"`. That's the right behavior for telemetry, where a payload must never crash the pipeline. Strict is for data boundaries, where a coerced approximation is a leak waiting to happen – rejecting keeps the mistake inside the process.
+`Dex::Wire::Sanitizer` can use `as_json` or `to_s` for unknown objects and converts exceptions to `"Class: message"`. These conversions can include private fields. Use `Strict` if the caller should receive only the fields your serializer explicitly returns.
 
 | | `Wire::Sanitizer` | `Wire::Strict` |
 |---|---|---|
@@ -64,4 +64,4 @@ end
 - Every outgoing kiosk value: serialized results, query records, projected error details, interceptor outcomes, and the entire manifest.
 - [`Dex::Input.prepare`](/tooling/input) with `values: :strict` – each incoming value is normalized through Strict, with failures rebased into `Dex::InvalidInput`.
 
-Reach for it directly when building your own boundary – anywhere data leaves your process and "probably serializes fine" isn't good enough.
+A valid string can still contain sensitive information. Check which fields the serializer includes.

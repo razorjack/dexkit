@@ -1,22 +1,12 @@
 ---
-description: Dex::Query recipe – wrap a model's existing full-text or tokenized search scope as a single Query filter block.
+description: "Dex::Query calls an existing full-text search scope from a filter. Test PostgreSQL search together with other filters."
 ---
 
 # Full-text search as a filter
 
-## What it does
-
-When a model already owns its search algorithm – a tokenized scope, a Postgres trigram index, an Elasticsearch bridge – the Query filter is a one-line adapter. Query owns the input boundary (param extraction, coercion, nil-skipping); the model owns the matching.
-
-## When to reach for it
-
-- The model has a `scope :search` (or a class method) you want to expose through a query.
-- The matching is more than `LIKE` – stemming, ranking, fuzzy matching, an external index.
-- You want the search input to live in the same declarative surface as the other filters and sorts.
+If your model already defines a full-text search, call it on the current scope in a filter block. This preserves conditions from earlier filters.
 
 ## The filter
-
-Wrap the existing scope with a block filter. The block receives the current scope and the prop value, so `merge` folds the model's search relation into the query:
 
 <!-- recipe: query -->
 ```ruby
@@ -31,7 +21,7 @@ class Product::Query < Dex::Query
 end
 ```
 
-The model uses a PostgreSQL `tsvector` column called `search_vector`, populated from `name` with `to_tsvector` using the same configuration as `plainto_tsquery`:
+The model stores a PostgreSQL `tsvector` in `search_vector`. Populate it from `name` using `to_tsvector` with the same configuration as `plainto_tsquery`.
 
 <!-- recipe: model -->
 ```ruby
@@ -47,15 +37,11 @@ end
 Product::Query.call(q: "wireless headphones", category: "audio")
 ```
 
-The `:q` filter nil-skips like any optional prop, so an empty search box drops the clause and the other filters still apply.
-
-## Why a block, not a strategy
-
-The built-in `:contains` strategy is a portable `LIKE %term%`. A real full-text search is database-specific and already lives on the model – wrapping it keeps the algorithm in one place and out of the query. Query doesn't try to own ranking or tokenization; it owns the boundary and hands the term off.
+When `q` is `nil`, Dex skips the optional filter. The other filters still apply.
 
 ## Sanitizing
 
-Built-in strategies sanitize `LIKE` wildcards for you. If you replace the full-text filter with a `LIKE` filter, escape the pattern yourself:
+If you replace full-text search with a custom `LIKE` expression, escape wildcard characters as well as binding the value.
 
 <!-- example: Alternative LIKE implementation -->
 ```ruby
@@ -65,7 +51,7 @@ filter(:q) do |scope, term|
 end
 ```
 
-When you delegate to a model scope that already parameterizes its query (like `full_text` above), there's nothing to sanitize – the bound parameter handles it.
+The `full_text` scope above already binds the search term.
 
 ## Testing
 

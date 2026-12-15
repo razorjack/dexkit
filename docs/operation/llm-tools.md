@@ -1,7 +1,7 @@
 ---
-description: Turn Dex::Operation and Dex::Query into LLM-callable tools with Dex::Tool and ruby-llm.
+description: "Dex::Tool creates RubyLLM tools from the operations and queries listed by a kiosk."
 ---
 
 # LLM Tools
 
-This page has moved to [Tool](/tool/).
+See [Dex::Tool](/tool/) to give a RubyLLM chat access to operations and queries.

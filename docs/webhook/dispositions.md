@@ -1,10 +1,10 @@
 ---
-description: "Dex::Webhook dispositions – discard! vs fail!, the tagged halt channel, rescue_from, reply! handshakes, and the trusted execution pipeline."
+description: "Dex::Webhook handlers can discard a delivery, request a retry or reply to a handshake. See how each choice affects the transaction and response."
 ---
 
-# Dispositions
+# Delivery outcomes
 
-Inside `perform`, a webhook declares each delivery's fate explicitly. Retryability is orthogonal to the business/infrastructure distinction – `:payments_degraded` is a business condition that succeeds on redelivery – so it gets its own verb pair, declared and typo-checked, never inferred:
+A duplicate refund and a temporary payment outage both prevent a refund from running. Only the outage is likely to clear on a later attempt. Declare a `discard` code for the first case and a `failure` code for the second.
 
 ```ruby
 class Stripe::ChargeRefunded < StripeWebhook
@@ -17,8 +17,8 @@ class Stripe::ChargeRefunded < StripeWebhook
 
   def perform
     order = Order.find_by(stripe_charge_id: charge_id)
-    discard!(:already_refunded) if order.refunded?   # done forever → 200
-    fail!(:payments_degraded) if PaymentApi.down?    # try later   → 500
+    discard!(:already_refunded) if order.refunded?
+    fail!(:payments_degraded) if PaymentApi.down?
     Order::Refund.new(order: order).call!
   end
 end
@@ -26,22 +26,21 @@ end
 
 ## discard! and fail!
 
-- **`discard!(code)`** – terminal: we understood the delivery and never want it redelivered. The code is recorded on the receipt and the claim, and the provider is answered 200.
-- **`fail!(code, message = nil)`** – a declared retryable failure: answered 500 so the provider's redelivery machinery (or the webhook's own [`retries`](/webhook/async)) can save you. The claim records the attempt. Declared with `failure :code` at the class level.
+| Call in `perform` | What Dex records | Default inline response |
+| --- | --- | --- |
+| Return normally | `:handled` | 200 |
+| `discard!(:already_refunded)` | `:discarded`, with the reason | 200 |
+| `fail!(:payments_degraded)` | `:failed`, eligible for retry | 500 |
 
-A trailing String on the `failure` declaration sets a default message for that one code (a message takes exactly one code). Calling `discard!` or `fail!` with an undeclared code raises `ArgumentError` naming the declared codes – typos surface immediately, not in production triage.
+Both methods stop execution. An undeclared code raises `ArgumentError`. You can supply a default message for a single `failure` code or pass one as the second argument to `fail!`.
 
-::: tip A deliberate divergence from Operation's error!
-On `Dex::Operation`, `error!` is the *terminal* business failure. On a webhook the retry semantics are the opposite, so the verb is different on purpose: `discard!` is the terminal acknowledgment ("never send this again", 200), and `fail!` is the *retryable* one (500 → the provider redelivers; async → the retry budget). A shared `error!` with opposite retry meaning across two primitives would invite endless redelivery loops, so webhooks name it `fail!` / `failure` to match the receipt status `:failed`, the claim status `"failed"`, and the `:webhook_failed` instrumentation.
-:::
+For inline delivery, the provider decides whether to retry. For [async delivery](/webhook/async), the response has already gone out and the worker uses your `retries` setting.
 
-## The tagged halt channel
+## Calling an operation
 
-Dispositions travel on their own channel, tagged with the webhook instance that threw them – not on the ordinary `Dex::Error` path. That matters because `perform` calls operations, and two boundary rules follow:
+Use `call!` if a business error should fail the delivery. Dex treats an escaping `Dex::Error` as an unexpected failure, even when the code matches a declared webhook failure. To decide which errors to discard, use `call` and handle the result explicitly.
 
-**An escaped `Dex::Error` from a nested `call!` is always an unexpected failure** – 500, claim `failed`, never a webhook disposition. `fail!(:payments_degraded)` from the webhook and a `Dex::Error(:payments_degraded)` escaping `Order::Refund.call!` can never be confused, so the receiver never classifies the wrong one as a declared retry.
-
-**A returned `Dex::Err` is rejected prescriptively.** This would ack a failed payment as handled:
+Returning a `Dex::Err` directly from `perform` is an error. Otherwise the receiver could acknowledge a failed operation as handled.
 
 ```ruby
 def perform = Order::MarkPaid.new(order: order).call   # rejected
@@ -51,11 +50,9 @@ def perform = Order::MarkPaid.new(order: order).call   # rejected
 #    handle the result explicitly (fail!/discard!).
 ```
 
-A money-losing footgun, refused at the boundary. Use `call!`, or pattern-match the result and choose a disposition yourself.
+## Mapping exceptions
 
-## rescue_from feeds the channel
-
-`rescue_from` has the same registration and matching rules as [Operation](/operation/errors#rescue_from), but a matched exception feeds the tagged channel as a declared `fail!` disposition instead of raising `Dex::Error` – the receipt is `:failed` with the code, no captured exception:
+[`rescue_from`](/operation/errors#rescue_from) converts a matching exception to a declared webhook failure. The receipt contains the code and no captured exception. You can also use that code with `fail!`.
 
 ```ruby
 class StripeWebhook < Dex::Webhook
@@ -63,15 +60,11 @@ class StripeWebhook < Dex::Webhook
 end
 ```
 
-Codes mapped via `rescue_from ... as:` count as declared `fail!` codes.
+If an operation raises `Dex::NotAuthorized`, Dex records `:unauthorized`, discards the claim and responds with 200 by default. Changing the response with [`respond`](/webhook/receiving) leaves that decision in place. With deduplication enabled, redeliveries count as duplicates.
 
-## Dex::NotAuthorized is terminal
+## Replying to a handshake
 
-When a downstream [authorized operation](/operation/authorization) denies, the delivery is recorded as `:unauthorized` (code `"unauthorized"` on the claim) and acknowledged 200. Denial is a decision – redelivery does not change policy. If you want denials visible on provider dashboards, render a 403 via [`respond`](/webhook/receiving#respond-provider-tunable-rendering) – accepting that providers treat non-2xx as retryable. The claim stays terminal either way, so retries land as duplicates.
-
-## reply! – inline handshakes
-
-Some protocols require a response body – Slack's URL verification is the canonical case:
+Slack expects its challenge back in the response. Use an inline handler for this request.
 
 ```ruby
 class Slack::UrlVerification < SlackWebhook
@@ -85,32 +78,17 @@ class Slack::UrlVerification < SlackWebhook
 end
 ```
 
-`reply!(json:)` or `reply!(body:, content_type:)` – exactly one of `json:`/`body:`; `content_type:` only applies to `body:` (`json:` is always `application/json`). `reply!` is **inline-only**: in `mode :async` the response already went out at 202 before the worker ran, so calling it raises prescriptively. Handshake webhooks are `mode :inline`.
+Pass exactly one of `json:` or `body:` to `reply!`. Only `body:` accepts `content_type:`. The JSON form sets `application/json`. Calling `reply!` in async mode raises.
 
-## The trusted execution pipeline
+## Transactions and callbacks
 
-The boundary phases are fixed and executor-owned – nothing to remove, reorder, shadow, or wrap:
+The receiver verifies, routes and extracts the request before the handler's layers run. Custom layers added with `use` wrap handler execution. Dex finishes the claim after the handler pipeline returns.
 
-```text
-fixed receiver:    read → verify → parse → route → extract →
-                   claim/snapshot → enqueue-or-execute
-trusted execution: [ disposition → transaction → rescue → callback ] →
-                   perform
-fixed finalization: complete/discard/fail claim (fenced) → respond →
-                   instrument
-```
-
-What wraps `perform` is a real dexkit pipeline:
-
-- **`transaction` – default `false`.** This is Handler's default, not Operation's: the canonical `perform` delegates to operations that own their own transactions. `transaction true` opts in – then `discard!` and `fail!` roll the webhook-level transaction back, while `reply!` and normal completion commit.
-- **`before` / `after` / `around`** – the same callback DSL as Operation and Handler. `after` callbacks are skipped on `discard!` and `fail!` dispositions.
-- **`use CustomLayer, as: :name`** – custom layers go here and only here, never around the fixed phases.
-
-Claim completion happens in fixed finalization, after the entire trusted pipeline – a layer never observes a delivery already marked completed, and a crash anywhere in trusted execution reliably lands the claim in `failed`.
+Transactions are off by default. With `transaction true`, `discard!` and `fail!` roll back the handler's writes and skip `after` callbacks. Normal completion and `reply!` commit. The same [callback forms](/operation/callbacks) are available as on operations.
 
 ## after_commit
 
-Available exactly as in Operation and Handler: with `transaction true`, blocks defer until the webhook-level transaction commits. With the default `transaction false`, they defer until any ambient transaction commits, or run right after a successful `perform` when there is none:
+`after_commit` waits for a successful commit, including an enclosing Active Record transaction on Rails 7.2+. Without a transaction, it runs after successful execution.
 
 ```ruby
 def perform
@@ -119,10 +97,3 @@ def perform
   after_commit { Order::Paid.publish(order_id: order.id) }
 end
 ```
-
-## What's next
-
-- [Deduplication](/webhook/dedup) – how dispositions land on the delivery claim
-- [Receiving](/webhook/receiving) – how each disposition renders on the wire
-- [Async](/webhook/async) – `fail!` and `retries` on the worker
-- [Overview](/webhook/) – the full picture

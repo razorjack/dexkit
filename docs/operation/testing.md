@@ -1,10 +1,10 @@
 ---
-description: Minitest helpers for Dex::Operation — execution helpers, outcome assertions, guard assertions, stubs, and spies.
+description: "Dex::Operation test helpers run operations in Minitest, check permissions and guards, stub dependencies and inspect recorded calls."
 ---
 
 # Testing
 
-dexkit ships test helpers for Minitest with execution helpers, assertions, stubbing, spying, and a global activity log. Everything is designed to keep tests short and readable.
+Test the result of a call and its effects. When the operation delegates to another operation, you can inspect the nested call or stub it for the duration of a test.
 
 ## Setup
 
@@ -17,15 +17,11 @@ class Minitest::Test
 end
 ```
 
-Including `Dex::Operation::TestHelpers` automatically installs the test wrapper (which records all operation calls to `TestLog`) and clears state between tests.
-
-::: tip
-If you use both operations and events, `require "dex/test_helpers"` and `include Dex::TestHelpers` gives you everything in one shot. See [Installation](/guide/installation#test-setup) for details.
-:::
+Including `Dex::Operation::TestHelpers` installs the test wrapper and clears the call log between tests. For the combined helpers, see [Test setup](/guide/installation#test-setup).
 
 ## Subject declaration
 
-Set a default operation class for all helpers in a test class:
+Set a default operation for the test class with `testing`.
 
 ```ruby
 class OnboardEmployeeTest < Minitest::Test
@@ -42,7 +38,7 @@ With `testing`, you don't need to pass the class to every helper call. You can s
 
 ## Calling operations
 
-Two helpers that mirror the two calling conventions:
+Choose the helper that matches how your caller handles errors.
 
 ```ruby
 # Returns Ok or Err (captures Dex::Error)
@@ -75,11 +71,11 @@ assert_err(result, :fail) { |error|                   # block form
 }
 ```
 
-Both assertions produce rich failure messages showing the full result context (code, message, details for errors; value for successes).
+On failure the assertions report the actual result.
 
 ## Guard assertions
 
-Test whether guards pass or fail without running the operation:
+Check the guards without calling `perform`.
 
 ```ruby
 # Assert the operation is callable (all guards pass)
@@ -99,7 +95,7 @@ Guard failures on the normal `call` path produce the same `Dex::Error` as `error
 
 ## Authorization assertions
 
-For operations with [`authorize` declarations](/operation/authorization), install an explicit principal with `Dex.with_actor` and assert the verdict:
+Set the principal with `Dex.with_actor` before testing an [authorization rule](/operation/authorization).
 
 ```ruby
 def test_owner_can_cancel
@@ -115,23 +111,25 @@ def test_stranger_is_denied
 end
 ```
 
-`assert_operation_authorized(klass, **params)` uses the `authorized?` preflight – no side effects. `assert_operation_denied(klass, **params)` calls the operation and asserts it raises `Dex::NotAuthorized`; it returns the exception so you can assert on its fields:
+`assert_operation_authorized(klass, **params)` runs `authorized?`, which can read records and evaluate policies. `assert_operation_denied` calls the operation and returns the `Dex::NotAuthorized` exception. If the call unexpectedly succeeds, it can perform writes.
 
 ```ruby
 denial = assert_operation_denied(Order::Cancel, order: order.id)
 assert_equal "user", denial.actor_descriptor[:type]
 ```
 
-Both also take a block instead of a class – useful when the denial happens deeper than a single call:
+Pass a block to check a call made by another object.
 
 ```ruby
 assert_operation_denied { Order::Cancel.call(order: order.id) }
 assert_operation_authorized { Order::Cancel.call!(order: order.id) }
 ```
 
-Wrapping each test in `Dex.with_actor` keeps the authority explicit – tests read as "as this principal, this is allowed / denied". Without an installed identity, checks run with a `nil` principal – never an automatic pass – so a forgotten `with_actor` fails loudly rather than silently passing.
+Set the principal with `Dex.with_actor`. Without one, the policy receives `nil` and decides whether to allow an anonymous call.
 
-Replace an operation entirely within a block:
+## Stubbing
+
+Replace an operation for the duration of a block.
 
 ```ruby
 stub_operation(Order::SendConfirmation, returns: true) do
@@ -156,7 +154,7 @@ Stubs are scoped to the block and automatically cleared afterward. Nesting stubs
 
 ## Spying
 
-Observe real execution without modifying behavior:
+Use a spy to inspect a call while letting the operation run.
 
 ```ruby
 spy_on_operation(Order::SendConfirmation) do |spy|
@@ -173,7 +171,7 @@ end
 
 ## Async assertions
 
-Requires `ActiveJob::TestHelper` to be included in your test class:
+Include `ActiveJob::TestHelper` in your test class.
 
 ```ruby
 class SendConfirmationTest < Minitest::Test
@@ -197,7 +195,7 @@ Both accept a block containing the code that should (or shouldn't) enqueue an op
 
 ## TestLog
 
-All operation calls are recorded to `Dex::TestLog` during tests. The log is cleared automatically between tests.
+`Dex::TestLog` records calls during a test, including nested and stubbed calls. Dex clears the log between tests.
 
 ```ruby
 Dex::TestLog.calls                                    # => [Entry, ...]
@@ -208,7 +206,7 @@ Dex::TestLog.find(Employee::Onboard, name: "Alice")   # filter by params
 Dex::TestLog.summary                                  # human-readable
 ```
 
-Each entry is a `Data.define` with:
+Each entry contains the following fields.
 
 | Field | Type | Description |
 |---|---|---|

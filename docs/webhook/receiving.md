@@ -1,12 +1,12 @@
 ---
-description: "Dex::Webhook receiving – endpoints, receive/receive!, the Receipt value object, HTTP rendering, respond blocks, and instrumentation."
+description: "Dex::Webhook accepts Rack requests and returns a receipt. Mount an endpoint, customize the HTTP response and trace deliveries."
 ---
 
-# Receiving
+# Receiving webhooks
 
 ## Mounting
 
-The provider base owns its endpoint – a frozen Rack callable – so mounting is one route line per provider:
+Mount the provider class as a Rack endpoint in `config/routes.rb`.
 
 ```ruby
 # config/routes.rb
@@ -14,11 +14,11 @@ post "webhooks/stripe", to: StripeWebhook.endpoint
 post "webhooks/github", to: GithubWebhook.endpoint
 ```
 
-`endpoint` validates the class at mount time: a `verify` stance, a `dedup` stance, and `source` are required; `dedup { }` and `mode :async` require a configured `webhook_store`. Mounting a routed leaf (a class with `on`) raises prescriptively – deliveries enter through the dispatcher.
+Dex checks `source`, `verify` and `dedup` when you mount the endpoint. A `dedup` block or `mode :async` also requires a configured `webhook_store`. For a provider with several handlers, mount the dispatcher. Dex rejects a class that declares `on` as an endpoint.
 
 ## receive and receive! in a controller
 
-For apps that want their controller in the loop:
+If you need controller callbacks, pass the request to the provider class yourself.
 
 ```ruby
 class WebhooksController < ActionController::API
@@ -32,14 +32,15 @@ class WebhooksController < ActionController::API
 end
 ```
 
-`receive` accepts a Rack env Hash or anything responding to `#env` (`ActionDispatch::Request`, `Rack::Request`). Two forms, matching the library-wide convention:
+Both methods accept a Rack environment hash or a request that responds to `env`.
 
-- **`receive(request)`** – never raises. Every outcome, including captured exceptions, becomes a `Receipt` – a store outage or a receiver bug is captured, instrumented, and answered 500, never raised at the provider.
-- **`receive!(request)`** – re-raises the captured exception after recording it, for callers whose middleware owns error tracking.
+- `receive(request)` returns a receipt. If processing raises an exception that Dex catches, the receipt includes the exception.
+
+- `receive!(request)` records the same outcome, then raises the captured exception so middleware can report it.
 
 ## Dex::Webhook::Receipt
 
-A frozen value object carrying everything the wire answer and your tests need:
+The receipt is frozen. Use its fields to render the response or check the result in a test.
 
 | Field | Content |
 |---|---|
@@ -48,50 +49,52 @@ A frozen value object carrying everything the wire answer and your tests need:
 | `http_status` | the resolved HTTP status for this outcome |
 | `webhook_class`, `execution_id`, `delivery_id` | identification (`execution_id` is `wh_...`) |
 | `response_headers`, `response_body` | what `respond`/`reply!` decided (defaults: empty body) |
-| `exception` | the captured exception, nil unless `:failed` |
+| `exception` | Exception captured during processing or response rendering, if any |
 
-Every status has a matching predicate: `handled?`, `accepted?`, `duplicate?`, `concurrent?`, `unmatched?`, `discarded?`, `rejected?`, `malformed?`, `oversized?`, `unauthorized?`, `failed?`.
+Each status has a predicate. For example, `receipt.handled?` checks for `:handled`.
 
-## Status → HTTP rendering
+## Default HTTP responses {#status-http-rendering}
 
-These are Dex's outcome classifications with default rendering – not promises about provider behavior (Stripe retries for days, GitHub does not auto-retry at all). Rendering is provider-tunable via `respond`:
+The provider decides [whether to retry](/webhook/recipes/). Override the defaults with `respond`.
 
 | Status | Meaning | Default |
 |---|---|---:|
 | `:handled` | `perform` completed (inline) | 200 |
-| `:duplicate` | delivery key already terminal – `perform` never ran | 200 |
+| `:duplicate` | Dex already finished this delivery and skips `perform` | 200 |
 | `:unmatched` | route value matches no class | 200 |
-| `:discarded` | `discard!` – terminal, never redeliver | 200 |
+| `:discarded` | `discard!` marks the delivery complete | 200 |
 | `:unauthorized` | `Dex::NotAuthorized` downstream – terminal decision | 200 |
-| `:accepted` | async: claimed, snapshotted, enqueue confirmed | 202 |
+| `:accepted` | Dex stored the delivery and confirmed enqueue | 202 |
 | `:rejected` | verification returned `false` | 401 |
 | `:oversized` | body over `webhook_max_body_size` | 413 |
-| `:malformed` | parse/route/dedup/extraction contract broken | 422 |
-| `:concurrent` | live lease – the same delivery is in flight | 503 + `Retry-After` |
+| `:malformed` | invalid body, route, delivery key or prop | 422 |
+| `:concurrent` | another worker holds the lease | 503 + `Retry-After` |
 | `:failed` | `fail!`, exception, verifier bug, store outage | 500 |
 
-Default response bodies are empty – internal codes are for your logs and receipts, not for whoever is POSTing at you.
+The default response body is empty. Error codes remain on the receipt.
 
-## Envelope vs. event: where each DSL resolves
+## Where to declare each option
 
-Two groups of declarations, resolved at two different times. The **envelope** is read from the endpoint owner (the dispatcher or single-webhook class) *before* routing picks a target; the **event** is read from the matched target, so a routed leaf can override it. Declaring an envelope-owner DSL on a routed leaf raises at load – it could never take effect there. This split is enforced, not just documented:
+Dex verifies and routes a request before it knows which handler will run. Declare those options on the endpoint class. Dex rejects them on a handler that declares `on`.
 
 | Group | Resolved from | DSLs |
 |---|---|---|
 | Envelope | the endpoint owner, before routing | `source`, `verify`, `parses`, `route`, `dedup`, `unmatched`, `external_url` |
 | Event | the matched target | `on`, `prop ... at:`, `discard` / `failure`, `actor`, `mode`, `queue`, `retries`, `respond` |
 
-`actor` is a target-level declaration – a routed leaf may override the provider's default actor – even though it reads like envelope machinery.
+A handler can override the default `actor` from its provider class.
 
 ## Routing details
 
-- A `route` block returning nil, blank, or a non-String means the envelope contract is broken – `:malformed`, never "unmatched".
-- A route value matching no class is **acked and ignored** by default – 200, status `:unmatched`. Providers add event types constantly, and you subscribe to more than you handle. Opt into strictness on the base with `unmatched :error`, which renders unknown events as 422.
-- Duplicate `on` values under one dispatcher raise when routing loads, naming both classes. A class under a dispatcher declaring neither `on` nor `abstract` raises too – see [Class roles](/webhook/#class-roles).
+- If `route` returns a blank string or anything other than a string, Dex reports `:malformed`.
 
-## respond – provider-tunable rendering
+- A valid string with no matching handler gives `:unmatched` and HTTP 200. Set `unmatched :error` on the dispatcher to return 422.
 
-`respond` runs in fixed finalization for **every** outcome, with the frozen receipt and a constrained response surface:
+- Each [handler](/webhook/#class-roles) must declare a unique `on` value. Mark intermediate classes `abstract`. Dex rejects duplicate values and names both classes.
+
+## Custom responses
+
+Dex calls `respond` with the frozen receipt and a response builder, including when processing fails.
 
 ```ruby
 class SlackWebhook < Dex::Webhook
@@ -101,18 +104,18 @@ class SlackWebhook < Dex::Webhook
 end
 ```
 
-The surface is setters only, never the raw response object – header-safe by construction:
+The builder supports four methods.
 
 - `response.status(code)` – Integer HTTP status (reads with no argument)
 - `response.header(name, value)` – String name and value
 - `response.body(str)` – String body (reads with no argument)
 - `response.json(hash)` – sets the body to JSON and the Content-Type header
 
-A raising `respond` block is loud: the wire answer becomes a 500 with the exception captured on the receipt, while the delivery outcome – and its claim – stands.
+If `respond` raises, Dex returns HTTP 500 and records the exception on the receipt. The delivery keeps its original status and claim.
 
 ## Instrumentation
 
-Webhook lifecycle notifications flow through [`Dex::Instrumentation`](/tooling/instrumentation):
+Subscribe to these events through [`Dex::Instrumentation`](/tooling/instrumentation).
 
 | Event | When | Payload |
 |---|---|---|
@@ -124,13 +127,13 @@ Webhook lifecycle notifications flow through [`Dex::Instrumentation`](/tooling/i
 | `:webhook_recovered` | once per `recover` | `reenqueued:`, `rerun:`, `abandoned:`, `skipped:` |
 | `:webhook_pruned` | once per `prune` | `completed:`, `abandoned:` |
 
-The two notifications for one delivery always correlate: `:webhook_received` reports the ambient `trace_id`, and `:webhook_finished` falls back to it when a delivery ends before its own trace frame opens (early outcomes like `:oversized` or `:rejected`).
+`:webhook_received` includes the current `trace_id`. If a delivery ends before Dex starts the webhook trace, `:webhook_finished` uses that same ID. This can happen when the request is too large or verification fails.
 
-The payloads are **value-blind**: never the body, headers, payload, or props – safe to forward to logs and metrics pipelines as-is. `actor:` is the reduced `{type, id}`, never a live principal.
+Notifications omit the body, headers, payload and props. The actor is a `{type, id}` pair. Check how your logger handles exceptions, which may contain request data.
 
 ## Tracing
 
-Verification passing installs the actor, which seeds the actor frame; the webhook pushes a `Frame::External` (`kind: "webhook"`) carrying the `wh_...` execution ID in structured frame data. A delivery that delegates to an operation renders as one trace:
+After verification, Dex records the actor and adds a `Frame::External` with `kind: "webhook"` and the `wh_...` execution ID. An operation called by the webhook appears in the same trace.
 
 ```text
 webhook:stripe > Stripe::ChargeSucceeded [webhook] > Order::MarkPaid(op_3kPm8N)
@@ -138,10 +141,4 @@ webhook:stripe > Stripe::ChargeSucceeded [webhook] > Order::MarkPaid(op_3kPm8N)
 
 `webhook:stripe` is the default actor (`{type: "webhook", id: "stripe"}`) rendered by the actor frame. See [Tracing](/operation/tracing) for the trace stack itself.
 
-## What's next
-
-- [Verification](/webhook/verification) – what decides `:rejected` vs `:failed` vs `:malformed`
-- [Dispositions](/webhook/dispositions) – what decides `:discarded` vs `:failed`, and `reply!`
-- [Deduplication](/webhook/dedup) – what decides `:duplicate` and `:concurrent`
-- [Testing](/webhook/testing) – asserting on receipts
-- [Overview](/webhook/) – the full picture
+See [verification](/webhook/verification), [dispositions](/webhook/dispositions) and [deduplication](/webhook/dedup) for the conditions behind each status. [Testing](/webhook/testing) covers receipt assertions.

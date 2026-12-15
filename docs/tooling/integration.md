@@ -1,77 +1,79 @@
 ---
-description: "dexkit ships generic primitives – Dex::Kiosk, Dex::Wire, Dex::Wire::Strict, Dex::Input, Dex::Instrumentation, Query.from_serialized, call_serialized, Frame::External – for integrating with systems beyond your Ruby process."
+description: "Dex integration APIs connect Rails to message queues and monitoring systems. Forward events, replay stored results and trace external calls."
 ---
 
 # Integration Primitives
 
-dexkit ships generic primitives for integrating with systems beyond your Ruby process – AI agents, message queues, observability pipelines, event replay, and JSON dispatch.
+Choose the API that fits the data you're exchanging. A queue consumer needs an event and its metadata. A caller waiting for the result of an operation needs the value, a business error or a failure it can handle.
 
-Each primitive is independently useful. Pick the one that solves your problem. They compose freely when you need more.
-
-## The primitives
+## Integration APIs
 
 | Primitive | What it does | Where to look |
 |---|---|---|
-| [Dex::Kiosk](/tooling/kiosk) | The exposure primitive – a declared, validated, actor-aware set of operations and queries with one return contract | AI agents, MCP servers, public APIs, CLIs |
-| [Dex::Wire](/tooling/wire-format) | Canonical Ok/Err/failed/denied codec – turn an outcome into a JSON-safe hash and back | Audit trails, async job results, cross-process replies |
-| [Dex::Wire::Strict](/tooling/wire-strict) | Strict JSON projection – refuses anything that isn't already primitive data | Output boundaries where coercion would hide a leak |
-| [Dex::Input](/tooling/input) | Strict input preparation – key normalization, unknown-key rejection, value-blind typed failures | Hand-rolled external endpoints, custom dispatch layers |
+| [Dex::Kiosk](/tooling/kiosk) | List and run selected operations and queries for a principal | AI tools, APIs and CLIs |
+| [Dex::Wire](/tooling/wire-format) | Encode and decode results, exceptions and denials | Stored outcomes and replies |
+| [Dex::Wire::Strict](/tooling/wire-strict) | Reject unsupported JSON values | Custom serializers |
+| [Dex::Input](/tooling/input) | Check keys and values and report invalid paths | Controllers and queue consumers |
 | [Dex::Instrumentation](/tooling/instrumentation) | Lightweight pub/sub for operation, event, handler, denial, and kiosk dispatch activity | Custom logs, metrics, OpenTelemetry bridges, debug overlays |
-| [Query.from_serialized](/query/from-serialized) | Strict sibling of `from_params` – build a query from a serialized hash, nothing silently dropped | Agent-facing and API-facing query execution |
+| [Query.from_serialized](/query/from-serialized) | Reject invalid filters before running a query | API searches and exports |
 | [Dex::Event.reconstruct](/event/custom-dispatch) | Rebuild a frozen event from serialized payload + metadata | Custom queue consumers, event replay, snapshot restore |
 | [Dex::Event.dispatch_received](/event/custom-dispatch) | Run handlers without triggering publish-side hooks | Custom consumers that ingest events from elsewhere |
-| [.call_serialized / .call_serialized!](/operation/calling-convention#call-serialized) | Execute Operation or Func from a string-keyed hash (safe or strict) | Webhook endpoints, generic admin tooling, replay-from-log |
+| [call_serialized and call_serialized!](/operation/calling-convention#call_serialized) | Convert a hash to operation or function arguments | Stored requests and messages |
 | [Dex.configuration.service_name](/guide/installation) | Service identity for log context and outcome enrichment | Multi-service log correlation, trace metadata |
-| [Frame::External](/operation/tracing#external-frames) | Generic trace frame for opaque external invocations | Webhooks, scheduled batches, third-party API calls |
+| [Frame::External](/operation/tracing#external-frames) | Record a call in the current trace | Webhooks, scheduled batches and external services |
 
-`Dex::Kiosk` sits with `Dex::Wire` and `Dex::Instrumentation` as the third pillar of the integration story – and it's the composition of the strict primitives: `Dex::Input` prepares the input, `Query.from_serialized` builds queries, and `Dex::Wire::Strict` protects the output. Use the assembled boundary, or use the parts to build your own.
+A kiosk uses `Dex::Input` for arguments, `Query.from_serialized` for searches and `Dex::Wire::Strict` for results. Use the individual methods when implementing your own interface.
 
-## Example: forward events to a message queue
+## Forwarding events to a queue
 
 ```ruby
 # Subscribe once at boot.
 Dex::Instrumentation.subscribe(:event_published) do |_name, payload|
   event = payload[:event]
-  next unless event.class.respond_to?(:_topic)
+  next unless event.class.respond_to?(:topic)
   next if event.metadata.origin_service  # don't echo received events
 
   MyQueueAdapter.publish(
-    topic: event.class._topic,
-    payload: event.as_json,
+    topic: event.class.topic,
+    payload: event.props_to_h,
+    metadata: event.metadata.as_json,
     origin: Dex.configuration.service_name
   )
 end
 ```
 
-Each service decides which events get a `_topic` class method. The instrumentation hook fires after local persistence and before handlers run, so a queue outage never blocks the publisher.
+This example uses a `topic` method on the event classes you want to forward. The subscriber runs synchronously after the local storage attempt and before handlers run. A slow queue delays publication. If `publish` raises, the exception can interrupt dispatch. When delivery must survive a queue outage, consider storing the outgoing message in the same transaction as the change and forwarding it from a worker.
 
-## Example: consume events from a message queue
+## Reading events from a queue
 
 ```ruby
-MyQueueAdapter.subscribe(topics: Dex::Event.registry.filter_map { it._topic }) do |msg|
-  event_class = _topic_registry[msg.topic]
+topics = { "orders.placed" => Order::Placed }
+MyQueueAdapter.subscribe(topics: topics.keys) do |msg|
+  event_class = topics.fetch(msg.topic)
   event = Dex::Event.reconstruct(event_class, msg.payload, msg.metadata)
   Dex::Event.dispatch_received(event, origin: msg.origin)
 end
 ```
 
-`dispatch_received` runs handlers locally without re-emitting `:event_published`, so the message won't echo back onto the queue. The incoming event's `metadata.origin_service` tells handlers where it came from.
+Map each topic to an allowed class. `dispatch_received` runs local subscribers and emits `:event_received`, so the forwarding subscriber above won't publish the message again. Handlers can read `metadata.origin_service`.
 
-## Example: replay an operation outcome from an audit row
+## Reading a saved operation result
 
 ```ruby
 row = AuditLog.find_by!(execution_id: "op_...")
+include Dex::Match
+
 outcome = Dex::Wire.decode(row.outcome_hash)
 
 case outcome
-in Dex::Ok[value]  then puts "Returned: #{value}"
-in Dex::Err[error] then puts "Failed: #{error.code} – #{error.message}"
+in Ok[value]  then puts "Returned: #{value}"
+in Err[error] then puts "Failed: #{error.code} – #{error.message}"
 end
 ```
 
-`Wire.decode` handles Ok/Err symmetrically and raises `FailedOutcome` for rows that captured an uncaught exception.
+`Wire.decode` returns `Ok` or `Err` for business outcomes. A stored exception raises `Dex::Wire::FailedOutcome` and a denial raises `Dex::NotAuthorized`.
 
-## Example: bridge instrumentation to OpenTelemetry
+## Reporting timings to OpenTelemetry
 
 ```ruby
 Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
@@ -91,8 +93,4 @@ Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
 end
 ```
 
-`:operation_finished` fires after the run completes, so the span is emitted as a retroactive record of the finished execution. Adjust the API to whatever your OTEL/APM library expects – the point is a finished span, not an open one. The subscriber is invoked synchronously in registration order; keep the work light and let the library handle buffering.
-
-## Going further
-
-Combining `call_serialized`, `Wire`, `Frame::External`, and `Instrumentation` lets you build JSON-based cross-process operation dispatch over any transport you prefer – HTTP, gRPC, SQS, Kafka, custom. dexkit ships the pieces; you assemble the integration that fits your infrastructure.
+`:operation_finished` runs after the operation returns or raises. Use the reported duration to describe the completed span. Keep the subscriber short because it runs in the caller's thread.

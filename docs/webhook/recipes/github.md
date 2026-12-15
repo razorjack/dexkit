@@ -1,12 +1,12 @@
 ---
-description: "Dex::Webhook GitHub recipe – X-Hub-Signature-256 HMAC verification, header routing, delivery-id dedup, and the no-auto-retry caveat."
+description: "Dex::Webhook Github example – verify X-Hub-Signature-256 and route push events by header."
 ---
 
 # GitHub
 
-GitHub signs the raw body with HMAC-SHA256 in the `X-Hub-Signature-256` header (`"sha256=" + hexdigest`), routes on the `X-GitHub-Event` header rather than the payload, and carries a unique delivery id in `X-GitHub-Delivery`. No gem needed – OpenSSL and `secure_compare` cover it.
+GitHub sends the event name in `X-GitHub-Event` and the delivery ID in `X-GitHub-Delivery`. The verifier computes an HMAC-SHA256 digest of the raw body and compares `sha256=` followed by the hex digest with `X-Hub-Signature-256`.
 
-The big caveat: **GitHub does not auto-retry failed deliveries.** A 500 from `fail!` will not come back on its own – redelivery is a manual button in the webhook UI. Prefer `mode :async` with [`retries`](/webhook/async) so transient failures are your workers' problem, not a human's.
+GitHub requires manual redelivery after a failed request. To retry processing automatically, configure [async delivery](/webhook/async) with `retries`.
 
 ## The provider base
 
@@ -38,9 +38,9 @@ end
 post "webhooks/github", to: GithubWebhook.endpoint
 ```
 
-`secure_compare` is the [request contract's](/webhook/verification#the-request-contract) constant-time comparison – never compare signatures with `==`. The `.to_s` handles a missing header: comparing `""` against the expected digest is simply `false` (401), not a crash.
+`secure_compare` compares signatures in constant time. Calling `to_s` on a missing header yields an empty string, so verification returns false and Dex responds with 401.
 
-`persist_headers` allowlists the delivery id into `metadata.headers`, since routing and dedup headers are otherwise invisible to `perform` – handy for support tickets that quote a GitHub delivery GUID.
+`persist_headers` makes the delivery ID available in `metadata.headers`. Use it to match a support request with a GitHub delivery.
 
 ## A webhook class
 
@@ -71,7 +71,7 @@ end
 
 For this synthetic fixture, set `github_webhook_secret` to `dexkit_recipe` in the test environment only. Save the body without a trailing newline.
 
-`test/fixtures/webhooks/github/push.raw`:
+`test/fixtures/webhooks/github/push.raw`
 
 <!-- recipe: fixture -->
 ```text
@@ -111,9 +111,3 @@ class GithubWebhookTest < Minitest::Test
   end
 end
 ```
-
-## What's next
-
-- [Recipes overview](/webhook/recipes/) – all providers and their redelivery behavior
-- [Async](/webhook/async) – why `retries` matters more when the provider won't redeliver
-- [Typed Extraction](/webhook/props) – `persist_headers` and the metadata surface

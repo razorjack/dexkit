@@ -1,35 +1,22 @@
 ---
-description: Dex::Operation tracing — automatic trace IDs, operation IDs, parent chains, actor history, and propagation across async boundaries.
+description: "Dex::Trace connects nested operations, handlers and background jobs. Read the current call stack and identify who started the work."
 ---
 
 # Tracing
 
-Every operation automatically gets a unique execution ID and participates in a fiber-local trace stack. No opt-in needed – tracing is always on.
+When checkout calls a payment operation, both calls share a trace ID. Each call also has its own execution ID. Use the trace ID to find related work in logs and the execution ID to identify a specific attempt.
 
 ## How it works
 
-When an operation runs, `Layer::Trace` (the outermost pipeline layer):
+The default trace layer starts a trace if needed and pushes an operation frame before the other layers run. A nested call adds another frame. Dex removes each frame when the call returns or raises.
 
-1. Generates a Stripe-style execution ID (`op_...`)
-2. Auto-starts a trace if none exists (generates a `tr_...` trace ID)
-3. Pushes a frame onto the trace stack
-4. Runs the pipeline
-5. Pops the frame on exit
+## Current identity and trace history
 
-Nested operations share the same trace. The trace stack captures the full call chain.
-
-## Identity and trace are separate
-
-Two related but distinct things live in fiber-local state:
-
-- **Identity** – on whose authority code runs *now*. Installed with `Dex.with_actor(principal) { }`, read via `Dex.principal` and `Dex.actor`. This is authority – it feeds [Authorization](/operation/authorization).
-- **Trace** – what happened: the forensic history of frames. Started explicitly with `Dex::Trace.start` or auto-started by the first operation. Actor frames in the trace record *who was acting when*, but they never confer authority.
-
-`Dex.with_actor` mirrors the installed identity into the trace as an actor frame, so history stays complete. The reverse never happens: restoring a trace (e.g. in a worker) restores history only – `Dex.principal` stays `nil`. History never becomes authority.
+`Dex.with_actor` sets the principal that [authorization](/operation/authorization) checks in the current fiber. Dex also records that actor in the trace. Restoring a saved trace in a worker lets you see who started the work. To run as that user, the worker must separately [load the principal](/operation/async#identity-transport).
 
 ## Starting a trace
 
-In a controller, middleware, or job wrapper, install the identity and seed the trace:
+Start a trace around a controller action, middleware call or job to group several operations.
 
 ```ruby
 class ApplicationController < ActionController::Base
@@ -45,9 +32,7 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-Everything inside the block shares the same `trace_id`. Operations push `:operation` frames, handlers push `:handler` frames, and events capture the current `trace_id` in their metadata. A trace started (or auto-started) under an installed identity captures the identity stack as its initial actor frames.
-
-`Dex::Trace.start` takes only `trace_id:` – actors are installed via `Dex.with_actor`, never through `Trace`. `Dex.with_actor` accepts a live object (a `User` derives `{ type: "user", id: "42" }`), a hash with at least `:type`, or anything implementing `to_dex_actor` – see [Authorization](/operation/authorization) for the descriptor rules. Common actor types:
+Each nested operation and handler adds a frame. Events capture the same `trace_id` in their metadata. `Dex::Trace.start` accepts an optional `trace_id:`. Set the actor separately with `Dex.with_actor`. The following table shows example actor types.
 
 | Type | Who | Example |
 |---|---|---|
@@ -58,9 +43,7 @@ Everything inside the block shares the same `trace_id`. Operations push `:operat
 | `:webhook` | Inbound webhook | `{ type: :webhook, source: "stripe" }` |
 | `:system` | Background / cron | `Dex.system("nightly_cleanup")` |
 
-These are conventions, not enforced types. Use whatever makes sense for your app.
-
-`Dex.system` is a convenience helper for background jobs and cron:
+Use `Dex.system` for jobs that run on behalf of the application.
 
 ```ruby
 Dex.with_actor(Dex.system("nightly_cleanup")) do
@@ -71,13 +54,11 @@ Dex.system               # => { type: "system" }
 Dex.system("payroll")    # => { type: "system", id: "payroll" }
 ```
 
-If an operation runs outside a `Dex::Trace.start` block, a trace starts automatically – seeded with the installed identity as actor frames if one exists, without an actor root otherwise. Tracing works even without explicit setup.
-
-`Dex::Trace.start` is designed for the outermost boundary. If called inside an existing trace, the outer trace is suspended for the duration of the block and restored afterward – the inner block gets a fresh trace.
+A new trace includes any actors already set in the fiber. Calling `start` inside an existing trace suspends the outer trace until the block exits.
 
 ## Reading the trace
 
-Inside `perform` or any code within the trace:
+Inside `perform`, use these methods to inspect the current call.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -94,18 +75,18 @@ class Order::Place < Dex::Operation
 end
 ```
 
-`Dex.actor` returns the canonical descriptor of the innermost identity installed by `Dex.with_actor` – a deep-frozen, symbol-keyed hash with String `type`/`id` – or `nil` when no identity is installed. It reads from the identity stack, not from the trace. `Dex.principal` returns the live object itself. Both are also available as private `principal` / `actor` readers inside `perform`.
+`Dex.principal` returns the current object. `Dex.actor` returns its frozen descriptor or `nil`. Operations also have private `principal` and `actor` readers.
 
-For the forensic view, `Dex::Trace` exposes the actor *history*:
+Read the actor frames from `Dex::Trace` when you need the history.
 
 ```ruby
 Dex::Trace.initiator       # first actor frame – who started this trace
 Dex::Trace.current_actor   # innermost actor frame – most recent authority
 ```
 
-Both return `Dex::Trace::Frame::Actor` frames (or `nil`). They answer "who was acting" for audit trails and logs – never "who may act". Authority questions always go through `Dex.principal` / `Dex.actor`.
+Both methods return a `Dex::Trace::Frame::Actor` or `nil`.
 
-Use `Dex.actor` when you need to write actor info into your own domain models:
+For the current actor, use `Dex.actor`.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -121,7 +102,7 @@ end
 
 ## ID format
 
-Stripe-style prefixed IDs with embedded timestamp for sortability:
+Each prefix identifies the kind of ID.
 
 | Prefix | Type | Length |
 |---|---|---|
@@ -130,11 +111,11 @@ Stripe-style prefixed IDs with embedded timestamp for sortability:
 | `hd_` | Handler execution | 23 chars |
 | `tr_` | Trace (correlation) | 23 chars |
 
-Base58 encoded (Bitcoin alphabet). Time-ordered within the same prefix – `ORDER BY id` gives chronological order.
+[Prefixed IDs](/utilities/prefixed-ids) encode time in milliseconds. Bytewise sorting within one prefix gives approximate creation order. The random suffix decides the order within a millisecond, and clocks on different hosts can disagree.
 
 ## Async propagation
 
-Trace context is automatically serialized into async job payloads and restored when the job runs. Background operations become continuations of the original trace:
+Dex stores the current trace in the job arguments. The worker restores it before calling the operation.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -151,15 +132,15 @@ end
 # Same trace_id, same actor history.
 ```
 
-Restored frames are history, not authority – `Dex.principal` is `nil` in the worker unless identity is restored through the separate envelope mechanism. See [Async identity transport](/operation/async#identity-transport) and [Authorization](/operation/authorization).
+The worker needs a [principal loader](/operation/async#identity-transport) to restore the caller's identity.
 
 ## Actor patterns
 
-`Dex.with_actor` accepts extra keyword metadata that merges into the descriptor (it can never override the derived `type` and `id`). These patterns cover the most common scenarios:
+Add details to the actor descriptor with extra keyword arguments. They cannot replace the derived `type` and `id`.
 
 ### Admin impersonation
 
-Who is the actor – the admin or the impersonated user? It depends on what your audit trail needs to answer:
+Choose the principal whose permissions should apply. Record the other participant as metadata.
 
 ```ruby
 # "Which admin actions should we review?" – admin is actor
@@ -175,11 +156,9 @@ Dex.with_actor(customer, impersonated_by: admin.id) do
 end
 ```
 
-Neither is universally correct. Pick one and be consistent. Remember the choice also decides whose authority [authorization](/operation/authorization) evaluates.
-
 ### AI agents
 
-When a user asks a chatbot to perform an action, the user is still the actor – the agent is the channel:
+For a chatbot acting on a user's request, pass the user as the principal and record the bot in `via`.
 
 ```ruby
 # User-initiated, agent-assisted
@@ -188,7 +167,7 @@ Dex.with_actor(user, via: "support-bot") do
 end
 ```
 
-`via` captures how the action happened – works for any mechanism, not just AI:
+Other interfaces can use the same field.
 
 ```ruby
 Dex.with_actor(user)                       # web (direct)
@@ -197,7 +176,7 @@ Dex.with_actor(user, via: "zapier")        # integration
 Dex.with_actor(user, via: "ios")           # mobile app
 ```
 
-Use `:agent` when there's no human in the loop – autonomous agents acting on policy:
+If an agent acts independently, give it its own identity and permissions.
 
 ```ruby
 Dex.with_actor({ type: :agent, name: "content-writer" }) do
@@ -217,7 +196,7 @@ end
 
 ## External frames
 
-`Dex::Trace::Frame::External` is a generic boundary frame for "we crossed an opaque edge" – webhook entry points, scheduled job batches, third-party API calls. Push one onto the trace when your code calls something whose insides you don't own, and the trace string shows where the boundary was and how long it took.
+Add a `Dex::Trace::Frame::External` to identify a third-party API call, webhook or scheduled batch in the trace.
 
 ```ruby
 frame = Dex::Trace::Frame::External.new(
@@ -232,7 +211,7 @@ Dex::Trace.with_frame(frame) do
 end
 ```
 
-`kind` and `target` are user-assigned strings – dexkit doesn't interpret them. Pick whatever makes your trace strings readable:
+Choose strings for `kind` and `target` that help you find related calls in logs.
 
 ```ruby
 Dex::Trace.to_s

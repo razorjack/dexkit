@@ -1,14 +1,14 @@
 ---
-description: "dexkit registry – browse all registered operations, events, handlers, and webhooks, add descriptions, and export contracts as JSON Schema."
+description: "Dex registries list loaded classes. Inspect an individual declaration or export registered classes as hashes and JSON Schema."
 ---
 
 # Registry & Export
 
-dexkit tracks every named `Dex::Operation`, `Dex::Event`, `Dex::Event::Handler`, and concrete `Dex::Webhook` subclass in a registry. Combined with the `description` DSL and export methods, this gives you programmatic access to your entire API surface – useful for admin panels, documentation generators, and LLM tooling.
+Use a registry to find the classes loaded in this process. Export their declarations to build documentation or inspect the inputs and results that a class supports.
 
 ## Description
 
-Add a human-readable description to any operation or event:
+Use `description` to explain the action or event to callers.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -28,7 +28,7 @@ Descriptions are inherited – a child class without its own description uses th
 
 ### Property descriptions
 
-Add `desc:` to individual props for per-field documentation:
+Add `desc:` to document an argument.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -49,7 +49,7 @@ end
 
 ## Registry
 
-Every named subclass of `Dex::Operation`, `Dex::Event`, and `Dex::Event::Handler` is automatically registered:
+Each pattern has its own registry. Dex adds named subclasses when they load.
 
 ```ruby
 Dex::Operation.registry
@@ -71,13 +71,13 @@ Each call returns a frozen Set. Anonymous classes (created with `Class.new`) are
 
 ### Deregistering
 
-Remove a class from the registry if needed – useful for test cleanup or deprecation:
+You can remove a class during test cleanup.
 
 ```ruby
 Dex::Operation.deregister(Order::LegacyPlace)
 ```
 
-To empty a registry entirely:
+Clear the whole registry with `clear!`.
 
 ```ruby
 Dex::Operation.clear!
@@ -85,7 +85,7 @@ Dex::Operation.clear!
 
 ### Zeitwerk compatibility
 
-In a Rails app with Zeitwerk autoloading, classes are only registered once they're loaded. The registry reflects what's currently in memory – it's reload-safe, so stale class objects from previous loads are automatically excluded. If you need a complete picture (for export, admin panels, etc.), eager-load first:
+Rails autoloads classes as needed. Eager load the application before reading a registry if you need a complete list. Dex excludes stale class objects after a reload.
 
 ```ruby
 Rails.application.eager_load!
@@ -98,7 +98,7 @@ The `dex:export` rake task does this automatically.
 
 ### Single operation
 
-`contract.to_h` returns a rich Hash describing the operation's full interface:
+Use `contract.to_h` to inspect an operation's exported declarations.
 
 ```ruby
 Order::Place.contract.to_h
@@ -142,7 +142,7 @@ Order::Place.contract.to_h
 
 ### JSON Schema
 
-Generate JSON Schema (Draft 2020-12) for specific sections:
+Choose which part of the operation to describe with JSON Schema (Draft 2020-12).
 
 ```ruby
 Order::Place.contract.to_json_schema(section: :params)
@@ -172,7 +172,7 @@ Order::Place.contract.to_json_schema(section: :params)
 # }
 ```
 
-Available sections:
+The following sections are available.
 
 | Section | What it describes |
 |---|---|
@@ -183,7 +183,7 @@ Available sections:
 
 ### Type serialization
 
-Types are serialized as readable strings in `to_h` and as JSON Schema types in `to_json_schema`:
+`to_h` describes types as strings. `to_json_schema` uses JSON Schema types.
 
 | Ruby type | String | JSON Schema |
 |---|---|---|
@@ -198,7 +198,7 @@ Types are serialized as readable strings in `to_h` and as JSON Schema types in `
 
 ### Events
 
-Events have `to_h` and `to_json_schema` as class methods (they don't have contracts):
+Event classes provide `to_h` and `to_json_schema` directly.
 
 ```ruby
 Order::Placed.to_h
@@ -230,7 +230,7 @@ NotifyWarehouse.to_h
 
 ## Bulk export
 
-Export all registered classes at once:
+Call `export` to include all registered classes.
 
 ```ruby
 Dex::Operation.export(format: :hash)
@@ -256,7 +256,7 @@ Results are sorted by class name. Webhook exports carry each prop's payload path
 
 ## Rake task
 
-In Rails apps, a `dex:export` task is available automatically via the Railtie:
+The Rails integration provides `dex:export`.
 
 ```bash
 # Export all operations as hash (default)

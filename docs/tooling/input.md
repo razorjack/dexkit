@@ -1,10 +1,10 @@
 ---
-description: "Dex::Input – strict input preparation for external boundaries: key normalization, unknown-key rejection, value-blind failures, pagination bounds."
+description: "Dex::Input checks allowed keys and values before dispatch. Validate pagination and locate invalid arguments with Dex::InvalidInput."
 ---
 
 # Input Preparation
 
-`Dex::Input` defends a boundary before anything executes. Where keyword arguments trust the caller, `Dex::Input.prepare` takes an untrusted hash and returns a symbol-keyed hash of exactly the keys you projected – or raises `Dex::InvalidInput` telling the caller what's wrong without ever echoing their value.
+Use `Dex::Input.prepare` when a caller sends a hash and your application accepts only certain fields. The returned hash uses symbol keys.
 
 ```ruby
 Dex::Input.prepare(Order::Place, params, projection: %i[product quantity])
@@ -13,17 +13,11 @@ Dex::Input.prepare(Order::Place, params, projection: %i[product quantity])
 
 ## prepare
 
-`prepare(source, hash, projection:, values: :strict)` enforces, in order:
+Pass a class or string as `source` to identify the caller in diagnostics. Set `projection:` to the allowed key names as an array of symbols.
 
-- **Hash in, symbol-keyed hash out** – String and Symbol keys are both accepted and normalized; any other key class raises.
-- **Duplicate detection** – the same key arriving as both a String and a Symbol raises. Neither may silently win.
-- **Unknown-key rejection** – `projection:` is the allowlist (an Array of Symbols). Anything outside it raises, naming the allowed keys.
-- **Missing keys stay missing** – no `nil` filling, so downstream defaults and ambient context injection still apply.
-- **Value normalization** – with `values: :strict` (the default), every value passes through [`Dex::Wire::Strict`](/tooling/wire-strict): JSON-primitive data only, Symbols normalized to Strings. `values: :raw` passes values untouched, for boundaries that coerce afterwards.
+Dex accepts string and symbol keys and rejects duplicates after conversion, unknown keys and other key types. It leaves absent keys out so the constructor can apply defaults and context.
 
-`source` labels the error messages – pass the class guarding the boundary, or a String.
-
-No coercion happens and nothing executes: record IDs stay IDs, nothing is loaded. `prepare` shapes input; what the input *means* is the next layer's job.
+With `values: :strict`, the default, [`Dex::Wire::Strict`](/tooling/wire-strict) checks each value and converts symbols to strings. Use `values: :raw` to leave conversion to the next step. Neither mode looks up records by ID.
 
 ```ruby
 Dex::Input.prepare(Order::Place, { "product" => 7, "quantit" => 2 },
@@ -35,12 +29,12 @@ Dex::Input.prepare(Order::Place, { "product" => 7, "quantit" => 2 },
 
 ## Dex::InvalidInput
 
-One typed failure for every strict input problem: unknown keys, duplicate keys, wrong key types, unsafe values, pagination violations. It subclasses `ArgumentError` – at an in-process call site, invalid input is argument misuse – and carries two readers:
+Invalid keys, values and pagination options raise `Dex::InvalidInput`. It inherits from `ArgumentError` and has two readers.
 
 - `path` – JSONPath-style location of the problem (`"$.quantity"`, `"$.reason.note"`)
 - `expected` – the expected type, when one exists
 
-The error is value-blind by contract: it names the path and the expectation, never the offending value, so messages are safe to relay to external callers.
+Diagnostics name the path and expected type. They omit the rejected value. Paths can include names supplied by the caller.
 
 ```ruby
 begin
@@ -55,7 +49,7 @@ end
 
 ## pagination
 
-`Dex::Input.pagination` validates external `limit`/`offset` values against declared bounds and returns `{ limit:, offset: }`:
+`Dex::Input.pagination` checks the supplied page size and offset against configured bounds and returns `{ limit:, offset: }`.
 
 ```ruby
 Dex::Input.pagination(default_limit: 25)
@@ -74,7 +68,7 @@ Dex::Input.pagination(limit: "50", offset: 100,
 | `max_limit:` | Raises the limit ceiling above `default_limit` |
 | `max_offset:` | Offset ceiling, default `10_000` |
 
-Non-integers, zero or negative limits, and out-of-bounds values all raise `Dex::InvalidInput` with `path` and `expected` set:
+An invalid integer, nonpositive limit or value outside the bounds raises `Dex::InvalidInput` with `path` and `expected`.
 
 ```ruby
 Dex::Input.pagination(limit: 51, default_limit: 50)
@@ -84,4 +78,4 @@ Dex::Input.pagination(limit: 51, default_limit: 50)
 
 ## Where it runs
 
-Every strict boundary in dexkit is built on `Dex::Input`: [`call_serialized`](/operation/calling-convention#call_serialized) (with `values: :raw` – prop types coerce afterwards), [`Query.from_serialized`](/query/from-serialized), and [kiosk](/tooling/kiosk) dispatch. Use it directly when rolling your own – a webhook endpoint, a queue consumer, an internal RPC edge.
+[`call_serialized`](/operation/calling-convention#call_serialized) uses `values: :raw` before converting props. [`Query.from_serialized`](/query/from-serialized) and [kiosk dispatch](/tooling/kiosk) use strict input checks.
