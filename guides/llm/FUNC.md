@@ -1,14 +1,8 @@
-# Dex::Func — LLM Reference
+# Dex::Func
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/func/ · Source: https://github.com/razorjack/dexkit
+Use a function to calculate a value with typed inputs, a declared result and named errors. See the [function guide](https://dex.razorjack.net/func/).
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Reference Func
-
-All examples below build on this func unless noted otherwise:
+## Estimating shipping
 
 ```ruby
 class Shipping::Estimate < Dex::Func
@@ -43,23 +37,19 @@ Shipping::Estimate.call(cart: cart, destination: "US")           # shortcut for 
 Shipping::Estimate.call!(cart: cart, destination: "US")          # shortcut for .new(...).call!
 ```
 
-Build with `new`, then call it. `.call` returns `Ok`/`Err` (only `Dex::Error` is captured; other exceptions propagate). `.call!` returns the raw value or raises. For one-off calls, `.call(kwargs)` / `.call!(kwargs)` are class-level shortcuts – same convention as Operation.
-
-**Fire-and-forget warning:** if you ignore the return value of `.call` and the func fails, the `Err` is silently dropped. For code paths where you don't inspect the result, use `.call!`.
-
-**Func is a computation primitive.** Same props, same error handling, same `call` convention as Operation — but with a minimal 1-layer pipeline (Result only). No transactions, no callbacks, no async, no tracing. The minimal API surface signals "this class computes a value."
+Use `call` to handle `Ok` or `Err`. Ignoring the result can discard a business error. Use `call!` to get the value or raise `Dex::Error`. Other exceptions propagate through both methods.
 
 ---
 
 ## App Base Class
 
-Funcs rarely need a shared base — no layers, no callbacks, no transaction machinery to hoist. If a shared context mapping or description style justifies one, the canonical path is `app/funcs/func.rb`, named `Func` (bare singular). Subclasses: `class Shipping::Estimate < Func`. Qualify on collision: `class MyApp::Func < Dex::Func`. Most funcs inherit directly from `Dex::Func`.
+Put common context mappings or helpers in a shared subclass when multiple calculations use them.
 
 ---
 
 ## Properties
 
-Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`cart`, `destination`). Invalid values raise `Literal::TypeError`.
+Define typed inputs with `prop` (required) and `prop?` (optional – nilable, defaults to `nil`). Access directly as reader methods (`cart`, `destination`). Invalid values raise `Literal::TypeError`.
 
 Reserved names: `call`, `call!`, `perform`, `meta`, `initialize`, `props_to_h`.
 
@@ -100,7 +90,7 @@ Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead o
 
 ### Declaring errors
 
-**`error(*codes)`** — restricts which codes `error!` accepts (raises `ArgumentError` on undeclared):
+**`error(*codes)`** – restricts which codes `error!` accepts (raises `ArgumentError` on undeclared):
 
 ```ruby
 error :embargoed_country, :oversized
@@ -110,7 +100,7 @@ Without `error` declaration, any code is accepted. Error codes inherit from pare
 
 ### Raising errors
 
-**`error!(code, message = nil, details: nil)`** — halt with failure, raise `Dex::Error`:
+**`error!(code, message = nil, details: nil)`** – halt with failure, raise `Dex::Error`:
 
 ```ruby
 error!(:embargoed_country)
@@ -144,7 +134,7 @@ Success type inherits from parent class.
 
 ### Early return
 
-**`success!(value = nil, **attrs)`** — halt with success, return value immediately:
+**`success!(value = nil, **attrs)`** – halt with success, return value immediately:
 
 ```ruby
 success!(cached_plan)                # return value early
@@ -183,18 +173,18 @@ end
 ```
 
 **Deconstruct forms:**
-- Hash: `in Dex::Ok(key:)` — destructures value's keys. `in Dex::Err(code:, message:)` — named error fields.
-- Array: `in Dex::Ok[value]` — binds entire value. `in Dex::Err[error]` — binds the `Dex::Error` instance.
+- Hash: `in Dex::Ok(key:)` – destructures value's keys. `in Dex::Err(code:, message:)` – named error fields.
+- Array: `in Dex::Ok[value]` – binds entire value. `in Dex::Err[error]` – binds the `Dex::Error` instance.
 
 `Ok`/`Err` are available inside funcs without prefix (via `Dex::Match`). In other contexts, use `Dex::Ok`/`Dex::Err` or `include Dex::Match`.
 
-**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes — making unhandled errors immediately actionable. Works automatically, no opt-in needed.
+**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes – making unhandled errors immediately actionable. Works automatically, no opt-in needed.
 
 ---
 
 ## Ambient Context
 
-Map props to ambient context keys so they auto-fill from `Dex.with_context` when not passed explicitly. Explicit kwargs always win.
+Map a prop to `Dex.context` to supply a value when the caller omits it.
 
 ```ruby
 class Tax::Calculate < Dex::Func
@@ -222,15 +212,15 @@ end
 
 **Resolution order:** explicit kwarg > ambient context > prop default > TypeError (if required).
 
-**In tests** — just pass everything explicitly. No `Dex.with_context` needed:
+**In tests** – just pass everything explicitly. No `Dex.with_context` needed:
 
 ```ruby
 Tax::Calculate.new(amount: 100.0, customer: customer, locale: :en).call
 ```
 
-**Nesting** supported — inner blocks merge with outer, restore on exit.
+**Nesting** supported – inner blocks merge with outer, restore on exit.
 
-**Works with optional props** (`prop?`) — if ambient context has the key, it fills in. If not, the prop is nil.
+**Works with optional props** (`prop?`) – if ambient context has the key, it fills in. If not, the prop is nil.
 
 **Introspection:** `MyFunc.context_mappings` returns `{ customer: :current_customer, locale: :locale }`.
 
@@ -302,36 +292,14 @@ Dex::Func.export(format: :json_schema)    # all as JSON Schema
 
 ---
 
-## What Func Does NOT Have
+## Sharing a calculation with an operation
 
-Func is intentionally minimal. The following Operation features are absent:
+A checkout page can preview the estimate before an operation books the shipment. Use one function for the calculation.
 
-| Feature | Why absent |
-|---------|-----------|
-| `transaction` / `after_commit` | Not needed for computations |
-| `guard` / `callable?` | No precondition system |
-| `before` / `after` / `around` callbacks | No lifecycle hooks |
-| `rescue_from` | No exception mapping |
-| `async` / tickets | No background execution |
-| Tracing (`Dex::Trace`) | No execution tracing (IDs use `fn_` prefix but no trace stack) |
-| `explain` | No preflight introspection |
-| `use` (pipeline customization) | Fixed 1-layer pipeline |
-| `meta` | No layers read it |
-
-`use` and `meta` raise `NoMethodError` with prescriptive messages directing you to `Dex::Operation`.
-
-Funcs called inside an Operation's `perform` are invisible in `Dex::Trace` — they don't push trace frames. This is by design; trace the Operation, not the computation.
-
-If you need any of these, use `Dex::Operation` instead.
-
----
-
-## The Tandem Pattern
-
-**Func decides, Operation executes.** Use Func for computation and Operation for mutation. Compose them:
+A function has a fixed result layer. It doesn't start a transaction, acquire locks, run callbacks or guards, register `rescue_from`, enqueue jobs, add a trace frame or support `explain`. `use` and `meta` raise `NoMethodError`. Application code can still have side effects or load model references.
 
 ```ruby
-# Func: computation — no transactions, callbacks, or async
+
 class Shipping::Estimate < Dex::Func
   prop :cart, Cart
   prop :destination, String
@@ -353,7 +321,6 @@ class Shipping::Estimate < Dex::Func
   end
 end
 
-# Operation: mutations, transactions, the works
 class Shipping::Arrange < Dex::Operation
   prop :cart, _Ref(Cart)
   prop :destination, String
@@ -369,7 +336,7 @@ class Shipping::Arrange < Dex::Operation
 end
 ```
 
-The Func is trivially testable in isolation. The Operation orchestrates real work. Errors from the Func propagate naturally — if `Estimate` raises `Dex::Error`, `Arrange` rolls back.
+Test the calculation with representative inputs. Test the writes separately through the operation.
 
 ---
 
@@ -435,7 +402,3 @@ Dex::Func.clear!            # empty the registry
 ```
 
 Only named, reachable classes are included. Anonymous classes excluded. Populates lazily via `inherited`. Separate from `Dex::Operation.registry`.
-
----
-
-**End of reference.**

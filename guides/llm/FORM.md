@@ -1,14 +1,8 @@
-# Dex::Form — LLM Reference
+# Dex::Form
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/form/ · Source: https://github.com/razorjack/dexkit
+Declare the submitted fields and validate them with Active Model. Bind an existing record separately in the controller. See the [form guide](https://dex.razorjack.net/form/).
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Reference Form
-
-All examples below build on this form unless noted otherwise:
+## Onboarding an employee
 
 ```ruby
 class OnboardingForm < Dex::Form
@@ -48,7 +42,7 @@ end
 
 ## App Base Class
 
-Canonical path `app/forms/form.rb`, named `Form` — bare singular, no `Application` prefix. Subclasses: `class Employee::Form < Form`. Ruby constant resolution works because `< Form` evaluates in empty lexical scope and finds top-level `::Form`. Most forms inherit directly from `Dex::Form` until a shared concern shows up. Qualify on collision: `class MyApp::Form < Dex::Form`.
+Put shared validations and context mappings in an application base class.
 
 ```ruby
 # app/forms/form.rb
@@ -66,9 +60,9 @@ end
 
 ## Declaring Fields
 
-### `field` — required
+### `field` – required
 
-Declares a required field. Auto-adds presence validation. Unconditional `validates :attr, presence: true` deduplicates with it; scoped or conditional presence validators do not make the field optional outside those cases.
+A `field` requires a value when the form is validated. An unconditional presence validator replaces the default check. For a conditional requirement, use `field?` with an explicit validator.
 
 ```ruby
 field :name, :string
@@ -76,7 +70,7 @@ field :email, :string, desc: "Work email"
 field :currency, :string, default: "USD"
 ```
 
-### `field?` — optional
+### `field?` – optional
 
 Declares an optional field. Defaults to `nil` unless overridden.
 
@@ -96,7 +90,7 @@ field? :priority, :integer, default: 0
 
 `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`, `:datetime`, `:time`.
 
-### `attribute` escape hatch
+### Active Model attributes
 
 Raw ActiveModel `attribute` is still available. Not tracked in field registry, no auto-presence, not in exports.
 
@@ -107,9 +101,9 @@ Raw ActiveModel `attribute` is still available. Not tracked in field registry, n
 ### `model(klass)`
 
 Declares the backing model class. Used by:
-- `model_name` — delegates to model for Rails routing (`form_with model: @form`)
-- `validates :attr, uniqueness: true` — queries this model
-- `persisted?` — delegates to `record`
+- `model_name` – delegates to model for Rails routing (`form_with model: @form`)
+- `validates :attr, uniqueness: true` – queries this model
+- `persisted?` – delegates to `record`
 
 ```ruby
 class UserForm < Dex::Form
@@ -120,6 +114,8 @@ end
 Optional. Multi-model forms often skip it.
 
 ---
+
+Casting can turn `"abc"` into `0` for an integer field. Validate the original text as a string when the distinction matters.
 
 ## Normalization
 
@@ -135,7 +131,7 @@ normalizes :name, :email, with: -> { _1&.strip.presence }   # multiple attrs
 
 ## Validation
 
-Full ActiveModel validation DSL. Required fields auto-validate presence — no need to add `validates :name, presence: true` when using `field :name, :string`.
+Use Active Model validators for individual fields and `validate` for cross-field checks.
 
 ```ruby
 validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }
@@ -369,9 +365,9 @@ validates :email, uniqueness: true
 ### Model resolution
 
 1. `options[:model]` (explicit)
-2. `form.class._model_class` (from `model` DSL)
+2. The form's `model` declaration
 3. Infer from class name: `RegistrationForm` → `Registration`
-4. If none found, validation is a no-op
+4. Without a model, Dex skips the check. Declare the model explicitly and use a database constraint for concurrent writes.
 
 ### Record exclusion
 
@@ -381,13 +377,13 @@ When `form.record` is persisted, the current record is excluded from the uniquen
 
 ## Record Binding
 
-Use `with_record` to associate a model instance with the form. This is the recommended approach in controllers – it keeps the record separate from user-submitted params.
+Call `with_record` in the controller after loading a record the user may edit. Rails reads `persisted?` and `to_key` from that record. The uniqueness validator excludes the current record on update.
 
 ```ruby
-# Chainable — preferred in controllers
+# Chainable – preferred in controllers
 form = OnboardingForm.new(params.require(:onboarding)).with_record(user)
 
-# Constructor hash — convenient in plain Ruby / tests
+# Constructor hash – convenient in plain Ruby / tests
 form = OnboardingForm.new(name: "Alice", record: user)
 ```
 
@@ -398,7 +394,7 @@ form.to_key      # => delegates to record (for URL generation)
 form.to_param    # => delegates to record
 ```
 
-`record` is read-only after construction — there is no public `record=` setter.
+`record` is read-only after construction – there is no public `record=` setter.
 
 ---
 
@@ -444,7 +440,7 @@ form.to_hash  # alias for to_h
 
 ### Controller pattern
 
-Strong parameters (`permit`) are not required — the form's field declarations are the whitelist. Just `require` the top-level key:
+Strong parameters (`permit`) are not required – the form's field declarations are the whitelist. Just `require` the top-level key:
 
 ```ruby
 class OnboardingController < ApplicationController
@@ -484,7 +480,7 @@ end
 
 Dex::Form handles data holding, normalization, and validation. Persistence and record mapping are user-defined. These conventions are recommended:
 
-### `.for(record)` — load from record
+### `.for(record)` – load from record
 
 ```ruby
 class OnboardingForm < Dex::Form
@@ -509,7 +505,7 @@ class OnboardingForm < Dex::Form
 end
 ```
 
-### `#save` — persist via Operation
+### `#save` – persist via Operation
 
 ```ruby
 class OnboardingForm < Dex::Form
@@ -539,7 +535,7 @@ end
 
 ## Complete Example
 
-A form spanning User, Employee, and Address — the core reason form objects exist.
+A form spanning User, Employee, and Address – the core reason form objects exist.
 
 ```ruby
 class OnboardingForm < Dex::Form
@@ -619,7 +615,7 @@ end
 
 ## Testing
 
-Forms are standard ActiveModel objects. Test them with plain Minitest — no special helpers needed.
+Forms are standard ActiveModel objects. Test them with plain Minitest – no special helpers needed.
 
 ```ruby
 class OnboardingFormTest < Minitest::Test

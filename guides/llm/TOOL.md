@@ -1,18 +1,8 @@
-# Dex::Kiosk + Dex::Tool – LLM Reference
+# Dex::Kiosk and Dex::Tool
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/tooling/kiosk and https://dex.razorjack.net/tool/ · Source: https://github.com/razorjack/dexkit
+A [kiosk](https://dex.razorjack.net/tooling/kiosk) defines the operations and queries available to a caller. Use `manifest` for discovery and `call` for execution. `Dex::Tool` adapts that interface to RubyLLM. Add `gem "ruby_llm"` if you use the adapter.
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Overview
-
-`Dex::Kiosk` is the exposure boundary: a declared, validated, actor-aware set of operations and queries exposed to a caller population – an AI agent, an MCP server, a public API, a CLI. It is framework-neutral. `Dex::Tool` is the RubyLLM renderer over a kiosk: `Dex::Tool.for(kiosk)` returns `RubyLLM::Tool` instances ready for `chat.with_tools(...)`.
-
-`Dex::Tool` requires `gem "ruby_llm"` (lazy-loaded – only required when you call `Dex::Tool`). `Dex::Kiosk` itself has no extra dependency.
-
-The old registry-wide renderers are GONE: `Dex::Tool.all`, `Dex::Tool.from_namespace`, and `Dex::Tool.explain_tool` no longer exist. Exposure is always an explicit kiosk declaration.
+Replace registry-wide tool lists with `Dex::Tool.for(YourKiosk)`. Add `explain true` to that kiosk to offer permission and guard checks.
 
 ```ruby
 class AgentKiosk < Dex::Kiosk
@@ -32,7 +22,7 @@ class AgentKiosk < Dex::Kiosk
 end
 
 AgentKiosk.call("place_order", params: { "product" => 7, "quantity" => 2 })
-# => Dex::Ok | Dex::Err – always, no exceptions for dispatch conditions
+# => Dex::Ok or Dex::Err
 
 Dex.with_actor(current_user) do
   chat = RubyLLM.chat.with_tools(*Dex::Tool.for(AgentKiosk))
@@ -42,16 +32,16 @@ end
 
 ---
 
-## The One-Return Contract
+## Dispatch results
 
-`Kiosk.call(name, params: {})` ALWAYS returns `Dex::Ok` or `Dex::Err`. It never raises for dispatch conditions and never leaks unprojected data. Everything that isn't a projected success or a projected business error collapses into four reserved protocol codes:
+`Kiosk.call(name, params: {})` returns `Dex::Ok` for success or `Dex::Err` for a public business error or one of four reserved codes.
 
 | Code | Meaning |
 |---|---|
-| `:unknown_item` | No such item, OR the item is invisible to this actor, OR the visibility check crashed – all three are indistinguishable |
-| `:invalid_params` | Unknown key, duplicate String/Symbol key, unsafe value, type mismatch, pagination violation. Value-blind: the message names the path, never echoes the value |
-| `:not_authorized` | The authorization checkpoint denied, or a scoped ref didn't resolve. Message is always `"Not authorized."` – unauthorized and nonexistent IDs are indistinguishable |
-| `:dispatch_failed` | Anything else: uncaught exception, unprojected error code, serializer violation, `returns:` mismatch, interceptor misuse. Message is always `"Dispatch failed."`; the real error goes to instrumentation only |
+| `:unknown_item` | The item is missing, hidden or its visibility check failed. |
+| `:invalid_params` | A key, value, sort or page option is invalid. The diagnostic can include the path. |
+| `:not_authorized` | Permission was denied or a scoped reference could not be resolved. |
+| `:dispatch_failed` | An exception, unmapped error, invalid serializer output or interceptor failure occurred. Check instrumentation for the cause. |
 
 Items may not project these four codes as business errors, and `Kiosk.error` may not declare them.
 
@@ -68,61 +58,52 @@ operation Order::Place,
   errors: { out_of_stock: "Product is out of stock" },  # projection, or :all
   returns: nil,                     # optional output type (anything with ===)
   annotations: nil,                 # optional JSON-safe metadata hash
-  unscoped_refs: nil                # :allow to permit unscoped _Ref props (loud opt-out)
+  unscoped_refs: nil                # :allow permits unscoped references
 ```
 
-Everything is explicit – there are no defaults for `visible:`, `params:`, `serialize:`, or `errors:`. All validation happens at declaration time with prescriptive `ArgumentError`s: a kiosk that boots is a kiosk whose projections hold.
+Declare `visible:`, `params:`, `serialize:` and `errors:`. An operation needs `authorize` checks or `authorize false`. An undeclared operation can still run directly, but a kiosk rejects it at declaration.
 
-**Stance (required):** the operation must have an authorization stance. `authorize ...` declarations make it `:protected`; `authorize false` makes it `:open`. An operation with neither (`:undeclared`) is rejected at declaration – internal calls still work, but kiosks refuse it.
+Use `as:` to set the external name on a named kiosk. `Tool.from` can derive it from the class name.
 
-**`as:`** – the stable external name. Required on named kiosk classes (it's part of the projection). Anonymous kiosks (e.g. built by `Dex::Tool.from`) derive it from the class name: `Order::Place` → `"order_place"`.
+### Visibility
 
-**`visible:`** – per-actor existence, required:
-
-- `true` – always listed and callable.
+- `true` lists the item for everyone. The operation still checks authorization on execution.
 - `->(principal) { ... }` – lambda over the current principal (may be nil). Must return exactly true/false.
 - `:authorized` – visible when the operation's *targetless* (class-level) authorize declarations pass for the current principal. Requires such a declaration; record-level checks can't run before params exist. Operations only.
 - `{ subject: SomeClass, to: :action }` – an explicit class-level bridge check.
 
-`:authorized` and `{ subject:, to: }` go through the operation evaluator's bridge rules: the bridge must return exactly `true`/`false`, a bridge must be configured, and declared `with:`/`namespace:` options must be supported by it. A violation is a `Dex::Authorize::EvaluationError`.
+Both policy forms require a configured bridge with support for any `with:` and `namespace:` options. When a check raises or returns a non-boolean, Dex omits the item from the listing, returns `:unknown_item` on dispatch and reports the failure through instrumentation.
 
-A visibility check that raises fails closed (invisible) – the error goes to `:kiosk_dispatch_failed` instrumentation only, because reporting it would reveal the name exists.
+### Arguments and responses
 
-**`params:`** – the input projection. `:all` means every declared prop minus context-mapped ones. Rules, all enforced at declaration:
+Set `params:` to the allowed props or `:all`. Include every required external prop. Context mappings stay private. Use `_Ref(Model, scope: :authorized)` to resolve IDs in the principal's scope. An unscoped reference requires `unscoped_refs: :allow`.
 
-- Context-mapped props can never be projected (they carry ambient identity; external input must not supply them). With `:all` they're excluded automatically.
-- Every required prop (no default, not nilable, not context-mapped) must be projected, or the item could never execute.
-- Projecting an unscoped `_Ref` prop is rejected – external IDs would resolve through a global `Model.find`. Use `_Ref(Model, scope: :authorized)` or opt out loudly with `unscoped_refs: :allow`.
+`serialize:` accepts a lambda or `:value`. Convert models, times and decimals explicitly. `Dex::Wire::Strict` checks the result before Dex returns it.
 
-**`serialize:`** – the output projection: a lambda over the success value, or `:value` to pass it through. Either way, the result must survive `Dex::Wire::Strict` (JSON-primitive data only – no models, no `Time`, no `BigDecimal`); a violation is `:dispatch_failed`, never a leak.
-
-**`errors:`** – the public error projection. Runtime `error!` messages and details are NEVER exposed by default:
+Choose public error messages and details with `errors:`. Dex omits runtime messages by default.
 
 ```ruby
-errors: {
-  out_of_stock: "Product is out of stock",              # static public message
-  payment_failed: {                                     # message + projected details
+public_errors = {
+  out_of_stock: "Product is out of stock",
+  payment_failed: {
     message: "Payment failed",
-    details: ->(d) { d.slice(:decline_code) }           # runs on runtime details
+    details: ->(d) { d.slice(:decline_code) }
   }
 }
-errors: :all   # project every cataloged code using its declared static message
-               # (`error :code, "msg"`); codes without one unambiguous static
-               # message are rejected at declaration
 ```
 
-An `Err` whose code has no projection becomes `:dispatch_failed`. Projected `details:` lambdas run on the runtime details and their output passes `Wire::Strict`.
+Pass `errors: public_errors` to the item declaration. Use `errors: :all` only if every code has one unambiguous static message.
 
-**`returns:`** – optional belt-and-braces output type (any object implementing `===`, e.g. `Dex::Operation._Hash(String, String)` – Literal helpers aren't in scope inside a kiosk body). Checked against the strict-serialized value; a mismatch is `:dispatch_failed`.
+A code without a public mapping becomes `:dispatch_failed`. Dex checks the result of a `details:` lambda with `Wire::Strict`.
 
-**`annotations:`** – JSON-safe hash, deep-frozen; appears in the manifest and in interceptor records. (Class-level `annotate` metadata on the operation does NOT auto-enter manifests – kiosk items declare their own.)
+Use `returns:` to validate the serialized value, for example `Dex::Operation._Hash(String, String)`. A mismatch gives `:dispatch_failed`. Item `annotations:` appear in the manifest and interceptor data. Operation annotations don't carry over.
 
 ### Operation dispatch order
 
-visibility → stance check → input preparation (`Dex::Input`, strict) → interceptors → coercion + instantiation (scoped refs resolve here, under the current principal) → `call` (the authorization checkpoint runs inside) → outcome projection.
+Dex checks visibility and authorization settings, prepares input, runs interceptors, resolves references and checks permission. It then runs the operation and validates the serialized result.
 
 - `Dex::NotAuthorized` and scoped-ref misses → `Err(:not_authorized)`.
-- `Dex::InvalidInput` → `Err(:invalid_params)` (path-carrying, value-blind).
+- `Dex::InvalidInput` becomes `Err(:invalid_params)` with the offending path.
 - `Literal::TypeError` → `Err(:invalid_params)` with a generic message (Literal echoes values; the message is scrubbed entirely).
 - Any other exception → `Err(:dispatch_failed)`.
 
@@ -143,30 +124,24 @@ query Order::Query,
   limit: 25,                        # default AND max page size (default 25)
   max_offset: 10_000,               # offset ceiling (default 10_000)
   total: true,                      # count total for the envelope (default true)
-  returns: Dex::Operation._Hash(String, String),  # optional per-record output type
+  returns: Dex::Operation._Hash(String, Dex::Operation._Any),  # optional per-record output type
   annotations: nil,
   scope_name: nil, scope_type: nil, # bridge scope options (capability-validated)
   with: nil, namespace: nil         # explicit policy / lookup namespace
 ```
 
-- The query class must have a class-level `scope { Model.all }` block – the item's `scope:` **narrows** it (intersected with the final relation, after filters and sort), it does not replace it. Queries never run unscoped.
-- `scope: :authorized` asks the bridge for the principal's relation (`bridge.scope(request)`); requires an explicit `subject:`. A lambda takes zero args or the principal: `scope: ->(principal) { principal.orders }`.
-- The scope provider (bridge or lambda) must return a relation/criteria. `nil`, `false`, or any non-relation is `:dispatch_failed` – never an unscoped query. Return `Model.none` to authorize zero rows (a valid `Ok` with empty `records`). `records` and `total` both come from the final relation intersected with the authorized scope, so custom filter/sort blocks cannot return rows outside it.
-- `params:` may only name exposable query props – ref-backed and context-mapped props are never external input.
-- External callers additionally get `sort`, `limit`, `offset` params automatically. `only_sorts:` restricts which declared sorts are accepted; an out-of-projection sort is `:invalid_params`.
-- `limit:` is both the default and the maximum page size; exceeding it (or `max_offset:`) is `:invalid_params`.
-- Input flows through `Query.from_serialized` – strict, nothing silently dropped (see QUERY.md).
-- A failing count (with `total: true`) is `:dispatch_failed`, never a silent nil.
+Declare the query's base scope and supply a kiosk scope. Use `scope: :authorized` with `subject:` for a policy scope, or pass a lambda with zero arguments or the current principal as its argument. Return a relation or criteria. `Model.none` gives an empty result. A missing or invalid scope gives `:dispatch_failed`.
 
-**Fixed result envelope:**
+Dex intersects the final relation with the supplied scope after filtering and sorting. Both `records` and `total` use this result. A failed count gives `:dispatch_failed` unless you skip the count with `total: false`.
+
+The kiosk uses `Query.from_serialized`. Exclude references and context mappings from `params:`. Clients can supply `sort`, `limit` and `offset`. `only_sorts:` restricts the available sorts. `limit:` sets the default and maximum page size. Invalid parameters, including offsets above `max_offset:`, give `:invalid_params`.
+
+### Query result
 
 ```ruby
-Dex::Ok(
-  "records" => [ ...serialized records... ],
-  "total"   => 42,     # nil when total: false
-  "limit"   => 25,
-  "offset"  => 0
-)
+result.value
+# => { "records" => [{ "id" => 42, "status" => "pending" }],
+#      "total" => 1, "limit" => 25, "offset" => 0 }
 ```
 
 Each record passes `serialize:` → `Wire::Strict` → `returns:` (if declared).
@@ -212,7 +187,7 @@ Dex::Kiosk.registry   # named kiosk subclasses
 
 ## around_dispatch (Interceptors)
 
-Runs between input preparation and execution, on prepared canonical external data – IDs, never loaded models. Use for rate limiting, quotas, caching, audit.
+Use an interceptor for work that needs the prepared arguments before Dex loads records, such as rate limiting.
 
 ```ruby
 around_dispatch do |dispatch, &execute|
@@ -231,18 +206,13 @@ end
 | `kiosk` | the kiosk class |
 | `item_name` | external name (String) |
 | `source` | the operation/query class |
-| `params` | prepared external params – deep-frozen, canonical IDs, never models |
+| `params` | Frozen arguments with record IDs |
 | `actor_identity` | reduced identity `{ type:, id: }` or nil |
 | `annotations` | the item's annotations |
 
-Rules (violations become `:dispatch_failed`, real error to instrumentation):
+Call `execute.call` at most once in the same thread and fiber, before the interceptor returns. Parent interceptors wrap child interceptors.
 
-- **Pass-through:** call `execute.call` once and return its outcome.
-- **Short-circuit Err:** only kiosk-declared codes (`error :code, "msg"`). The outcome is rebuilt from the declared static message – an interceptor's runtime message/details never cross the boundary.
-- **Short-circuit Ok:** the value passes the same output protection as normal dispatch (`Wire::Strict` + `returns:`).
-- Returning anything that isn't `Dex::Ok`/`Dex::Err`, or raising, is `:dispatch_failed`.
-- The continuation (`execute`) is single-use, bound to the dispatching thread AND fiber, and expires when the interceptor returns. Calling it twice, from another thread/fiber, or after return raises `Dex::Authorize::EvaluationError`.
-- Interceptors nest parent-first outermost across inheritance, and run before any record is loaded.
+To stop early, return `Dex::Ok` with a valid serialized value or `Dex::Err` with a kiosk-declared code. Dex uses the declared public message and checks the output type. Other return types and exceptions give `:dispatch_failed`.
 
 ---
 
@@ -254,17 +224,15 @@ Rules (violations become `:dispatch_failed`, real error to instrumentation):
 # Operation target:
 { "item" => "place_order", "kind" => "operation",
   "authorized" => true, "callable" => true, "executable" => true,
-  "guards" => [{ "name" => "sufficient_stock", "passed" => true }] }
+  "guards" => [{ "name" => "out_of_stock", "passed" => true }] }
 
 # Query target:
 { "item" => "search_orders", "kind" => "query", "executable" => true }
 ```
 
-- `authorized` – authorization checks pass for the current principal with these params. `callable` – guards pass. `executable` – both.
-- Guards are evaluated and reported only when `authorized` is true. Any denial returns `authorized: false, callable: false, executable: false, guards: []` – a caller who may not run the item learns nothing about business state.
-- Query target: `executable` is true when a call with these params would run – input valid (props, `sort`, `limit`, `offset`) and the authorized scope available. The query is built, never loaded.
-- Unknown, invisible, and explain-itself targets converge on `Err(:unknown_item)` – the same scrubbed branch as dispatch.
-- Not an oracle: invalid params, an unresolvable scoped ref, and a failed check all yield the same denial shape.
+For operations, `authorized` reports permission, `callable` reports guards and `executable` requires both. Invalid arguments, a missing scoped reference or a denial set all three to false and leave `guards` empty.
+
+For queries, `executable` requires valid arguments and an authorized scope. Dex builds the query without fetching the matching rows. Missing or hidden items and attempts to explain `explain` return `:unknown_item`.
 
 ---
 
@@ -273,18 +241,8 @@ Rules (violations become `:dispatch_failed`, real error to instrumentation):
 `kiosk.manifest` builds the actor-specific listing: visible items only, never cached (visibility is a per-principal answer), everything passed through `Wire::Strict` (string keys throughout).
 
 ```ruby
-{ "kiosk" => "AgentKiosk", "description" => "Customer support tools",
-  "items" => [
-    { "name" => "place_order", "kind" => "operation",
-      "description" => "Place a new order for a customer",   # operation's description
-      "params" => { "type" => "object", "properties" => { ... }, "required" => [...] },
-      "returns" => { ... },                                  # only when returns: declared
-      "errors" => [{ "code" => "out_of_stock", "message" => "Product is out of stock" }],
-      "annotations" => { ... } },
-    { "name" => "search_orders", "kind" => "query",
-      "params" => { ... },   # includes sort/limit/offset with bounds in descriptions
-      "returns" => { ... } } # records/total/limit/offset envelope schema
-  ] }
+manifest = AgentKiosk.manifest
+manifest.fetch("items").map { |item| item.fetch("name") }
 ```
 
 Param schemas are derived from the projection – only projected props appear, with `desc:` prop descriptions.
@@ -300,9 +258,9 @@ tools = Dex.with_actor(user) { Dex::Tool.for(AgentKiosk) }
 chat = RubyLLM.chat.with_tools(*tools)
 ```
 
-Renders the kiosk's visible items – including the explain item – as `RubyLLM::Tool` instances. Because the rendered set reflects *this* actor's visibility, re-render when switching actors; `execute` re-checks visibility and authorization at execution time regardless (nothing is captured at render time).
+`Tool.for` returns a RubyLLM tool for each visible item, including `explain` when enabled.
 
-Per tool:
+Each tool provides these methods.
 
 - `name` – the external item name (`"place_order"`).
 - `description` – the item's description plus `"Errors: code (message), ..."` when errors are projected.
@@ -331,13 +289,11 @@ The external name derives from the class name (`Order::Place` → `"order_place"
 
 ---
 
-## Identity & Concurrency Contract
+## Identity and concurrency
 
-Identity is installed with `Dex.with_actor(principal) { ... }` and is **fiber-local**.
+Build the list inside `Dex.with_actor`. Rebuild it when the principal changes. Each tool checks visibility and permissions again using the identity present at execution.
 
-- RubyLLM's default sequential tool execution runs inside the caller's `Dex.with_actor` block and works as-is.
-- Concurrent tool execution (threads/fibers) does NOT inherit fiber-locals – each concurrent execution context must install `Dex.with_actor` (and any `Dex.with_context`) explicitly, or calls fail closed as unauthenticated.
-- No principal is not a bypass: visibility lambdas see nil, bridges see nil, `:protected` operations deny.
+Install identity in each thread or fiber used by concurrent executors. Without it, visibility rules and policies receive `nil`. Your application decides which anonymous calls are allowed.
 
 ```ruby
 # A pooled executor thread has no identity – install it per execution:
@@ -352,8 +308,4 @@ end
 
 ## Instrumentation
 
-Every dispatch emits `:kiosk_dispatch_started` / `:kiosk_dispatch_finished` (`outcome:` is a classification Symbol – `:ok`, `:unknown`, `:invalid`, `:denied`, `:failed`, `:error` – plus `code:` and `duration:` in seconds). Internal errors that were scrubbed into `:dispatch_failed` surface on `:kiosk_dispatch_failed` with `error_class:` and `path:` – subscribe to it in production; it's the only place the real failure appears. Payloads carry only the reduced actor identity `{ type:, id: }`.
-
----
-
-**End of reference.**
+Subscribe to `:kiosk_dispatch_started` and `:kiosk_dispatch_finished` to follow each dispatch by ID. `:kiosk_dispatch_failed` includes the error class. Notifications omit arguments and serialized output and include only the actor's type and ID.

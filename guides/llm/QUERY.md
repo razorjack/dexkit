@@ -1,14 +1,8 @@
-# Dex::Query — LLM Reference
+# Dex::Query
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/query/ · Source: https://github.com/razorjack/dexkit
+Define a base scope, filters and sort orders. `call` returns a relation or criteria. `from_params` and `from_serialized` return a query instance that you can bind to a form or resolve. See the [query guide](https://dex.razorjack.net/query/).
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Reference Query
-
-All examples below build on this query unless noted otherwise:
+## Searching users
 
 ```ruby
 class UserSearch < Dex::Query
@@ -39,7 +33,7 @@ end
 
 ## App Base Class
 
-Canonical path `app/queries/query.rb`, named `Query` — bare singular, no `Application` prefix. Subclasses: `class Employee::Query < Query`. Most queries inherit directly from `Dex::Query` until a shared concern (e.g., a tenant context mapping) shows up. Qualify on collision: `class MyApp::Query < Dex::Query`.
+Use a base query for shared context, scope or filters.
 
 ```ruby
 # app/queries/query.rb
@@ -133,7 +127,7 @@ Explicit values always win over ambient context. Inheritance merges parent + chi
 
 ## Registry & Export
 
-Queries extend `Registry` — same API as Operation, Event, and Form:
+Queries extend `Registry` – same API as Operation, Event, and Form:
 
 ```ruby
 Dex::Query.registry                     # => Set of all named Query subclasses
@@ -166,7 +160,7 @@ Dex::Query.export(format: :json_schema)  # => sorted array of all query to_json_
 | `:in` | `IN (values)` | `filter :roles, :in, column: :role` |
 | `:not_in` | `NOT IN (values)` | `filter :roles, :not_in, column: :role` |
 
-String strategies (`:contains`, `:starts_with`, `:ends_with`) use case-insensitive matching. With ActiveRecord, this uses Arel `matches` (LIKE); with Mongoid, case-insensitive regex. Wildcards in values are auto-sanitized. The adapter is auto-detected from the scope, and Mongoid association scopes/proxies are normalized to `Mongoid::Criteria` automatically.
+String strategies escape input wildcards. Active Record uses Arel `matches` and the database collation affects case sensitivity. Mongoid uses case-insensitive regular expressions.
 
 ### Column Mapping
 
@@ -179,7 +173,7 @@ filter :age_min, :gte, column: :age
 
 ### Multi-Column (OR)
 
-`columns:` applies a strategy across several columns with OR semantics. The feature owns the per-column wildcard sanitization and OR composition (Arel `.or` on ActiveRecord, `any_of` on Mongoid):
+Use `columns:` to match any of several columns with the same input.
 
 ```ruby
 filter :q,     :contains, columns: [:name, :email, :nickname]
@@ -187,11 +181,11 @@ filter :owner, :eq,       columns: [:owner_id, :delegate_id]
 filter :ids,   :in,       columns: [:primary_id, :secondary_id]
 ```
 
-Allowed strategies: `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt`, `:lte` (the positive-match strategies, where OR is unambiguous). `:not_eq` and `:not_in` are rejected with `columns:` – use a custom block for negation across columns. `columns:` can't be combined with `column:` or a block. Nil and empty-`:in` values skip the filter, same as single-column.
+Use `:eq`, `:contains`, `:starts_with`, `:ends_with`, `:in`, `:gt`, `:gte`, `:lt` or `:lte` with `columns:`. For negation, use a block that specifies which columns must differ.
 
 ### Custom Filter Blocks
 
-For complex logic, use a block (blocks run in instance context, so other props are accessible). A block can't be combined with a strategy or `column:`. Sanitize LIKE wildcards manually (built-in strategies handle this automatically):
+Inside a filter block you can read props directly. Return a scope, or `nil` to keep the current scope.
 
 ```ruby
 prop? :search, String
@@ -243,7 +237,7 @@ Tiebreak columns aren't independently selectable sorts (don't appear in `sorts`)
 sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 ```
 
-An arity-1 block bakes its direction in and rejects the `-` prefix. Declare a second parameter to opt into direction – the block receives `(scope, descending)` and `-` becomes valid:
+A one-argument block defines a fixed direction and rejects a leading `-`. Add a second parameter to receive a boolean indicating descending order.
 
 ```ruby
 sort(:author_name) do |scope, descending|
@@ -292,9 +286,9 @@ active_users = User.where(active: true)
 UserSearch.call(scope: active_users, name: "ali")
 ```
 
-The result is the intersection of the query's result and the injected scope (primary-key subquery on ActiveRecord, `$and` on Mongoid). It is applied last, after filters and sort, so a custom filter/sort block cannot return rows outside the injected scope. Model must match. With `scope:` injected, filter/sort blocks must return a queryable scope – an Array raises `ArgumentError`.
+Dex intersects the injected scope with the final result after filtering and sorting. Both scopes must query the same model. Keep the result queryable so Dex can apply the restriction.
 
-`scope:` is optional on `new`/`call`/`from_params`/`from_serialized`, but an explicit `scope: nil` or `scope: false` raises `ArgumentError` (a policy scope returning `nil`, or `team&.users` with no team, must not return every row). Omit `scope:` for the base scope; pass `Model.none` for no rows; for optional narrowing write both branches (`scope: team ? team.users : User.all`) or use a prop in the `scope` block.
+Omit `scope:` to start with the base scope. Passing `nil` or `false` raises `ArgumentError` on all four entry points. Use `Model.none` for an empty result.
 
 ### Instance Usage
 
@@ -307,7 +301,7 @@ result = query.resolve
 
 ---
 
-## `from_params` — HTTP Boundary
+## Rails search forms with `from_params`
 
 Extracts, coerces, and validates params from a controller:
 
@@ -347,7 +341,7 @@ end
 
 ### Two-Param Sort
 
-By default the direction lives inside the sort token (`sort: "-email"`). Many UIs send a separate sort + direction pair (the Rails sortable-header idiom). `sort_param direction:` folds the two into the signed token:
+For links that send a separate direction, declare its parameter name. Dex normally reads the direction from the sort name, for example `"-email"`.
 
 ```ruby
 class UserSearch < Dex::Query
@@ -357,7 +351,7 @@ end
 # ?user_search[sort]=email&user_search[direction]=desc => sort "-email"
 ```
 
-`desc` (case-insensitive) signs the token; `asc`/absent/anything-else leaves it ascending. An invalid combination (e.g. `desc` on a non-direction-aware custom sort) falls back to the default. Inherited by subclasses like `param_key`.
+`desc` selects descending order regardless of case. Other values leave it ascending. An invalid combination falls back to the default. `to_params` still emits a single sort name with its direction.
 
 ### Custom Coercion
 
@@ -371,9 +365,9 @@ The hook's result is type-checked like a built-in parse. Returning `nil`, raisin
 
 ---
 
-## `from_serialized` – Strict Boundary
+## API searches with `from_serialized`
 
-Strict sibling of `from_params` for serialized boundaries (agents, APIs, MCP). Where `from_params` is lenient (drops what it can't use), `from_serialized` fails fast: nothing is silently dropped, and every failure is a `Dex::InvalidInput` (an `ArgumentError` subclass) carrying `path`/`expected` but never the offending value.
+A malformed filter raises `Dex::InvalidInput` with the location and expected type. Use this method when ignoring a typo could broaden an export or search.
 
 ```ruby
 UserSearch.from_serialized({ "role" => ["admin"], "sort" => "-name" })
@@ -381,15 +375,17 @@ UserSearch.from_serialized({ role: ["admin"] }, scope: current_team.users)
 # => query instance; chain .resolve
 ```
 
-Rules (contrast with `from_params`):
+Supply a flat hash of filter arguments.
 
 - No `param_key` nesting, no direction folding, no blank-string leniency.
 - Accepts only query props + `sort`. Unknown keys, duplicate String/Symbol keys, and non-String/Symbol keys raise.
-- Ref-backed and context-mapped props are NOT external input – rejected as unknown keys. Ambient `Dex.with_context` still injects context-mapped props.
-- Values are strict-normalized (JSON primitives only) then converted (see Value Conversion); an unparseable, wrong-shaped, constraint-violating, or hook-rejected value raises instead of being dropped (value-blind – the message names the path, e.g. `$.age_min`, `$.role[1]`). `_Array` props require an actual Array (`{ "role" => ["admin"] }`, not `"admin"`); each element is checked.
+- Dex rejects context-mapped fields and model references as unknown keys. Supply context with `Dex.with_context`.
+
+- Dex validates JSON values and converts each field to its declared type. Array props require an actual array. Errors identify the field or element, for example `$.role[1]`, and omit the submitted value.
+
 - Invalid sorts raise (listing valid sorts) instead of falling back to the default; `sort: false` is invalid, `sort: nil` means the default.
 - Explicit `nil` clears an optional prop; `nil` for a required prop is the same typed failure. An omitted required external prop raises at `$.name`.
-- `scope:` injects a scope, same as `call`/`from_params` (explicit `nil`/`false` raises).
+- Pass `scope:` separately. An invalid scope or missing required context or reference can raise `ArgumentError`.
 
 `Dex::Kiosk` query items dispatch through `from_serialized` – see `TOOL.md`.
 
@@ -403,9 +399,11 @@ Queries work with `form_with` for search forms:
 # Controller
 @query = UserSearch.from_params(params)
 
-# View
+```
+
+```erb
 <%= form_with model: @query, url: users_path, method: :get do |f| %>
-  <%= f.text_field :name %>
+  <%= f.text_field :q %>
   <%= f.select :role, %w[admin user], include_blank: true %>
   <%= f.hidden_field :sort, value: @query.sort %>
   <%= f.submit "Search" %>

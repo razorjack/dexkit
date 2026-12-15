@@ -1,16 +1,10 @@
-# Dex Integration Primitives – LLM Reference
+# Integrating dexkit with other services
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/tooling/integration · Source: https://github.com/razorjack/dexkit
+Use [these APIs](https://dex.razorjack.net/tooling/integration) to validate incoming data, exchange results, observe calls or consume events.
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
+## Encoding outcomes with Dex::Wire
 
-These primitives are generic building blocks for integrations – exposure to external callers, identity and authorization, observability, event replay, JSON dispatch, outcome serialization, custom queue consumers. Each is independently useful. None is tied to a specific transport or infrastructure.
-
----
-
-## Dex::Wire – canonical outcome codec
-
-Encodes and decodes operation outcomes (Ok / Err / uncaught-exception) as JSON-safe hashes.
+`execute` captures the result of a block. Use `encode` directly when you already have `Ok` or `Err`.
 
 ```ruby
 # Execute + encode in one step.
@@ -34,23 +28,21 @@ Dex::Wire.not_found(key: "orders.unknown")
 
 # Decode.
 Dex::Wire.decode(hash)                             # Dex::Ok | Dex::Err
-Dex::Wire.decode(status: "failed", ...)            # raises Dex::Wire::FailedOutcome
-Dex::Wire.decode(status: "denied", ...)            # raises reconstructed Dex::NotAuthorized
+Dex::Wire.decode(failed_response)  # raises Dex::Wire::FailedOutcome
+Dex::Wire.decode(denied_response)  # raises Dex::NotAuthorized
 Dex::Wire.decode(status: "not_found", key: "x")    # raises Dex::Wire::NotFound
-Dex::Wire.decode(status: "weird", ...)             # raises Dex::Wire::MalformedResponse
+Dex::Wire.decode(status: "weird")  # raises Dex::Wire::MalformedResponse
 ```
 
 `FailedOutcome` carries `service`, `operation`, `exception_class`, `exception_message`, `trace_id`. `NotFound` carries `key`. Both string and symbol keys decode. `service` and `operation` are nil-safe.
 
-`status: "denied"`: `execute` catches `Dex::NotAuthorized` before the generic failure capture – denial is a decision, not a crash. The payload carries only reduced descriptors (`actor` is `{ type, id }`), with absent fields omitted; there is no `Dex::Denied` result class. Contrast: `Dex::Kiosk.call` scrubs denial into `Err(:not_authorized)` at its own boundary, so an encoded kiosk outcome is a normal `{ status: "error", code: "not_authorized" }`.
-
-Use for: audit log outcomes, async job result storage, cross-process replies, replay-from-storage.
+`execute` encodes `Dex::NotAuthorized` with `status: "denied"`. `decode` raises the reconstructed denial. A kiosk converts a denial to `Err(:not_authorized)`, which encodes as a business error.
 
 ---
 
-## Dex::Wire::Strict – strict JSON projection
+## Checking output with Dex::Wire::Strict
 
-Where `Wire::Sanitizer` coerces anything into a JSON-safe shape (fine for telemetry), `Strict` *refuses* everything that isn't already primitive data. Symbols are the one deliberate normalization – they become Strings, keys and values alike.
+Use strict validation for a serializer that should produce JSON values. Symbols become strings. Unknown objects raise instead of being converted by `as_json` or `to_s`.
 
 ```ruby
 Dex::Wire::Strict.call({ code: :ok, "n" => 1.5 })
@@ -63,13 +55,13 @@ Dex::Wire::Strict.call({ at: Time.now })
 
 Rejected: models and arbitrary objects, `Time`/`Date`/`BigDecimal`, NaN/Infinity floats, non-String/Symbol hash keys, duplicate keys after stringification, cycles, nesting deeper than 64 levels. `UnsafeValue` carries `#path` so callers can name the offender without echoing the value.
 
-Use for: output boundaries where coercion would hide a leak (Kiosk uses it on every value that leaves).
+Kiosks check results, public error details and manifests this way.
 
 ---
 
-## Dex::Input – strict input preparation
+## Preparing arguments with Dex::Input
 
-Defends an input boundary before anything executes: strict key normalization, String/Symbol duplicate detection, unknown-key rejection, typed value-blind failures. Record IDs stay IDs – nothing is loaded, nothing executes.
+Pass permitted names in `projection:`. Dex normalizes keys to symbols, rejects unknown or duplicate keys and leaves missing keys absent so defaults and context still apply.
 
 ```ruby
 Dex::Input.prepare(Order::Place, hash, projection: %i[product quantity], values: :strict)
@@ -82,15 +74,13 @@ Dex::Input.pagination(limit: raw_limit, offset: raw_offset,
 # (unless max_limit: raises it); accepts Integer or numeric String
 ```
 
-All failures raise `Dex::InvalidInput` (an `ArgumentError` subclass) carrying `path` and `expected`, never the value – messages are safe to relay to external callers.
-
-Use for: hand-rolled external endpoints, custom dispatch layers (Kiosk dispatch is built on it).
+`Dex::InvalidInput` inherits from `ArgumentError`. Its `path` and `expected` fields identify the location and expected type. The rejected value is omitted.
 
 ---
 
 ## Dex::Instrumentation – pub/sub notifications
 
-Subscribe to dexkit activity. Zero cost when no subscribers.
+Use `subscribe` for a particular notification or `subscribe_all` for every event.
 
 ```ruby
 Dex::Instrumentation.subscribe(:operation_finished) do |name, payload|
@@ -101,7 +91,7 @@ Dex::Instrumentation.subscribe(:event_published, :event_received) do |name, payl
   # same block fires for both
 end
 
-Dex::Instrumentation.subscribe_all { |name, payload| ... }
+Dex::Instrumentation.subscribe_all { |name, payload| count_event(name) }
 
 Dex::Instrumentation.notify(:custom_event, key: "value")
 Dex::Instrumentation.clear!   # tests
@@ -125,35 +115,33 @@ Built-in notification events:
 
 On operation/handler events, `outcome:` is a `Dex::Ok`, `Dex::Err`, or raw `Exception`. Pattern-match to branch. `duration_ms` uses `CLOCK_MONOTONIC`.
 
-Denial and kiosk payloads sit in a stricter safety tier: `actor:` is always the reduced identity `{ type:, id: }` – never the live principal, full descriptor, raw params, or serializer output. `:kiosk_dispatch_failed` is the only place a scrubbed dispatch failure surfaces (as `error_class:` + `path:`) – subscribe to it in production.
+Denial and kiosk notifications include only the actor's type and ID. Check exception messages and other payloads for sensitive values before logging.
 
-Subscribers run synchronously in registration order. A raising subscriber crashes the triggering operation – deliberate, so observers are loud, not silent.
-
-Use for: custom logging, metrics, OpenTelemetry bridges, forwarding events to queues, `:event_published` → external systems.
+Subscribers run synchronously in registration order. A subscriber can delay the caller or interrupt its work by raising. Handle reporting errors in the subscriber when the caller should continue.
 
 ---
 
 ## Identity – Dex.with_actor
 
-The trusted fiber-local identity stack: on whose authority are we acting now. Separate from `Dex.with_context` (ambient values) and from `Dex::Trace` (history) – `Trace.restore` never installs authority.
+Set the principal in the current fiber with `Dex.with_actor`. `Dex.with_context` supplies default arguments, and `Dex::Trace` records history. Restoring a trace alone leaves the current principal unchanged.
 
 ```ruby
 Dex.with_actor(current_user) { Order::Cancel.call(order: 42) }
-Dex.with_actor({ type: :api_key, id: key.id }) { ... }   # hash actor
-Dex.with_actor(user, request_id: req.id) { ... }         # extra JSON-safe metadata
+Dex.with_actor({ type: :api_key, id: key.id }) { dispatch_request }   # hash actor
+Dex.with_actor(user, request_id: req.id) { dispatch_request }         # extra JSON-safe metadata
 
 Dex.principal        # live principal installed by the innermost with_actor, or nil
-Dex.actor            # canonical frozen descriptor { type:, id:, ... }, or nil
+Dex.actor            # frozen descriptor { type:, id:, ... }, or nil
 Dex.system("cron")   # => { type: "system", id: "cron" } – descriptor for system actors
 ```
 
-A principal is: an object with `#id` (descriptor derived as underscored class name + id), a Hash with at least `:type`, or an object implementing `#to_dex_actor`. Descriptors are validated JSON-safe and deep-frozen; extra metadata cannot override `type`/`id`. Nesting pushes; innermost wins. `Dex.with_actor(nil)` raises – to run without authority, don't wrap at all. No installed identity means a nil principal, which is NOT a pass: bridges and blocks see nil and decide.
+Supply a named object with an ID, a hash with `:type` or an object implementing `to_dex_actor`. Dex freezes the descriptor. Additional metadata cannot replace `type` or `id`. Nested blocks use the innermost principal. `Dex.with_actor(nil)` raises. When there is no principal, the policy receives `nil` and decides.
 
 ---
 
-## Authorization – the executor-owned checkpoint
+## Authorization
 
-`authorize` declarations on operations, enforced before the pipeline runs – no custom layer can precede or swallow the checkpoint. Dex owns when checks run; a *bridge* decides.
+Dex evaluates `authorize` declarations before the operation pipeline. Permission checks run before guards and the operation's own transaction.
 
 ```ruby
 class Order::Cancel < Dex::Operation
@@ -163,11 +151,11 @@ end
 
 authorize                              # targetless; subject = class, derived action
 authorize subject: Order, to: :cancel  # targetless, explicit subject
-authorize { principal&.admin? }        # block – exactly true/false, no bridge needed
+authorize { principal&.admin? == true } # must return true or false
 authorize false                        # explicit opt-out → stance :open
 ```
 
-- Stances: `:undeclared` (no stance – internal calls work, kiosks refuse, preflight false), `:protected`, `:open`.
+- Direct calls can run an undeclared operation, but kiosks reject it. Declare checks to protect it or use `authorize false` to allow it explicitly.
 - Bridges: `config.authorize_with = Dex::Authorize::Pundit.new` / `Dex::Authorize::ActionPolicy.new` / any object with `allowed?(check)` (+ `scope(request)` for scoped refs); per-hierarchy `authorize_with` class DSL.
 - Denial raises `Dex::NotAuthorized` from both `.call` and `.call!` – never an `Err`, not convertible by `rescue_from`. Carries `operation`, `action`, reduced `actor_descriptor`, `target_descriptor`.
 - Misconfiguration (non-boolean bridge/block result, missing bridge, broken context provider) raises `Dex::Authorize::EvaluationError` – a failure to decide, distinct from denial.
@@ -178,9 +166,9 @@ See OPERATION.md for the full section.
 
 ---
 
-## Dex::Kiosk – the exposure boundary
+## Publishing a list of operations and queries
 
-A declared, validated, actor-aware set of operations and queries for an external caller population (AI agents, MCP servers, public APIs, CLIs). One return contract: `Kiosk.call` ALWAYS returns `Dex::Ok`/`Dex::Err`; everything unprojected collapses into four reserved codes (`:unknown_item`, `:invalid_params`, `:not_authorized`, `:dispatch_failed`).
+Specify each public item on a `Dex::Kiosk`. `call` returns `Ok` or `Err`. The reserved codes are `:unknown_item`, `:invalid_params`, `:not_authorized` and `:dispatch_failed`.
 
 ```ruby
 class AgentKiosk < Dex::Kiosk
@@ -205,9 +193,9 @@ Every item declares visibility, input projection, output projection, and error p
 
 ---
 
-## Query.from_serialized – strict query boundary
+## Query.from_serialized
 
-Strict sibling of `from_params` for serialized boundaries (agents, APIs, MCP). Nothing is silently dropped: unknown keys, duplicate String/Symbol keys, unparseable values, and invalid sorts raise `Dex::InvalidInput` (path-carrying, value-blind). No `param_key` nesting, no blank-string leniency. Ref-backed and context-mapped props are rejected as unknown keys.
+Build a query from a flat hash. Invalid filters raise `Dex::InvalidInput` with the field path. Pass an authorized scope separately.
 
 ```ruby
 UserSearch.from_serialized({ "role" => "admin", "sort" => "-name" }).resolve
@@ -234,21 +222,19 @@ Dex::Event.dispatch_received(event, origin: "orders")
 - `payload`: String- or symbol-keyed hash of prop values (same shape as `event.props_to_h`). A prop under both a String and a Symbol key raises `ArgumentError`.
 - `metadata`: String- or symbol-keyed hash with `id`, `timestamp`, `trace_id`, `caused_by_id`, `event_ancestry`.
 
-Missing class name → `ArgumentError`. Missing timestamp → `ArgumentError`. Complex types (nested arrays, `BigDecimal`, `Date`, `_Ref`) round-trip via the standard coercion path.
+Missing metadata, invalid props or an unknown event class raise `ArgumentError`.
 
-`dispatch_received`:
+`dispatch_received` has these effects.
 - Honors `Dex::Event.suppress`.
 - Emits `:event_received` (never `:event_published`).
 - Stamps `event.metadata.origin_service` with `origin:` on the dispatched clone; input event unchanged.
 - Runs handlers in their declared `mode :inline` / `mode :async`.
 
-Use for: custom message-queue consumers, event replay tooling, snapshot restoration, "ingest-from-log" rebuilds.
-
 ---
 
 ## call_serialized on Operation and Func
 
-Execute from a string- or symbol-keyed hash. Coerces declared props' values; skips keys that weren't provided, so ambient context and prop defaults still apply.
+Pass a string- or symbol-keyed hash to convert values to the declared prop types.
 
 ```ruby
 Order::Place.call_serialized({ "customer" => 42, "product" => 7, "quantity" => 2 })
@@ -258,9 +244,7 @@ Shipping::Estimate.call_serialized(cart: cart_hash, destination: "DE")
 # Same coercion rules; ambient Dex::Trace / Dex.context still active.
 ```
 
-Returns Ok/Err, same as `.call`. Invalid params raise `Literal::TypeError`, same as passing bad kwargs.
-
-Use for: webhook endpoints, queue consumers, generic admin tooling, replay-from-log.
+`call_serialized` returns `Ok` or `Err`. `call_serialized!` returns the value or raises a business error. Invalid keys and conversion failures can raise `Dex::InvalidInput`. Constructor type failures can raise `Literal::TypeError`.
 
 ---
 
@@ -282,7 +266,7 @@ Used by `Dex::Wire.execute` to populate `service:` in failed outcomes. Available
 
 ## Dex::Trace::Frame::External
 
-Generic trace frame for "we crossed an opaque boundary" – webhooks, scheduled batches, third-party APIs.
+Add a frame for a third-party call, a webhook delivery or a scheduled batch.
 
 ```ruby
 frame = Dex::Trace::Frame::External.new(
@@ -304,64 +288,63 @@ Serializes and restores via `Trace.dump` / `Trace.restore`. Dispatches via `Fram
 
 `with_frame(frame, trace_id: "tr_...")` – when no trace is active, auto-starts one seeded with the given id (continue a trace id carried by an incoming payload). Ignored when a trace is already running.
 
-Use for: webhook entry points, scheduled job batches, third-party API call instrumentation.
-
----
-
-## Worked example: forward events to a queue
+## Forwarding events to a queue
 
 ```ruby
+# Subscribe once at boot.
 Dex::Instrumentation.subscribe(:event_published) do |_name, payload|
   event = payload[:event]
-  next unless event.class.respond_to?(:_topic) && event.class._topic
-  next if event.metadata.origin_service
+  next unless event.class.respond_to?(:topic)
+  next if event.metadata.origin_service  # don't echo received events
 
   MyQueueAdapter.publish(
-    topic: event.class._topic,
-    payload: event.as_json,
-    metadata: {
-      origin: Dex.configuration.service_name,
-      trace_id: event.trace_id
-    }
+    topic: event.class.topic,
+    payload: event.props_to_h,
+    metadata: event.metadata.as_json,
+    origin: Dex.configuration.service_name
   )
 end
 ```
 
-Dispatches after local persistence, before handlers run. Queue outages don't block the publisher.
+This example uses a `topic` method on the event classes you want to forward. The subscriber runs synchronously after the local storage attempt and before handlers run. A slow queue delays publication. If `publish` raises, the exception can interrupt dispatch. When delivery must survive a queue outage, consider storing the outgoing message in the same transaction as the change and forwarding it from a worker.
 
-## Worked example: consume from a queue
+## Reading events from a queue
 
 ```ruby
-MyQueueAdapter.subscribe(topics: topics) do |msg|
-  event = Dex::Event.reconstruct(
-    msg.event_class_name,
-    msg.payload,
-    msg.metadata
-  )
+topics = { "orders.placed" => Order::Placed }
+MyQueueAdapter.subscribe(topics: topics.keys) do |msg|
+  event_class = topics.fetch(msg.topic)
+  event = Dex::Event.reconstruct(event_class, msg.payload, msg.metadata)
   Dex::Event.dispatch_received(event, origin: msg.origin)
 end
 ```
 
-`dispatch_received` never emits `:event_published`, so the forward-to-queue subscriber above doesn't echo.
+Map each topic to an allowed class. `dispatch_received` runs local subscribers and emits `:event_received`, so the forwarding subscriber above won't publish the message again. Handlers can read `metadata.origin_service`.
 
-## Worked example: replay outcome from audit row
+## Reading a saved operation result
 
 ```ruby
 row = AuditLog.find_by!(execution_id: "op_...")
+include Dex::Match
+
 outcome = Dex::Wire.decode(row.outcome_hash)
 
 case outcome
-in Dex::Ok[value]  then process(value)
-in Dex::Err[error] then queue_retry(error)
+in Ok[value]  then puts "Returned: #{value}"
+in Err[error] then puts "Failed: #{error.code} – #{error.message}"
 end
 ```
 
-## Worked example: OpenTelemetry bridge
+`Wire.decode` returns `Ok` or `Err` for business outcomes. A stored exception raises `Dex::Wire::FailedOutcome` and a denial raises `Dex::NotAuthorized`.
+
+## Reporting timings to OpenTelemetry
 
 ```ruby
 Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
+  duration_ns = (payload[:duration_ms] * 1_000_000).to_i
   start_time = Time.now - payload[:duration_ms] / 1000.0
-  span = OTEL.tracer.start_span(
+
+  span = tracer.start_span(
     payload[:class].name,
     attributes: {
       "dex.execution_id" => payload[:execution_id],
@@ -374,4 +357,4 @@ Dex::Instrumentation.subscribe(:operation_finished) do |_name, payload|
 end
 ```
 
-Emits a retroactive finished span for each completed operation.
+`:operation_finished` runs after the operation returns or raises. Use the reported duration to describe the completed span. Keep the subscriber short because it runs in the caller's thread.

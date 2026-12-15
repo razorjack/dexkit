@@ -1,14 +1,8 @@
-# Dex::Event — LLM Reference
+# Dex::Event and Dex::Event::Handler
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/event/ · Source: https://github.com/razorjack/dexkit
+Publish a change once and let each subscriber decide when to run. Load the handler classes before publishing so their `on` declarations register. See the [event guide](https://dex.razorjack.net/event/).
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Reference Event
-
-All examples below build on this event unless noted otherwise:
+## Defining an event
 
 ```ruby
 class OrderPlaced < Dex::Event
@@ -20,7 +14,7 @@ end
 
 ---
 
-## Defining Events
+## Properties and metadata
 
 Typed, immutable value objects. Props defined with `prop` (required) and `prop?` (optional). Same type system as `Dex::Operation`.
 
@@ -34,18 +28,17 @@ end
 
 Reserved names: `id`, `timestamp`, `trace_id`, `caused_by_id`, `caused_by`, `event_ancestry`, `context`, `publish`, `metadata`, `as_json`, `props_to_h`.
 
-Events are frozen after creation, payload included: Hash, Array, and String prop values are copied and frozen (`event.tags << x` raises `FrozenError`, and mutating the caller's array after `new` doesn't reach the event); other objects such as `_Ref` models are shared, not frozen. Metadata values are frozen too. Each gets auto-generated `id` (`ev_...`), `timestamp` (UTC), `trace_id` (`tr_...` by default), optional `caused_by_id`, and `event_ancestry` (ordered ancestor event IDs).
+Dex freezes the event and copies and freezes hashes, arrays and strings in its props. Other objects remain shared. Store values directly if subscribers need a snapshot.
 
 ### Literal Types Cheatsheet
 
-Same types as Operation — `String`, `Integer`, `_Integer(1..)`, `_Array(String)`, `_Union("a", "b")`, `_Nilable(String)`, `_Ref(Model)`, etc. `_Ref` props coerce IDs to records, also inside `_Nilable` and `_Array` (element-wise); `lock:` and `scope:` are Operation-only.
+Same types as Operation – `String`, `Integer`, `_Integer(1..)`, `_Array(String)`, `_Union("a", "b")`, `_Nilable(String)`, `_Ref(Model)`, etc. `_Ref` props coerce IDs to records, also inside `_Nilable` and `_Array` (element-wise); `lock:` and `scope:` are Operation-only.
 
 ---
 
 ## App Base Classes
 
-- **Events** rarely need a shared base — they're value objects. If one is useful, the canonical home is `app/events/event.rb`, named `Event`.
-- **Handlers** more often do (shared transaction default, metrics layer, global callbacks). Canonical home is `app/event_handlers/handler.rb`, named `Handler`.
+Put shared context on an event base class and shared callbacks or transaction settings on a handler base class.
 
 ```ruby
 # app/events/event.rb
@@ -72,27 +65,25 @@ class NotifyWarehouse < Handler
 end
 ```
 
-Bare singular names — no `Application` prefix. The file path carries the signal. Most events inherit directly from `Dex::Event`, and many apps never need a `Handler` base either. Qualify on collision: `class MyApp::Event < Dex::Event`, `class MyApp::Handler < Dex::Event::Handler`.
-
 ---
 
 ## Publishing
 
 ```ruby
 # Class-level (most common)
-OrderPlaced.publish(order_id: 1, total: 99.99)
+OrderPlaced.publish(order_id: 1, total: BigDecimal("99.99"))
 
 # Instance-level
-event = OrderPlaced.new(order_id: 1, total: 99.99)
+event = OrderPlaced.new(order_id: 1, total: BigDecimal("99.99"))
 event.publish
 
 # With causality
-OrderPlaced.publish(order_id: 1, total: 99.99, caused_by: parent_event)
+OrderPlaced.publish(order_id: 1, total: BigDecimal("99.99"), caused_by: parent_event)
 ```
 
 Both forms return the event instance – useful for grabbing its `id` or chaining `caused_by:`.
 
-Publishers don't pick the execution model – each subscribed handler runs in its own declared mode (`mode :inline` or `mode :async`, see below). Handler failures in inline mode propagate to the publisher and share its transaction; handler failures in async mode are isolated to the job.
+Both forms return the event. Each subscriber chooses its own mode.
 
 ---
 
@@ -106,7 +97,7 @@ class NotifyWarehouse < Dex::Event::Handler
   on OrderUpdated            # subscribe to multiple events
 
   def perform
-    event                    # accessor — the event instance
+    event                    # accessor – the event instance
     event.order_id           # typed props
     event.id                 # prefixed event ID (ev_...)
     event.timestamp          # Time (UTC)
@@ -119,11 +110,11 @@ end
 
 **Multi-event handlers**: A single handler can subscribe to multiple event types.
 
-**Hierarchy matching**: `on` matches subclasses too – subscribing to a parent event class receives every descendant. Subscribing to an app-level base event class makes a catch-all handler (audit logs, event mirrors).
+A subscription also receives subclasses of the named event. Subscribe to an application base event to audit all its descendants.
 
 ### Execution Mode
 
-Each handler declares how it runs: inline in the publisher's call stack, or async via ActiveJob. Default is `:inline` (no infrastructure required). DSL is `mode :inline` or `mode :async`.
+The default mode is `:inline`. A handler can override the default with `mode :async`.
 
 ```ruby
 class AuditTrail < Dex::Event::Handler
@@ -146,9 +137,9 @@ class SendReceipt < Dex::Event::Handler
 end
 ```
 
-`mode :inline` semantics: shares the publisher's transaction, handler exceptions propagate to the publisher, `retries` is not applicable (declaring `retries` on an inline handler raises `ArgumentError`).
+An inline handler runs on the publisher's call stack. Its exception can roll back a transaction around publication.
 
-`mode :async` semantics: dispatched via ActiveJob, runs in its own execution context, `retries` configures retry behavior. Enqueue inside an open DB transaction defers until the outermost commit and is dropped on rollback (requires Rails 7.2+ with ActiveRecord; immediate otherwise) – async handlers never race ahead of uncommitted data and never run for rolled-back events. Declaring `mode :async` when ActiveJob is not loaded raises `LoadError` at class load.
+Async handlers require Active Job. With Active Record on Rails 7.2+, Dex waits for the outermost commit to enqueue. A rollback cancels deferred jobs. Without that support or an open transaction, Dex enqueues immediately.
 
 Mode is inherited – a subclass can override parent mode. Project-wide default:
 
@@ -160,7 +151,7 @@ Resolution order: block override (see below) > explicit DSL > inherited from par
 
 ### Block-scoped override (bulk ops)
 
-`Dex::Event.with_handler_mode(:inline|:async) { ... }` overrides the declared mode for every handler dispatched inside the block. Intended for backfills, data migrations, and one-shot admin scripts:
+`Dex::Event.with_handler_mode` overrides the mode of all handlers inside a block. Running an async handler inline skips its retry settings.
 
 ```ruby
 Dex::Event.with_handler_mode(:inline) do
@@ -168,7 +159,7 @@ Dex::Event.with_handler_mode(:inline) do
 end
 ```
 
-Restores previous setting on block exit or exception; nests (inner wins). Suppression still wins – suppressed events are skipped before the override is consulted. Use sparingly: the override bypasses handler-author decisions about retries and transactional coupling.
+Nested blocks use the innermost setting. Dex restores the previous value on exit, even if a block raises. Suppressed events still skip dispatch.
 
 ### Loading Handlers (Rails)
 
@@ -182,7 +173,7 @@ Rails.application.config.to_prepare do
 end
 ```
 
-`eager_load_dir` (not `require`) so handler loading survives code reloads – `require` no-ops once a file is in `$LOADED_FEATURES`, leaving the bus empty after the first reload.
+Use Zeitwerk's `eager_load_dir` inside `to_prepare` to register subscriptions again after a reload.
 
 ### Retries
 
@@ -202,7 +193,7 @@ class ProcessPayment < Dex::Event::Handler
 end
 ```
 
-When retries exhausted, exception propagates normally. Retried attempts look like successful runs to the queue backend (each retry is a fresh job) – subscribe to the `:handler_retrying` instrumentation notification (`class:`, `event_class:`, `event_id:`, `attempt_number:`, `delay:`, `error:`) for error tracking of intermediate failures.
+A retry starts a new job, so subscribe to `:handler_retrying` to observe intermediate failures. When retries run out, the exception reaches the job backend.
 
 ### Callbacks
 
@@ -250,7 +241,7 @@ class FulfillOrder < Dex::Event::Handler
 end
 ```
 
-Transactions are **disabled by default** on handlers (unlike operations). Opt in with `transaction`. The `after_commit` block defers until the transaction commits; on exception, deferred blocks are discarded. Transactions are ActiveRecord-only – in Mongoid-only apps, `after_commit` fires immediately after handler success.
+Handlers start no transaction by default. Declare `transaction` to group writes. Use `after_commit` to defer work until a successful commit. A rollback discards those callbacks.
 
 ### Custom Pipeline
 
@@ -277,15 +268,15 @@ Events participate in the unified `Dex::Trace` used by operations and handlers. 
 ```ruby
 # Install identity at the request/job boundary (auto-mirrored into the trace)
 Dex.with_actor(current_user) do
-  OrderPlaced.publish(order_id: 1, total: 99.99)
+  OrderPlaced.publish(order_id: 1, total: BigDecimal("99.99"))
 end
 
 # Explicit event-to-event causality
-order_placed = OrderPlaced.new(order_id: 1, total: 99.99)
+order_placed = OrderPlaced.new(order_id: 1, total: BigDecimal("99.99"))
 InventoryReserved.publish(order_id: 1, caused_by: order_placed)
 ```
 
-When an event is published inside a handler, the handler's event becomes the cause automatically. Explicit `caused_by:` sets `caused_by_id` and appends to `event_ancestry`.
+Publishing from a handler records its source event as the cause by default. `event_ancestry` lists ancestor IDs, and `trace_id` links the events with operations and handlers.
 
 ---
 
@@ -294,9 +285,9 @@ When an event is published inside a handler, the handler's event becomes the cau
 Prevent events from being published (useful in tests, migrations, bulk ops):
 
 ```ruby
-Dex::Event.suppress { ... }                         # suppress all events
-Dex::Event.suppress(OrderPlaced) { ... }             # suppress specific class
-Dex::Event.suppress(OrderPlaced, UserCreated) { ... } # suppress multiple
+Dex::Event.suppress { import_orders }                         # suppress all events
+Dex::Event.suppress(OrderPlaced) { import_orders }             # suppress specific class
+Dex::Event.suppress(OrderPlaced, UserCreated) { import_orders } # suppress multiple
 ```
 
 Suppression is block-scoped and nestable. Child classes are suppressed when parent is.
@@ -344,13 +335,13 @@ class EventRecord
 end
 ```
 
-Persistence failures are silently rescued — they never halt event publishing.
+If persistence fails, publication still proceeds. The event store can therefore omit a published event.
 
 ---
 
 ## Ambient Context
 
-Events use the same `context` DSL as operations. Context-mapped props are captured when the event is **constructed** (publish time for `Class.publish`, `new` time for a prebuilt event) and stored as regular props on the event – handlers don't need ambient context, they read from the event.
+Dex resolves mapped values when constructing the event, even when you publish it later.
 
 ```ruby
 class Order::Placed < Dex::Event
@@ -366,7 +357,7 @@ Order::Placed.publish(order_id: 1)   # customer auto-filled from context
 Order::Placed.publish(order_id: 1, customer: customer)
 ```
 
-Handlers receive the event with everything already set — no `context` needed on handlers:
+Handlers receive the event with everything already set – no `context` needed on handlers:
 
 ```ruby
 class AuditTrail < Dex::Event::Handler
@@ -409,7 +400,7 @@ class Minitest::Test
 end
 ```
 
-Not autoloaded — stays out of production.
+Load the helpers in the test suite.
 
 ### Capturing Events
 
@@ -418,7 +409,7 @@ Captures events instead of dispatching handlers:
 ```ruby
 def test_publishes_order_placed
   capture_events do
-    OrderPlaced.publish(order_id: 1, total: 99.99)
+    OrderPlaced.publish(order_id: 1, total: BigDecimal("99.99"))
 
     assert_event_published(OrderPlaced)
     assert_event_published(OrderPlaced, order_id: 1)
@@ -521,7 +512,3 @@ Dex::Event.export                         # all events as hashes
 Dex::Event.export(format: :json_schema)   # all as JSON Schema
 Dex::Event::Handler.export                # all handlers as hashes
 ```
-
----
-
-**End of reference.**

@@ -1,14 +1,8 @@
-# Dex::Operation — LLM Reference
+# Dex::Operation
 
-Compact reference for AI coding agents. Full docs: https://dex.razorjack.net/operation/ · Source: https://github.com/razorjack/dexkit
+Use an operation for one business action. Declare its inputs and errors on the class and implement the action in `perform`. See the [operation guide](https://dex.razorjack.net/operation/) for examples and `bin/rails dex:guides` for the installed references.
 
-This guide ships inside the gem and matches the installed dexkit version. `bin/rails dex:guides` lists every guide with its path and size.
-
----
-
-## Reference Operation
-
-All examples below build on this operation unless noted otherwise:
+## Creating a user
 
 ```ruby
 class CreateUser < Dex::Operation
@@ -42,18 +36,13 @@ CreateUser.call(email: "a@b.com", name: "Alice")             # shortcut for .new
 CreateUser.call!(email: "a@b.com", name: "Alice")            # shortcut for .new(...).call!
 ```
 
-Build with `new`, then call it. Chain `.meta`, `.async`, or any other modifier onto the instance. `.call` returns `Ok`/`Err` (only `Dex::Error` is captured; other exceptions propagate). `.call!` returns the raw value or raises. For one-off calls with no chaining, `.call(kwargs)` / `.call!(kwargs)` are class-level shortcuts.
-
-**Fire-and-forget warning:** if you ignore the return value of `.call` and the operation fails, the `Err` is silently dropped. For cron jobs, `after_commit` hooks, or any place you're not going to inspect the result, use `.call!` so failures raise and your error tracker catches them.
+`call` returns an `Ok` or `Err`. Inspect the result, especially in jobs where ignoring an error can mark the job successful. Use `call!` for the value or a raised `Dex::Error`. Other exceptions propagate from either method. Build an instance first if you need `meta` or `async`.
 
 ---
 
 ## App Base Class
 
-When multiple operations share configuration (callbacks, guards, custom layers), hoist onto a shared base class.
-
-- **Canonical path:** `app/operations/operation.rb`
-- **Canonical name:** `Operation` (bare singular — no `Application` prefix)
+Use an application base class for settings shared by several operations.
 
 ```ruby
 # app/operations/operation.rb
@@ -67,17 +56,17 @@ class Order::Place < Operation
 end
 ```
 
-Most operations inherit directly from `Dex::Operation` until a shared concern shows up. If top-level `Operation` collides with a gem constant, qualify it: `class MyApp::Operation < Dex::Operation`, then `class Order::Place < MyApp::Operation`.
+If `Operation` is already defined, use a name such as `ApplicationOperation`.
 
-Custom layers live in `app/lib/layers/` under the `Layers::*` namespace — see the Pipeline section.
+Custom layers live in `app/lib/layers/` under the `Layers::*` namespace – see the Pipeline section.
 
 ---
 
 ## Properties
 
-Define typed inputs with `prop` (required) and `prop?` (optional — nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`. The type argument is validated at declaration: a literal value (`prop :age, 123`) or a missing type (`prop :age, nil`) raises `ArgumentError` — a type must implement `===` (Class, Literal type, Range, Regexp, ...), not be a value.
+Define typed inputs with `prop` (required) and `prop?` (optional – nilable, defaults to `nil`). Access directly as reader methods (`name`, `user`). Invalid values raise `Literal::TypeError`. The type argument is validated at declaration: a literal value (`prop :age, 123`) or a missing type (`prop :age, nil`) raises `ArgumentError` – a type must implement `===` (Class, Literal type, Range, Regexp, ...), not be a value.
 
-Reserved names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`, `after_commit`.
+Reserved names: `call`, `call!`, `perform`, `async`, `meta`, `initialize`, `props_to_h`, `after_commit`, `principal` and `actor`.
 
 `reader: :private` (or `:protected`) hides the reader from callers; Dex still reads the prop through it (an override applies) in `props_to_h`/async, `explain`, record authorization, and locked refs. `reader: false` props are read from the instance variable.
 
@@ -127,7 +116,11 @@ prop? :note, String                       # optional (nilable, default: nil)
 
 ### _Ref(Model)
 
-Accepts model instances or IDs, coerces IDs via `Model.find(id)`. Supported shapes: `_Ref(M)`, `_Nilable(_Ref(M))`, `_Array(_Ref(M))` (element-wise), `_Nilable(_Array(_Ref(M)))`, `_Array(_Nilable(_Ref(M)))` – on every primitive with props. A `_Ref` nested in anything else (`_Set`, nested `_Array`, `_Union`, `_Hash`, `_Map`, ...) raises `ArgumentError` at declaration. With `lock: true`, the record is row-locked (`SELECT FOR UPDATE` via `lock!`) **inside the operation's transaction**, right after it opens and before `perform` runs – not during `new(...)`, so the lock actually protects `perform`. `lock!` also reloads, so `perform` sees fresh data under the lock. Multiple lock-flagged props lock in prop-declaration order (deterministic, reduces deadlock risk). Instances passed directly are re-locked too. `lock: true` is only supported on `Dex::Operation` (Func/Event/Query reject it at declaration – no transaction pipeline); with the transaction disabled it raises `ArgumentError` at call time. Requires a model that responds to `.lock` (ActiveRecord); Mongoid documents do not support row locks and raise `ArgumentError` at declaration time. In serialization (async), stores model ID only via `id.as_json`, so Mongoid BSON::ObjectId values are safe in ActiveJob payloads too. IDs are treated as strings in JSON Schema – this supports integer PKs, UUIDs, and Mongoid BSON::ObjectId equally.
+Pass an instance or ID. Dex converts IDs with `Model.find` for ordinary references. You can wrap a reference in `_Nilable` or `_Array`, including `_Nilable(_Array(_Ref(M)))` and `_Array(_Nilable(_Ref(M)))`. Other nesting raises `ArgumentError` at declaration.
+
+For an Active Record operation, `lock: true` calls `lock!` inside the transaction before `perform`, including on loaded records. It reloads records in prop declaration order. Recheck mutable conditions under the lock. Disabling the transaction raises at call time. Mongoid models, functions, events and queries reject this option at declaration.
+
+Jobs serialize references by ID using `id.as_json`. The schema describes IDs as strings to accommodate integer keys, UUIDs and BSON IDs.
 
 Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead of `_Ref(Model)`.
 
@@ -144,7 +137,7 @@ success _Ref(User)             # perform must return a User
 success _Nilable(_Ref(User))   # perform may return a User or nil
 ```
 
-**`error(*codes)`** — restricts which codes `error!` accepts (raises `ArgumentError` on undeclared):
+**`error(*codes)`** – restricts which codes `error!` accepts (raises `ArgumentError` on undeclared):
 
 ```ruby
 error :email_taken, :invalid_email
@@ -163,7 +156,7 @@ A trailing String supplies the default message for exactly one code. `error :a, 
 
 ## Ambient Context
 
-Map props to ambient context keys so they auto-fill from `Dex.with_context` when not passed explicitly. Explicit kwargs always win.
+Use `context` to fill in omitted arguments from `Dex.context`. Explicit arguments take precedence.
 
 ```ruby
 class Order::Place < Dex::Operation
@@ -186,17 +179,17 @@ end
 
 **Resolution order:** explicit kwarg → ambient context → prop default → TypeError (if required).
 
-**In tests** — just pass everything explicitly. No `Dex.with_context` needed:
+**In tests** – just pass everything explicitly. No `Dex.with_context` needed:
 
 ```ruby
 Order::Place.new(product: product, customer: customer, locale: :en).call
 ```
 
-**Nesting** supported — inner blocks merge with outer, restore on exit. Nested operations inherit the same ambient context.
+**Nesting** supported – inner blocks merge with outer, restore on exit. Nested operations inherit the same ambient context.
 
 **Context snapshots** are read-only. `with_context` copies and freezes hashes, arrays and strings. `HashWithIndifferentAccess` keeps its class. Copy the values you need to change, including values injected into props. Models and other objects stay shared and unfrozen.
 
-**Works with guards** — context-mapped props are available in guard blocks and `callable?`:
+**Works with guards** – context-mapped props are available in guard blocks and `callable?`:
 
 ```ruby
 Dex.with_context(current_customer: customer) do
@@ -204,7 +197,7 @@ Dex.with_context(current_customer: customer) do
 end
 ```
 
-**Works with optional props** (`prop?`) — if ambient context has the key, it fills in. If not, the prop is nil.
+If the context omits an optional prop, the prop keeps its default.
 
 **Introspection:** `MyOp.context_mappings` returns `{ customer: :current_customer, locale: :locale }`.
 
@@ -214,78 +207,34 @@ end
 
 ## Guards
 
-Inline precondition checks. The guard name is the error code, the block detects the **threat** (truthy = threat detected = operation fails):
+A truthy guard result stops the operation. Name the guard after the failure. It also declares the corresponding error code.
 
 ```ruby
-class PublishPost < Dex::Operation
-  prop :post, _Ref(Post)
-  prop :user, _Ref(User)
-
-  guard :unauthorized, "Only the author or admins can publish" do
-    !user.admin? && post.author != user
-  end
-
-  guard :already_published, "Post must be in draft state" do
-    post.published?
+class Order::Cancel < Dex::Operation
+  prop :order, _Ref(Order)
+  guard :already_shipped, "The order has shipped" do
+    order.shipped?
   end
 
   def perform
-    post.update!(published_at: Time.current)
-    post
+    order.update!(status: "cancelled")
+    order
   end
 end
+
+Order::Cancel.callable?(order: order)
+Order::Cancel.callable?(:already_shipped, order: order)
+result = Order::Cancel.callable(order: order)
+result.details if result.err?
 ```
 
-- Guards run in declaration order, before `perform`. They sit above `transaction` and `rescue` in the pipeline, but a guard block that raises is still converted by a matching `rescue_from` (the exception is converted before it leaves the guard layer)
-- All independent guards run – failures are collected, not short-circuited
-- Guard names are auto-declared as error codes (no separate `error :unauthorized` needed)
-- Same error code usable with `error!` in `perform`
+Dex runs independent guards in declaration order before opening the transaction. A matching `rescue_from` can convert a guard exception. A failed prerequisite skips the dependent guard (`requires: :earlier_guard`). Asking `callable?` about a skipped guard returns false.
 
-**Name guards as failure modes, not preconditions.** The guard name becomes the error code, so a positively-framed name produces a backwards error. Think `:unauthorized`, `:out_of_stock`, `:already_published` – not `:authorized`, `:in_stock`, `:draft`. The block always detects the threat; the name must describe that threat.
-
-```ruby
-# Wrong – :authorized fires precisely when user is NOT authorized.
-# Callers see Err(code: :authorized) for the unauthorized case.
-guard :authorized do
-  !user.admin?
-end
-
-# Right – code matches the failure.
-guard :unauthorized do
-  !user.admin?
-end
-```
-
-**Dependencies:** skip dependent guards when a dependency fails:
-
-```ruby
-guard :missing_author, "Author must be present" do
-  author.blank?
-end
-
-guard :unpaid_author, "Author must be a paid subscriber", requires: :missing_author do
-  author.free_plan?
-end
-```
-
-If author is nil: only `:missing_author` is reported. `:unpaid_author` is skipped.
-
-**Introspection** – check guards without running `perform`:
-
-```ruby
-PublishPost.callable?(post: post, user: user)           # => true/false
-PublishPost.callable?(:unauthorized, post: post, user: user) # check specific guard (a guard skipped by a failed `requires:` dependency reports false)
-result = PublishPost.callable(post: post, user: user)   # => Ok or Err with details
-result.details  # => [{ guard: :unauthorized, message: "..." }, ...]
-```
-
-`callable` bypasses the pipeline – no locks, transactions, or callbacks. Cheap and side-effect-free.
+`callable` returns `Ok` or an `Err` with the first code and all failures in `details`. Neither method checks permission or calls `perform`. Guards and prop resolution can read the database. Use `executable?` to include permission checks.
 
 **Contract:** `contract.guards` returns guard metadata. `contract.errors` includes guard codes.
 
-**Inheritance:** parent guards run first, child guards appended. A subclass may redeclare an inherited guard to override it – the child's block wins and the guard keeps the parent's evaluation position.
-
-**DSL validation:** code must be Symbol, block required, `requires:` must reference previously declared guards, duplicates within one class raise `ArgumentError` (a subclass may redeclare an inherited guard to override it, keeping its position – its `requires:` may name only guards ahead of that position).
+Inherited guards run first. A subclass can replace a guard at its existing position. Use a symbol code, a block and only earlier guards in `requires:`. Duplicate declarations in one class raise `ArgumentError`.
 
 ---
 
@@ -307,7 +256,7 @@ Dex.with_actor(current_user) do
 end
 ```
 
-**Identity** – `Dex.with_actor(principal) { ... }` installs a fiber-local identity for the block. The principal is a model with `#id`, a Hash with at least `:type`, or any object implementing `#to_dex_actor`. Nesting pushes; innermost wins. `Dex.principal` returns the live principal (or nil); `Dex.actor` the canonical frozen descriptor (`{ type:, id:, ... }`); `Dex.system("cron")` builds a system-actor descriptor. No `with_actor` means a nil principal – NOT a pass; the bridge or block sees nil and decides.
+Use `Dex.with_actor(principal)` to set identity for the current fiber. `Dex.principal` returns the object, and `Dex.actor` returns the frozen descriptor. Private operation readers have the same names. Both names are reserved. With no principal, the policy receives `nil`.
 
 **DSL forms** (declaration-time validated):
 
@@ -316,21 +265,21 @@ authorize :order                        # record check on a prop; action derived
 authorize :order, to: :cancel           # explicit action
 authorize                               # targetless; subject = the operation class
 authorize subject: Order, to: :cancel   # targetless, explicit subject
-authorize { principal&.admin? }         # inline block – must return exactly true/false
-authorize(as: :staff_only) { ... }      # named block (one unnamed block max per class)
+authorize { principal&.admin? == true }         # inline block – must return exactly true/false
+authorize(as: :staff_only) { principal&.staff? == true }      # named block (one unnamed block max per class)
 authorize false                         # clear everything so far → stance :open
 authorize :order, to: :cancel, with: OrderPolicy, namespace: Admin  # bridge options
 ```
 
-**Stances** (`Op.authorization`): `:undeclared` – no stance; direct internal calls work, but kiosks refuse it and preflight returns false. `:protected` – declarations present, enforced on every call. `:open` – `authorize false`, explicitly opted out. Declarations inherit; a subclass may redeclare a key to override in place, or `authorize false` to reset.
+`Op.authorization` returns `:undeclared` by default. Direct calls can run, but `authorized?` returns false and kiosks reject the class. Declaring checks gives `:protected`. `authorize false` clears the checks and gives `:open`.
 
-**Bridges** – Dex owns *when* checks run; a bridge decides. `Dex.configure { |c| c.authorize_with = Dex::Authorize::Pundit.new }` (or `Dex::Authorize::ActionPolicy.new`, or any object implementing `allowed?(check)` – plus `scope(request)` for scoped refs). Per-hierarchy override: `authorize_with MyBridge.new` class DSL. Blocks need no bridge. A bridge must return exactly true/false; anything else (or a raise) is `Dex::Authorize::EvaluationError` – a failure to decide, never a denial and never an `Err`. `config.authorization_context = -> { { ... } }` is snapshotted once per evaluation into `check.policy_context`.
+Configure `Dex.configure { |c| c.authorize_with = Dex::Authorize::Pundit.new }`, use `Dex::Authorize::ActionPolicy` or implement `allowed?(check)`. A bridge can also implement `scope(request)`. Override it per class with `authorize_with`. Policy context comes from `config.authorization_context` once per evaluation. A policy exception or a non-boolean answer raises `Dex::Authorize::EvaluationError`.
 
-**Denial** – raises `Dex::NotAuthorized` from BOTH `.call` and `.call!`. It is not a business error: never an `Err`, and `rescue_from Dex::NotAuthorized` raises at declaration. Carries only safe data: `operation`, `action`, `actor_descriptor` (reduced `{ type:, id: }`), `target_descriptor`. Each denial emits `:operation_denied` instrumentation (`class:`, `phase:` `:enqueue`/`:execute`, `execution_id:`, `trace_id:`, `action:`, `actor:`).
+Both call methods raise `Dex::NotAuthorized` on denial before the pipeline starts. Handle it outside the operation. It includes `operation`, `action`, `actor_descriptor` and `target_descriptor`. An operation's `rescue_from` cannot intercept it.
 
-**Scoped refs** – `_Ref(Order, scope: :authorized)` resolves external IDs through the bridge's scope for the current principal (intersected with `Model.all`), so an unauthorized ID and a nonexistent one are the identical not-found (`Dex::Authorize::ScopedRefNotFound`). Options: `to:`, `with:`, `namespace:`, `scope_name:`, `scope_type:` (capability-validated against the bridge), and `lock: true` (reacquired under a row lock inside the transaction; requires the canonical Transaction layer with transactions enabled). Scoped refs are re-resolved under the current principal at call time – a record loaded under actor A is never what `perform` sees under actor B.
+`_Ref(Order, scope: :authorized)` looks up the original ID again under the current principal when execution starts. Missing and inaccessible records give the same failure. Use a saved record or ID without a custom coercion block. With `lock: true` Dex reacquires the record through the authorized scope and repeats record checks under lock. This requires the built-in transaction layer.
 
-**Async** – `.async` evaluates authorization at enqueue (`phase: :enqueue`) and again in the worker. A `:protected` operation with `async` requires `config.principal_loader`: identity crosses the queue as a reduced `{ type, id }` envelope and is re-resolved through the loader – queued claims never become authority directly. Worker denials are discarded, never retried.
+Protected async calls require `config.principal_loader`. Dex checks permission before enqueue. The worker uses the queued type and ID to reload the principal and checks permission again. A missing principal or descriptor mismatch denies the job. A loader exception can trigger a retry.
 
 **Preflight:**
 
@@ -357,13 +306,13 @@ assert_operation_authorized(Order::Cancel, order: 42)       # uses authorized?
 
 ## Explain
 
-Full preflight check — resolves context, coerces props, evaluates guards, reports settings. No side effects, `perform` never runs.
+`explain` returns the resolved inputs, authorization decisions, guard results and active layer settings. It skips `perform` but runs your policy, guard and inspection code. Treat the returned values as application data.
 
 ```ruby
 info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 ```
 
-Returns a frozen Hash:
+The report is a frozen hash. This example shows selected fields.
 
 ```ruby
 info = Order::Place.explain(product: product, customer: customer, quantity: 2)
@@ -387,34 +336,32 @@ info = Order::Place.explain(product: product, customer: customer, quantity: 2)
 # }
 ```
 
-- Invalid props (`Literal::TypeError`, `ArgumentError`) return a partial result with `info[:error]` — class-level info still available, instance-dependent sections degrade to empty/nil. Context source uses `:missing` for props without defaults. Other errors propagate normally
-- `info[:callable]` is a full preflight verdict — checks guard statuses; always `false` when props are invalid
+- Invalid props (`Literal::TypeError`, `ArgumentError`) return a partial result with `info[:error]` – class-level info still available, instance-dependent sections degrade to empty/nil. Context source uses `:missing` for props without defaults. Other errors propagate normally
+- `info[:callable]` reports guard success. `info[:executable]` also requires a declared permission setting and successful authorization.
 - Guard results include `message:` on failures and `skipped: true` when a guard was skipped via `requires:` dependency
-- Custom layers can contribute via `explain(ctx)` method — returns a hash that appears in explain output under the layer's pipeline name
-
-**Use cases:** console debugging, admin tooling, LLM agent preflight, test assertions.
+- Custom layers can contribute via `explain(ctx)` method – returns a hash that appears in explain output under the layer's pipeline name
 
 ---
 
 ## Flow Control
 
-All three halt execution immediately via non-local exit (work from `perform`, helpers, and callbacks).
+`error!` and `success!` can stop execution from helper methods as well as `perform`.
 
-**`error!(code, message = nil, details: nil)`** — halt with failure, roll back transaction, raise `Dex::Error`:
+**`error!(code, message = nil, details: nil)`** – halt with failure, roll back transaction, raise `Dex::Error`:
 
 ```ruby
 error!(:not_found, "User not found")
 error!(:validation_failed, details: { field: "email" })
 ```
 
-**`success!(value = nil, **attrs)`** — halt with success, commit transaction:
+**`success!(value = nil, **attrs)`** – halt with success, commit transaction:
 
 ```ruby
 success!(user)                      # return value early
 success!(name: "John", age: 30)    # kwargs become Hash
 ```
 
-**Dex::Error** has `code` (Symbol), `message` (String, defaults to code.to_s), `details` (any). Pattern matching:
+`Dex::Error` has a symbol `code`, a string `message` and optional `details`. Message precedence is explicit text, the nearest declared message, the current guard message, then the code as a string.
 
 ```ruby
 begin
@@ -426,8 +373,6 @@ rescue Dex::Error => e
   end
 end
 ```
-
-**Key differences:** `error!` rolls back transaction, skips `after` callbacks. `success!` commits, runs `after` callbacks.
 
 ---
 
@@ -467,16 +412,16 @@ end
 `Ok`/`Err` are available inside operations without prefix. In other contexts (controllers, POROs), use `Dex::Ok`/`Dex::Err` or `include Dex::Match`.
 
 **Deconstruct forms:**
-- Hash: `in Dex::Ok(key:)` — destructures value's keys. `in Dex::Err(code:, message:)` — named error fields.
-- Array: `in Dex::Ok[value]` — binds entire value. `in Dex::Err[error]` — binds the `Dex::Error` instance.
+- Hash: `in Dex::Ok(key:)` – destructures value's keys. `in Dex::Err(code:, message:)` – named error fields.
+- Array: `in Dex::Ok[value]` – binds entire value. `in Dex::Err[error]` – binds the `Dex::Error` instance.
 
-**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes — making unhandled errors immediately actionable. Works automatically, no opt-in needed.
+**Exhaustive matching:** `case/in` raises `NoMatchingPatternError` when no branch matches. `Ok`/`Err` include rich `inspect` showing the source class, error code, message, and all declared error codes – making unhandled errors immediately actionable. Works automatically, no opt-in needed.
 
 ---
 
 ## Rescue Mapping
 
-Map exceptions to structured `Dex::Error` codes — eliminates begin/rescue boilerplate:
+Use `rescue_from` to convert specific exceptions to named business errors.
 
 ```ruby
 class ChargeCard < Dex::Operation
@@ -524,9 +469,9 @@ end
 - **Order:** `around` wraps → `before` → `perform` → `after`
 - Each declaration takes exactly one of a Symbol, a Proc, or a block; a Symbol/Proc plus a block raises
 - `around` with proc/lambda: receives continuation arg, call `cont.call`
-- `around` return value is ignored — the operation always returns `perform`'s result. Not yielding skips `perform` (operation returns nil)
+- `around` return value is ignored – the operation always returns `perform`'s result. Not yielding skips `perform` (operation returns nil)
 - `before` calling `error!` stops everything; `after` skipped on error
-- Callbacks run **inside** the transaction — errors trigger rollback
+- Callbacks run **inside** the transaction – errors trigger rollback
 - Inheritance: parent callbacks run first, then child
 
 ---
@@ -555,7 +500,7 @@ def perform
 end
 ```
 
-Callbacks are always deferred — they run after the outermost operation boundary succeeds:
+Callbacks are always deferred – they run after the outermost operation boundary succeeds:
 
 - **Transactional operations:** deferred until the DB transaction commits.
 - **Non-transactional operations (including Mongoid-only):** queued in memory, flushed after the operation pipeline completes successfully.
@@ -572,7 +517,7 @@ Multiple blocks run in registration order.
 
 ## Runtime Metadata
 
-Attach runtime key-value pairs that travel with the execution context. Metadata is available to layers via `ctx.meta` and serialized in async job payloads:
+Use `meta` for values that a layer needs from the caller, such as a request ID.
 
 ```ruby
 op = CreateUser.new(email: "a@b.com", name: "Alice")
@@ -582,7 +527,7 @@ op.call
 
 `meta` with no arguments returns the live meta hash, so `perform` can read it (`meta[:request_id]`) and mutate it (`meta[:key] = v`). Meta persists across calls on the same instance – it is not consumed by `call`. Layers see `ctx.meta`, a frozen deep-copied snapshot taken at call start, so mutations during `perform` don't reach layers mid-flight.
 
-Metadata is distinct from props — it carries operational context (request IDs, IP addresses, feature flags) that should not be part of the operation's typed contract.
+Metadata is distinct from props – it carries operational context (request IDs, IP addresses, feature flags) that should not be part of the operation's typed contract.
 
 ---
 
@@ -612,22 +557,22 @@ ticket = CreateUser.new(email: "a@b.com", name: "Alice").async(at: 1.hour.from_n
 
 Class-level defaults: `async queue: "mailers"`. Runtime options override. `queue:` is a non-blank Symbol/String, `in:` a non-negative number of seconds or `ActiveSupport::Duration`, `at:` a `Time`/`DateTime`/`TimeWithZone`; `nil` clears a default. Invalid values and merged `in:`+`at:` conflicts raise `ArgumentError` before the class settings change.
 
-Props serialize/deserialize automatically (Date, Time, BigDecimal, Symbol, `_Ref` — all handled). Serialized props and `meta` are checked with `Dex::Wire::Strict` at enqueue: anything the queue can't carry (non-primitive objects, NaN/Infinity, non-String/Symbol keys, cycles) raises `ArgumentError` naming the path.
+Dex converts dates, times, decimals, symbols and references for the job. At enqueue, `Dex::Wire::Strict` checks the serialized props and metadata. An unsupported object, nonfinite number, invalid key or cycle raises `ArgumentError` with a path.
 
 ### Ticket
 
-`async.call` returns a `Dex::Operation::Ticket` with `record` (ticket record if `ticket_class` configured) and `job` (the enqueued job). If ActiveJob reports the enqueue as failed (`perform_later` returns false: a `before_enqueue` abort or an adapter `EnqueueError`), it raises `ActiveJob::EnqueueError` and removes the pending ticket record.
+After a successful enqueue, `async.call` returns a `Dex::Operation::Ticket` with `job` and an optional `record`. If Active Job reports failure, Dex removes the pending record and raises `ActiveJob::EnqueueError`.
 
-When `ticket_class` is configured, Dex creates a ticket record in the database and uses `TicketJob` to track execution status. Without `ticket_class`, Dex uses `DirectJob` — params are serialized directly into the job payload.
+When `ticket_class` is configured, Dex creates a ticket record in the database and uses `TicketJob` to track execution status. Without `ticket_class`, Dex uses `DirectJob` – params are serialized directly into the job payload.
 
 ```ruby
-ticket.id              # record PK (record.id — integer, UUID, etc.)
+ticket.id              # record PK (record.id – integer, UUID, etc.)
 ticket.execution_id    # the "op_..." string (record.execution_id)
 ticket.operation_name  # operation class name
-ticket.status          # "pending"/"running"/"completed"/"error"/"failed"
+ticket.status          # pending, running, completed, error, failed or denied
 ticket.recorded?       # true if ticket_class was configured
 ticket.pending?        # status predicates
-ticket.terminal?       # completed? || error? || failed?
+ticket.terminal?       # completed?, error?, failed? or denied?
 ticket.reload          # calls record.reload, returns self
 ticket.to_param        # record.to_param (Rails path helpers)
 ticket.as_json         # { "id": ..., "execution_id": ..., "name": ...,
@@ -640,17 +585,19 @@ Record-dependent methods raise `ArgumentError` when `record` is nil (direct stra
 
 ### Outcome Reconstruction
 
-`ticket.outcome` reconstructs `Ok`/`Err` from the record — same types as `.call`:
+`ticket.outcome` reads the current record without reloading it.
 
 - `completed` → `Ok(result)` with deep-symbolized keys
 - `error` → `Err(Dex::Error)` with symbolized code/details
 - `failed`/`pending`/`running` → `nil`
 
-Never raises, never reloads. Call `reload` first for fresh data.
+- `denied` raises the reconstructed `Dex::NotAuthorized`
+
+Use `reload` for fresh data. `as_json` omits exception details for failures and denials.
 
 ### wait / wait!
 
-Speculative sync — poll until terminal or timeout:
+Both wait methods poll the stored ticket and block the caller. A denied job raises `Dex::NotAuthorized`. A failed job raises `Dex::OperationFailed`.
 
 ```ruby
 # Ok/Err/nil
@@ -680,9 +627,9 @@ Options: `wait(timeout, interval: 0.2)`. Interval accepts a number or callable (
 
 `Dex::OperationFailed` (inherits `StandardError`): `operation_name`, `exception_class`, `exception_message`.
 `Dex::Timeout` (inherits `StandardError`): `timeout`, `ticket_id`, `operation_name`.
-Neither inherits `Dex::Error` — `rescue Dex::Error` never catches them.
+Neither inherits `Dex::Error` – `rescue Dex::Error` never catches them.
 
-`async.call!` raises `NoMethodError` with a prescriptive message — async returns a Ticket, use `ticket.wait!` for raw-or-raise retrieval.
+Use `ticket.wait!` to retrieve the value or raise. There is no `async.call!`.
 
 ### Ticket Model Setup
 
@@ -730,17 +677,11 @@ Dex::Trace.to_s       # => "user:42 > Order::Place(op_2nFg7K)"
 Dex.actor             # => { type: "user", id: "123" } or nil
 ```
 
-Actor frames come from the identity stack: `Dex.with_actor(principal) { ... }` installs the identity, and traces mirror it as `Frame::Actor` history. `Dex::Trace.start(trace_id: nil)` takes no actor – history mirrors authority, never the other way around, and `Trace.restore` never installs authority.
+A trace records the sequence of calls and actor frames. `Dex::Trace.initiator` and `Dex::Trace.current_actor` return historical frames. Restoring a trace in a worker doesn't install a principal. Use `Dex.with_actor` or the configured principal loader for that.
 
-`Dex.actor` returns the canonical frozen descriptor of the innermost identity, or `nil`. Use it in `perform` when you need to write actor info into domain models.
+`Dex.system("cleanup")` describes an application task. Use `Dex::Id.generate` for prefixed IDs. The timestamp gives approximate ordering within a prefix.
 
-`Dex.system(name = nil)` builds a system-actor descriptor for background jobs: `Dex.with_actor(Dex.system("payroll")) { ... }`.
-
-Tracing is always on – no opt-in needed. Async operations serialize and restore the trace automatically.
-
-IDs are generated by `Dex::Id` – a general-purpose Stripe-style ID generator. Use it for your own models: `Dex::Id.generate("ord_")`. Parse with `Dex::Id.parse(id)` to extract prefix, timestamp, and random components.
-
-`Dex::Id.scope_key(namespace, **components)` builds canonical scoped keys: `Dex::Id.scope_key("ChargeOrder", order_id: 123)` → `"ChargeOrder/order_id=123"`. Useful for idempotency keys, cache keys, or lock keys in custom layers.
+`Dex::Id.scope_key(namespace, **components)` builds a deterministic key. For example, `Dex::Id.scope_key("ChargeOrder", order_id: 123)` → `"ChargeOrder/order_id=123"`. Useful for idempotency keys, cache keys, or lock keys in custom layers.
 
 ---
 
@@ -753,7 +694,7 @@ ResultCoder.encode(result, operation_class)   # → JSON-safe value
 ResultCoder.decode(stored, operation_class)    # → reconstructed value
 ```
 
-Typed results (when `success` is declared) use the operation's type serialization. Untyped results are deep-sanitized via `Dex::Wire::Sanitizer.call` — Hash keys round-trip as strings, objects fall back to `as_json`/`to_s`. Call `Dex::Wire::Sanitizer.call(value)` directly when you need the normalizer without the ResultCoder type-coercion wrapping.
+Typed results (when `success` is declared) use the operation's type serialization. Untyped results are deep-sanitized via `Dex::Wire::Sanitizer.call` – Hash keys round-trip as strings, objects fall back to `as_json`/`to_s`. Call `Dex::Wire::Sanitizer.call(value)` directly when you need the normalizer without the ResultCoder type-coercion wrapping.
 
 ---
 
@@ -769,7 +710,7 @@ Each layer wraps execution with `call(ctx, &next_step)`. The `ctx` is a `Dex::Ex
 
 ### Custom Layers
 
-Subclass `Dex::Layer` and define `call(ctx, &next_step)`. Canonical home is `app/lib/layers/`, namespaced under `Layers::` – Zeitwerk autoloads `app/lib/` out of the box, and the `Layers::` qualifier signals "pipeline wiring":
+Implement `call(ctx, &next_step)` on a `Dex::Layer` subclass. Put application layers under `app/lib/layers/`.
 
 ```ruby
 # app/lib/layers/instrumentation.rb
@@ -799,7 +740,7 @@ Layers can optionally define a `DSL` module (class-level declarations, extended 
 
 `Dex::Layer` provides two helpers for layers that observe or replay outcomes:
 
-**`capture_outcome(next_step) { |outcome| ... }`** — runs the next step, captures the outcome, yields it to the block, then re-propagates errors/exceptions unchanged. Outcome shapes:
+**`capture_outcome(next_step) { |outcome| ... }`** – runs the next step, captures the outcome, yields it to the block, then re-propagates errors/exceptions unchanged. Outcome shapes:
 
 - `{ status: :completed, result: value }`
 - `{ status: :error, code: :symbol, message: "...", details: ... }`
@@ -819,9 +760,9 @@ module Layers
 end
 ```
 
-**`replay_outcome(record, operation_class)`** — re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
+**`replay_outcome(record, operation_class)`** – re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
 
-Copy-ready implementations of idempotency, advisory locking, and outcome recording live at https://dex.razorjack.net/operation/recipes/ – starting points to copy into `app/lib/layers/` and adapt. Position matters: advisory lock `before: :transaction`; idempotency (pre-execution claim, replays successes and business errors, never crashes) and recording `after: :trace`, outside `:result`, guards, and the transaction.
+See the [operation recipes](https://dex.razorjack.net/operation/recipes/) for advisory locking, recording and idempotency.
 
 ---
 
@@ -834,7 +775,7 @@ Dex.configure do |config|
 end
 ```
 
-All DSL methods validate arguments at declaration time — typos and wrong types raise `ArgumentError` immediately (e.g., `error "string"`, `async priority: 5`, `transaction :redis`). Only `:active_record` is a valid transaction adapter.
+Dex checks DSL arguments when the class loads. Invalid declarations raise before taking effect.
 
 ---
 
@@ -849,7 +790,7 @@ class Minitest::Test
 end
 ```
 
-Not autoloaded — stays out of production. TestLog and stubs are auto-cleared in `setup`.
+Require the helpers in your test suite. Dex clears the log and stubs between tests.
 
 ### Subject & Execution
 
@@ -885,10 +826,10 @@ assert_err(result, :fail) { |err| assert err } # yields Dex::Error
 ### Guard Assertions
 
 ```ruby
-assert_callable(post: post, user: user)                          # all guards pass
-assert_callable(PublishPost, post: post, user: user)             # explicit class
-refute_callable(:unauthorized, post: post, user: user)           # specific guard fails
-refute_callable(PublishPost, :unauthorized, post: post, user: user)
+assert_callable(Order::Cancel, order: pending_order)
+
+refute_callable(Order::Cancel, :already_shipped, order: shipped_order)
+
 ```
 
 Guard failures on the normal `call` path produce `Dex::Error`, so `assert_err` also works.
@@ -904,7 +845,7 @@ refute_enqueues_operation { do_something }
 
 ### Stubbing
 
-Replace an operation within a block. Bypasses all wrappers, not recorded in TestLog:
+Stub an operation for the duration of a block. Nested stubs restore the previous stub on exit. `Dex::TestLog` includes stubbed calls and their results.
 
 ```ruby
 stub_operation(SendWelcomeEmail, returns: "fake") do
@@ -938,7 +879,7 @@ end
 
 ### TestLog
 
-Global log of all operation calls:
+Inspect the calls recorded in the current test.
 
 ```ruby
 Dex::TestLog.calls                               # all entries
@@ -1018,7 +959,7 @@ Dex::Operation.deregister(klass) # remove from registry (useful in tests)
 Dex::Operation.clear!            # empty the registry
 ```
 
-Only named, reachable classes are included. Anonymous classes and stale objects from code reloads are excluded. Populates lazily via `inherited` — in Rails, `eager_load!` to get the full list.
+Only named, reachable classes are included. Anonymous classes and stale objects from code reloads are excluded. Populates lazily via `inherited` – in Rails, `eager_load!` to get the full list.
 
 ### Export
 
@@ -1037,7 +978,7 @@ Dex::Operation.export(format: :json_schema)    # all as JSON Schema
 
 ### LLM Tools (ruby-llm integration)
 
-Operations are exposed to LLMs through `Dex::Kiosk` – the declared, actor-aware exposure boundary – rendered by `Dex::Tool.for(kiosk)`:
+A kiosk lists operations and queries for a caller. `Dex::Tool` converts that list to RubyLLM tools.
 
 ```ruby
 class AgentKiosk < Dex::Kiosk
@@ -1051,51 +992,12 @@ Dex.with_actor(user) do
 end
 ```
 
-Operations need an authorization stance (`authorize ...` or `authorize false`) before a kiosk accepts them. Requires `gem 'ruby_llm'` in your Gemfile (lazy-loaded).
+Every operation on a kiosk must declare `authorize` checks or `authorize false`. Set visibility, arguments, serialization and public errors on the item.
 
 See `TOOL.md` for the full Kiosk + Tool reference including query items.
 
 ---
 
-## Dex::Func — Computations
+## Sharing calculations
 
-`Dex::Func` is a computation primitive. Same `prop`, `error!`, `success!`, `call`, `call!` — but with a 1-layer pipeline (Result only). No transactions, callbacks, guards, async, or tracing. Use it when a class computes a value and doesn't need the mutation machinery.
-
-```ruby
-class Shipping::Estimate < Dex::Func
-  prop :cart, Cart
-  prop :destination, String
-
-  error :embargoed_country, :oversized
-
-  def perform
-    error!(:embargoed_country) if restricted?(destination)
-    error!(:oversized) if cart.total_weight > MAX_WEIGHT
-
-    ShippingPlan.new(method: select_method, cost: calculate_cost, eta: estimate_delivery)
-  end
-end
-
-plan = Shipping::Estimate.new(cart: cart, destination: "DE").call!
-```
-
-**Tandem pattern — Func decides, Operation executes:**
-
-```ruby
-plan = Shipping::Estimate.new(
-  cart: cart, destination: address.country
-).call!
-Shipping::Arrange.new(plan: plan, order: order).call  # Operation with transaction
-```
-
-**What Func has:** `prop`/`prop?`, `error`/`error!`, `success`/`success!`, `call` (Ok/Err), `call!` (raw or raises), `context`, `description`, `contract`/`to_h`/`to_json_schema`, registry (`Dex::Func.registry`, separate from Operation).
-
-**What Func does NOT have:** `transaction`, `after_commit`, `guard`, `before`/`after`/`around`, `rescue_from`, `async`, tracing, `explain`, `use`. Calling `use` raises `NoMethodError`.
-
-Funcs typically live alongside operations in `app/operations/` (same namespace — `Shipping::Estimate` next to `Shipping::Arrange`). Execution IDs use `fn_` prefix.
-
-See `FUNC.md` for the full reference.
-
----
-
-**End of reference.**
+For a calculation used in a preview and an operation, define a `Dex::Func` and call it from both places. Functions share the prop and result APIs and skip the operation's transaction and callbacks. See `FUNC.md`.
