@@ -1,28 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
-  <title>dexkit faceted D mark</title>
-  <desc>Angular capital D built from four emerald planes joined by structural bridges.</desc>
-  <defs>
-    <path
-      id="dex-d"
-      fill-rule="evenodd"
-      d="M44 24H120L174 40L210 84L224 128L210 172L174 216L120 232H44V24ZM92 74H118L144 84L168 108L176 128L168 148L144 172L118 182H92V74Z"
-    />
-    <clipPath id="clip-d">
-      <use href="#dex-d"/>
-    </clipPath>
-  </defs>
-
-  <g clip-path="url(#clip-d)">
-    <!-- four planes -->
-    <polygon points="52,32 117,32 133,76 113,119 52,119" fill="#34d399"/>
-    <polygon points="131,32 172,46 206,92 214,125 155,125 141,76" fill="#10b981"/>
-    <polygon points="155,131 214,131 206,164 172,210 131,224 141,180" fill="#059669"/>
-    <polygon points="52,137 113,137 133,180 117,224 52,224" fill="#0d9488"/>
-
-    <!-- bridges connecting adjacent planes -->
-    <rect x="72" y="119" width="16" height="18" fill="#065f46"/>
-    <rect x="180" y="125" width="16" height="6" fill="#065f46"/>
-    <rect x="133" y="72" width="8" height="8" fill="#065f46"/>
-    <rect x="133" y="176" width="8" height="8" fill="#065f46"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="dexkit Truss">
+  <title>dexkit Truss</title>
+  <desc>Four hollow braces form a capital D with a diamond-shaped opening.</desc>
+  <g fill-rule="evenodd">
+    <path fill="#15c98c" d="
+      M37 128Q32 119 32 102V46Q32 20 58 20H124L136 42 124 59
+      C101 68 73 97 60 128Z
+      M49 84Q49 103 62 90L102 50Q115 37 96 37H63Q49 37 49 51Z"/>
+    <path fill="#04ad79" d="
+      M124 20C180 20 228 63 232 117Q232 124 228 128H200
+      C187 99 155 67 124 59Q112 56 116 44Z
+      M162 45Q140 37 155 54L197 100Q213 118 207 94Q195 60 162 45Z"/>
+    <path fill="#0ba193" d="
+      M37 128Q32 137 32 154V210Q32 236 58 236H124L136 214 124 197
+      C101 188 73 159 60 128Z
+      M49 172Q49 153 62 166L102 206Q115 219 96 219H63Q49 219 49 205Z"/>
+    <path fill="#047e72" d="
+      M124 236C180 236 228 193 232 139Q232 132 228 128H200
+      C187 157 155 189 124 197Q112 200 116 212Z
+      M162 211Q140 219 155 202L197 156Q213 138 207 162Q195 196 162 211Z"/>
   </g>
 </svg>
