@@ -48,6 +48,7 @@ The [original release notes](https://github.com/razorjack/dexkit/blob/befeb9a75c
 
 ### Fixed
 
+- **Mongoid scope injection.** `scope: Model.none` returned every record on Mongoid, because intersection read only the criteria's selector. It now returns no records, including through `with`.
 - **Query conversion.** Both parsers now handle booleans, unions, constrained types and nullable array members consistently. `from_params` drops individual invalid elements. `from_serialized` identifies the failing index. Missing required external props raise `Dex::InvalidInput` with the path. Kiosks report missing projected inputs as `invalid_params` for operations and queries.
 - **Inheritance.** Filters skip omitted props made optional by a subclass. Sort overrides preserve the direction of inherited defaults. The error catalog and kiosk `errors: :all` reflect guard and `rescue_from` overrides. An overridden guard may depend only on guards before its inherited position.
 - **References and readers.** Func, Event and Query now resolve IDs inside all supported `_Ref` wrappers. Serialization, enqueue, preflight, locking and filtering honor private and overridden readers. Only `reader: false` reads the instance variable directly. Dex leaves caller-owned strings and arrays mutable when storing declarations, annotations, kiosk metadata and actor descriptors.

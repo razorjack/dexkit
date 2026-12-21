@@ -330,6 +330,18 @@ class TestQueryMongoidBackend < Minitest::Test
     assert_equal %w[Charlie Alice Bob], query_class.call(sort: "-age").map(&:name)
   end
 
+  def test_injected_none_returns_no_records
+    query_class = build_query do
+      scope { MongoQueryUser.all }
+      prop? :role, String
+      filter :role
+    end
+
+    query = query_class.new(scope: MongoQueryUser.none)
+    assert_empty query.resolve.to_a
+    assert_empty query.with(role: "user").resolve.to_a
+  end
+
   private
 
   def seed_query_users

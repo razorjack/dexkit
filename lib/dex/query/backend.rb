@@ -129,7 +129,12 @@ module Dex
           raise ArgumentError, "Scope model mismatch: expected #{base.klass}, got #{scoped.klass}."
         end
 
-        return base.and(scoped.selector) if mongoid_scope?(base)
+        if mongoid_scope?(base)
+          # `none` lives on the criteria, not in its selector.
+          return base.none if scoped.empty_and_chainable?
+
+          return base.and(scoped.selector)
+        end
 
         primary_key = base.klass.primary_key
         if primary_key.is_a?(Array)
