@@ -772,7 +772,7 @@ end
 
 **`replay_outcome(record, operation_class)`** – re-injects a stored outcome into the pipeline. Returns the decoded result on `:completed`; raises `Dex::Error` on `:error`. Only terminal statuses; `:failed` or non-terminal raise `ArgumentError`.
 
-See the [operation recipes](https://dex.razorjack.net/operation/recipes/) for advisory locking, recording and idempotency.
+See the [operation recipes](https://dex.razorjack.net/operation/recipes/) for advisory locking, recording, idempotency and returning validation errors to a form.
 
 ---
 

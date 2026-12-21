@@ -306,7 +306,8 @@ export default defineConfig({
               { text: 'Overview', link: '/operation/recipes/' },
               { text: 'Advisory Locking', link: '/operation/recipes/advisory-lock' },
               { text: 'Idempotency', link: '/operation/recipes/idempotency' },
-              { text: 'Outcome Recording', link: '/operation/recipes/recording' }
+              { text: 'Outcome Recording', link: '/operation/recipes/recording' },
+              { text: 'Validation Errors', link: '/operation/recipes/validation-errors' }
             ]
           }
         ]
@@ -348,7 +349,8 @@ export default defineConfig({
               { text: 'Composing Queries', link: '/query/recipes/composing-queries' },
               { text: 'Full-Text Search', link: '/query/recipes/custom-full-text-search' },
               { text: 'SQL-Expression Columns', link: '/query/recipes/expression-columns' },
-              { text: 'Association Filters', link: '/query/recipes/association-filters' }
+              { text: 'Association Filters', link: '/query/recipes/association-filters' },
+              { text: 'Date Ranges', link: '/query/recipes/date-ranges' }
             ]
           }
         ]

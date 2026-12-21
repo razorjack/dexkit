@@ -4,13 +4,14 @@ description: "Dex::Operation examples add advisory locks, idempotency and outcom
 
 # Recipes
 
-These examples use [middleware](/operation/pipeline) to solve three different problems. A lock prevents overlapping calls. An idempotency key lets a later call reuse an earlier result. A recording layer keeps a history of attempts.
+Three of these examples use [middleware](/operation/pipeline). A lock prevents overlapping calls. An idempotency key lets a later call reuse an earlier result. A recording layer keeps a history of attempts. The fourth shows how an operation that saves a model hands its validation errors back to the form.
 
 ## Available recipes
 
 - [Advisory Locking](/operation/recipes/advisory-lock) – serialize concurrent calls with database advisory locks. Uses ActiveRecord and the `with_advisory_lock` gem.
 - [Idempotency](/operation/recipes/idempotency) – claim a scoped key before running and replay stored successes and business errors on repeat calls.
 - [Outcome Recording](/operation/recipes/recording) – record pipeline attempts in a database table for debugging and analytics.
+- [Validation Errors](/operation/recipes/validation-errors) – save an Active Record model and return its validation errors to the form.
 
 ## Where to put recipe code
 

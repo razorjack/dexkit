@@ -51,6 +51,7 @@ The [original release notes](https://github.com/razorjack/dexkit/blob/befeb9a75c
 
 - **Query variants and sort state.** `query.with(status: "active")` returns a copy with some props or the sort replaced, keeping the injected scope. `sort_name` and `sort_direction` split the current sort for table headers.
 - **Async retries.** Declare `retries count, wait:` on an operation to re-enqueue failed async runs on the same queue. Each retried run emits `:operation_retrying`; a ticket returns to `"pending"` until the last attempt.
+- **Recipes.** [Date ranges](https://dex.razorjack.net/query/recipes/date-ranges) filter timestamps by whole days, [composing queries](https://dex.razorjack.net/query/recipes/composing-queries#a-query-as-a-prop) nests one query in another, and [validation errors](https://dex.razorjack.net/operation/recipes/validation-errors) returns a model's errors to the form.
 
 ### Fixed
 

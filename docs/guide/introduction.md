@@ -74,7 +74,7 @@ order = Order::Place.call!(customer: 42, product: 7, quantity: 2)
 
 You can also check [guards](/operation/guards) before showing a button, [authorize the call](/operation/authorization) with Pundit or Action Policy and supply the current customer through [context](/operation/context).
 
-The [operation guide](/operation/) covers [tracing](/operation/tracing), [background jobs](/operation/async) and [customizing the pipeline](/operation/pipeline). The [recipes](/operation/recipes/) show how to add advisory locks, idempotency and outcome recording.
+The [operation guide](/operation/) covers [tracing](/operation/tracing), [background jobs](/operation/async) and [customizing the pipeline](/operation/pipeline). The [recipes](/operation/recipes/) show how to add advisory locks, idempotency and outcome recording, and how to return validation errors to a form.
 
 ### Events
 
@@ -125,7 +125,7 @@ end
 orders = Order::Query.call(q: "ACME", status: "pending", sort: "-total")
 ```
 
-The `q` filter matches either column. Use [compound sorts](/query/sorting#compound-sorts) to break ties and [`from_params`](/query/rails#from_params) to read controller parameters. The [recipes](/query/recipes/) cover composing queries and joining associated records.
+The `q` filter matches either column. Use [compound sorts](/query/sorting#compound-sorts) to break ties and [`from_params`](/query/rails#from_params) to read controller parameters. The [recipes](/query/recipes/) cover composing queries, joining associated records and filtering by date ranges.
 
 ### Forms
 

@@ -35,6 +35,17 @@ module RecipeApps
     end
   end
 
+  module DateRanges
+    class Shipment < ApplicationRecord
+    end
+  end
+
+  module ValidationErrors
+    class Employee < ApplicationRecord
+      validates :name, presence: true, length: { maximum: 12 }
+    end
+  end
+
   module ComposingQueries
     class Customer
       extend MongoidHelpers

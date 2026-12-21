@@ -119,7 +119,7 @@ For a calculation such as a shipping estimate, see [`Dex::Func`](/func/). It use
 - [Async](/operation/async) – background execution via ActiveJob
 - [Tracing](/operation/tracing) – automatic execution IDs, trace stacks, and actor tracking
 - [Middleware](/operation/pipeline) – customize the execution pipeline
-- [Recipes](/operation/recipes/) – advisory locks, idempotency and recording
+- [Recipes](/operation/recipes/) – advisory locks, idempotency, recording and validation errors
 - [Contracts](/operation/contracts) – introspect declared props, errors, and guards
 - [Explain](/operation/explain) – inspect a call without running `perform`
 - [Registry & Export](/tooling/registry) – description DSL, class registry, contract export as hash or JSON Schema
