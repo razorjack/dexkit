@@ -197,9 +197,9 @@ end
 
 ### Nil Skipping
 
-- Optional props (`prop?`) skip their filter when nil
-- `:in` / `:not_in` strategies also skip when value is nil or empty array
-- Block filters skip on nil but not on an empty collection (the block owns its logic) – guard with `next scope if value.blank?` when reading an array prop
+- Optional props (`prop?`) skip their filter when nil or an empty Array/Set (nothing selected = no constraint), including block filters
+- A required prop's empty list reaches a block filter, so `prop :ids, _Array(Integer)` with `where(id: ids)` matches nothing for `[]`
+- `:in` / `:not_in` skip an empty list for any prop
 
 ---
 
@@ -315,14 +315,15 @@ UserSearch.from_params(params, scope: current_team.users, project: current_proje
 
 1. Extracts the nested hash from `params[param_key]` (e.g., `params[:user_search]`); falls back to flat params if the nested key is absent
 2. Extracts `sort` from that hash
-3. Strips blank strings to nil for optional props (a blank field explicitly clears the value, overriding any prop default; absent params leave defaults intact)
-4. Compacts array blanks (`["admin", ""]` → `["admin"]`)
-5. Converts each value to the declared type (see Value Conversion). An invalid scalar is omitted so the prop default applies. Invalid array elements are dropped individually.
-6. Skips `_Ref` typed props (must be passed as keyword overrides)
-7. Drops invalid sort values (falls back to default)
-8. Applies keyword overrides (pinned values, passed to `new` unconverted – a wrong-typed override still raises)
-9. Raises `Dex::InvalidInput` (path `$.name`) when a required external prop is still missing; context-mapped and `_Ref` props are left to the constructor
-10. Returns a query instance
+3. Strips surrounding whitespace from strings (scalars, array elements and `sort`); a coerce hook receives the stripped value
+4. Turns blank or whitespace-only strings into nil for optional props (a blank field explicitly clears the value, overriding any prop default; absent params leave defaults intact)
+5. Compacts array blanks (`["admin", " "]` → `["admin"]`)
+6. Converts each value to the declared type (see Value Conversion). An invalid scalar is omitted so the prop default applies. Invalid array elements are dropped individually.
+7. Skips `_Ref` typed props (must be passed as keyword overrides)
+8. Drops invalid sort values (falls back to default)
+9. Applies keyword overrides (pinned values, passed to `new` unconverted – a wrong-typed override still raises)
+10. Raises `Dex::InvalidInput` (path `$.name`) when a required external prop is still missing; context-mapped and `_Ref` props are left to the constructor
+11. Returns a query instance
 
 ### Value Conversion
 

@@ -99,12 +99,17 @@ module Dex
 
       # A nil value skips the filter when the effective prop is nilable,
       # so a subclass that makes an inherited prop optional also makes
-      # the inherited filter optional.
+      # the inherited filter optional. For an optional prop, an empty Array
+      # or Set skips the filter too: a multi-select with nothing chosen
+      # means "no constraint". A required prop's empty list reaches the
+      # block, which decides what it means.
       def _apply_filters(scope)
         self.class._filter_registry.each_value do |filter_def|
           value = PropsSetup.read(self, filter_def.name)
+          optional = self.class.send(:_prop_optional?, filter_def.name)
 
-          next if value.nil? && self.class.send(:_prop_optional?, filter_def.name)
+          next if value.nil? && optional
+          next if optional && (value.is_a?(Array) || value.is_a?(Set)) && value.empty?
           next if (filter_def.strategy == :in || filter_def.strategy == :not_in) && value.respond_to?(:empty?) && value.empty?
 
           result = if filter_def.block

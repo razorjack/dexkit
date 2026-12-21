@@ -432,4 +432,48 @@ class TestQueryFromParams < Minitest::Test
     refute_kind_of Dex::InvalidInput, context_error
     Dex.with_context(tenant: "acme") { assert_equal 3, query_class.from_params({ age: "3" }).age }
   end
+
+  # --- Whitespace ---
+
+  def test_strips_surrounding_whitespace
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String
+      prop? :roles, _Array(String)
+      filter :role
+      sort :name
+    end
+
+    params = ActionController::Parameters.new(user_search: { role: "  admin ", roles: [" user", "  ", ""], sort: " name " })
+    query = query_class.from_params(params)
+
+    assert_equal ["admin", ["user"], "name"], [query.role, query.roles, query.sort]
+  end
+
+  def test_whitespace_only_value_clears_an_optional_default
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop :role, _Nilable(String), default: "admin"
+      filter :role
+    end
+
+    params = ActionController::Parameters.new(user_search: { role: "   " })
+    assert_nil query_class.from_params(params).role
+  end
+
+  def test_coerce_hook_receives_the_stripped_value
+    seen = []
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String, coerce: ->(value) { seen.push(value).last.upcase }
+    end
+
+    query_class.from_params(ActionController::Parameters.new(user_search: { role: " admin " }))
+    assert_equal ["admin"], seen
+  end
+
+  def test_from_serialized_keeps_whitespace
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String
+    end
+
+    assert_equal " admin ", query_class.from_serialized({ "role" => " admin " }).role
+  end
 end

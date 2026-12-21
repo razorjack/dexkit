@@ -170,7 +170,7 @@ module Dex
 
         sort_value = overrides.delete(:sort)&.to_s
         unless sort_value && !sort_value.empty?
-          sort_value = nested.delete(:sort)&.to_s
+          sort_value = nested.delete(:sort)&.to_s&.strip
           sort_value = nil if sort_value && sort_value.empty?
           sort_value = _fold_sort_direction(sort_value, nested)
 
@@ -187,6 +187,10 @@ module Dex
 
           raw = nested[pname]
           next if raw.nil?
+
+          # Surrounding whitespace in a form field is never meaningful, so a
+          # whitespace-only value counts as blank.
+          raw = raw.strip if raw.is_a?(String)
 
           # A blank string is an explicit "cleared field" — it overrides the
           # prop default to nil. An absent param leaves the default intact,

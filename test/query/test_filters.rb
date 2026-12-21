@@ -189,6 +189,52 @@ class TestQueryFilters < Minitest::Test
     assert_equal 3, result.count
   end
 
+  def test_block_filter_skips_an_empty_array_for_an_optional_prop
+    calls = []
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :roles, _Array(String)
+      filter(:roles) do |scope, value|
+        calls << value
+        scope.where(role: value)
+      end
+    end
+
+    assert_equal 3, query_class.call(roles: []).count
+    assert_equal 3, query_class.from_serialized({ "roles" => [] }).resolve.count
+    assert_empty calls
+    assert_equal 1, query_class.call(roles: ["admin"]).count
+    assert_equal [["admin"]], calls
+  end
+
+  def test_block_filter_receives_an_empty_array_for_a_required_prop
+    query_class = build_query(scope_model: QueryUser) do
+      prop :ids, _Array(Integer)
+      filter(:ids) { |scope, value| scope.where(id: value) }
+    end
+
+    assert_equal 0, query_class.call(ids: []).count
+    assert_equal 0, query_class.from_serialized({ "ids" => [] }).resolve.count
+  end
+
+  def test_block_filter_skips_an_empty_set
+    query_class = build_query(scope_model: QueryUser) do
+      prop? :roles, _Set(String)
+      filter(:roles) { |scope, _value| scope.none }
+    end
+
+    assert_equal 3, query_class.call(roles: Set.new).count
+    assert_equal 0, query_class.call(roles: Set["admin"]).count
+  end
+
+  def test_block_filter_receives_an_empty_string
+    query_class = build_query(scope_model: QueryUser) do
+      prop :role, String
+      filter(:role) { |scope, value| scope.where(role: value) }
+    end
+
+    assert_equal 0, query_class.call(role: "").count
+  end
+
   def test_not_in_skip_on_empty_array
     query_class = build_query(scope_model: QueryUser) do
       prop? :role, _Array(String)

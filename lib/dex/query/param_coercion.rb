@@ -75,8 +75,8 @@ module Dex
       }.freeze
 
       # Lenient conversion for from_params: Rails index-keyed array params
-      # and blank array entries are normalized, and elements that cannot
-      # be converted are dropped one by one.
+      # are normalized, array entries are stripped and blank ones dropped,
+      # and elements that cannot be converted are dropped one by one.
       def _coerce_param(name, type, raw)
         coercion = _coercion_for(name)
         inner = _without_nilable(type)
@@ -84,6 +84,7 @@ module Dex
 
         values = raw.is_a?(Hash) ? raw.values : Array(raw)
         values
+          .map { |v| v.is_a?(String) ? v.strip : v }
           .reject { |v| v.nil? || (v.is_a?(String) && v.empty?) }
           .map { |v| _convert_element(inner.type, v, coercion) }
           .reject { |v| INVALID.equal?(v) }

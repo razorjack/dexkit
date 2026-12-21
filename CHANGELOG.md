@@ -12,6 +12,8 @@ The [original release notes](https://github.com/razorjack/dexkit/blob/befeb9a75c
 - `scope: nil` and `scope: false` used to run the base query. All query entry points now reject them with `ArgumentError`. Omit `scope:` for the base query or pass `Model.none` for no rows. Dex also rejects invalid scopes at construction instead of waiting for `resolve`.
 - `from_params` now omits an invalid scalar so the prop default applies. Previously it set the prop to `nil`. Send a blank string to clear an optional field. `from_serialized` now raises `Dex::InvalidInput` for `sort: false` or a `coerce:` hook that returns `nil` for supplied data. Omit `sort` or pass `nil` for the default and return a typed value from the hook.
 - Use `_Ref(M)` alone or with `_Nilable` and at most one `_Array`. Other wrappers now raise `ArgumentError` at declaration. Some used to fail at construction. Others skipped ID conversion, authorized lookups or locks.
+- For an optional prop, every filter now skips an empty Array or Set, like `nil`. Custom blocks used to receive them. Remove `next if value.empty?` guards from optional props. A required prop's empty list still reaches the block, so declare the prop with `prop` when `[]` should match no records.
+- `from_params` now strips surrounding whitespace from strings, array elements and `sort`, and a whitespace-only value clears an optional prop like a blank one. A `coerce:` hook receives the stripped value. `from_serialized` keeps values as given.
 
 #### Events, context and declarations
 

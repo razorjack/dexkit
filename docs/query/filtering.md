@@ -91,14 +91,24 @@ prop? :status, String
 filter :status              # skipped entirely when status is nil
 ```
 
-`:in` and `:not_in` also skip empty arrays. An empty selection leaves the search unrestricted by that field. Custom blocks still receive empty collections, so you can choose whether to match all records or none.
+For an optional prop, every filter also skips an empty Array or Set. A multi-select with nothing chosen leaves the search unrestricted by that field, so the block only sees a non-empty selection.
 
 ```ruby
+prop? :tags, _Array(String)
+
 filter(:tags) do |scope, values|
-  next scope if values.blank?
   scope.where(id: Tagging.where(tag: values).select(:taggable_id))
 end
 ```
+
+A required prop's empty list reaches the block, which decides what it means. Declare the prop with `prop` when an empty list should match no records.
+
+```ruby
+prop :ids, _Array(Integer)
+filter(:ids) { |scope, ids| scope.where(id: ids) }   # [] matches nothing
+```
+
+`:in` and `:not_in` skip an empty list for any prop.
 
 ## Block filters returning nil
 

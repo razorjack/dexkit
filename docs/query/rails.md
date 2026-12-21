@@ -35,7 +35,9 @@ Omit `scope:` to use the base scope. Passing `nil` raises `ArgumentError`. See [
 
 Dex reads `params[param_key]`, falling back to flat params if the key is absent. An unknown sort falls back to the default. For filter values, the differences between a missing field, a blank field and a typo matter.
 
-- An absent field keeps its default. A blank string clears an optional field to `nil` even if it has a default.
+- Dex strips surrounding whitespace from string values, including array elements and `sort`. `" ali "` becomes `"ali"`.
+
+- An absent field keeps its default. A blank or whitespace-only string clears an optional field to `nil` even if it has a default.
 
 - If [conversion](#value-conversion) fails, Dex drops the invalid value and keeps the default. For arrays it removes blank strings and invalid elements individually.
 
@@ -78,7 +80,7 @@ Dex recognizes `desc` regardless of case. Other values leave the column ascendin
 
 ## Custom coercion
 
-For a form that expects dates such as `12/31/2020`, specify the format explicitly. Dex uses `coerce:` to parse strings for that prop.
+For a form that expects dates such as `12/31/2020`, specify the format explicitly. The hook receives the value after Dex strips its surrounding whitespace. Dex uses `coerce:` to parse strings for that prop.
 
 ```ruby
 class Order::Query < Dex::Query
