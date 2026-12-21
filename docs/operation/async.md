@@ -154,6 +154,8 @@ If Active Job reports failure, for example when `before_enqueue` aborts, `async.
 | No `ticket_class` | `DirectJob` (fire-and-forget) | `{ class_name, params }` | None |
 | `ticket_class` set | `TicketJob` (full lifecycle) | `{ class_name, record_pk }` | Status, outcome, wait/wait! |
 
+The worker runs the class named by `class_name` only if it is a `Dex::Operation` subclass. Any other constant raises `ArgumentError`, and a ticket records `"failed"`.
+
 Configure `ticket_class` to track status changes and store the result.
 
 ```

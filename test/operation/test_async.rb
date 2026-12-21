@@ -38,6 +38,17 @@ class TestOperationAsync < Minitest::Test
     assert_mock spy
   end
 
+  def test_job_rejects_a_class_that_is_not_an_operation
+    [Kernel, Object, Dex::Operation, Dex::Func].each do |constant|
+      error = assert_raises(ArgumentError) do
+        Dex::Operation::DirectJob.new.perform(class_name: constant.name, params: {})
+      end
+      assert_equal "#{constant.name} is not a Dex::Operation subclass. Async jobs run only operations, " \
+        "so check the job's class_name argument.", error.message
+    end
+    assert_empty enqueued_jobs
+  end
+
   def test_reused_proxy_enqueues_current_prop_values
     op = build_async_operation { prop :count, Integer, writer: :public }.new(name: "Test", count: 1)
     proxy = op.async

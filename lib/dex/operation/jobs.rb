@@ -31,7 +31,7 @@ module Dex
             payload = Dex::Deep.frozen_copy(
               { class_name: class_name, params: params, trace: trace, meta: meta, identity: identity }.compact
             )
-            klass = class_name.constantize
+            klass = Operation.job_operation(class_name)
             Dex::Identity.restore_worker(trace: trace, identity: identity, operation: class_name) do
               op = klass.new(**klass.send(:_coerce_serialized_hash, params))
               op.send(:_call_with, meta: meta)
@@ -59,8 +59,8 @@ module Dex
             payload = Dex::Deep.frozen_copy(
               { class_name: class_name, record_pk: record_pk, trace: trace, meta: meta, identity: identity }.compact
             )
-            klass = class_name.constantize
             record = Dex.ticket_class.find(record_pk)
+            klass = Operation.job_operation(class_name)
 
             Dex::Identity.restore_worker(trace: trace, identity: identity, operation: class_name) do
               params = klass.send(:_coerce_serialized_hash, record.params || {})
@@ -111,6 +111,8 @@ module Dex
           private
 
           def record_failure(record, error)
+            return unless record
+
             safe_update(record, status: "failed", error_code: error.class.name, error_message: error.message)
           end
 
@@ -139,6 +141,19 @@ module Dex
       else
         super
       end
+    end
+
+    # Resolves a job's class_name. Only an Operation subclass may run, so a
+    # stale or forged payload cannot instantiate an arbitrary constant. A
+    # missing constant still raises NameError, which a deploy that has not
+    # reached every worker yet can cause.
+    def self.job_operation(class_name)
+      klass = class_name.constantize
+      return klass if klass.is_a?(Class) && klass < Dex::Operation
+
+      raise ArgumentError,
+        "#{class_name} is not a Dex::Operation subclass. Async jobs run only operations, " \
+        "so check the job's class_name argument."
     end
 
     # Re-enqueues a failed async run when the operation declares `retries`

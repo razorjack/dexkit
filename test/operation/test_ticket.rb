@@ -627,6 +627,25 @@ class TestOperationTicket < Minitest::Test
     end
   end
 
+  def test_job_with_a_class_that_is_not_an_operation_fails_the_ticket
+    with_ticket_class do
+      op_class = define_operation(:TestTicketForgedClass) do
+        prop :name, String
+        def perform = nil
+      end
+      ticket = op_class.new(name: "Test").async.call
+
+      error = assert_raises(ArgumentError) do
+        Dex::Operation::TicketJob.new.perform(class_name: "Object", record_pk: ticket.record.id.to_s)
+      end
+      assert_match(/Object is not a Dex::Operation subclass/, error.message)
+
+      ticket.reload
+      assert ticket.failed?
+      assert_equal "ArgumentError", ticket.record.error_code
+    end
+  end
+
   # --- Ticketed execution identity ---
 
   def test_ticketed_execution_id_matches_ticket
