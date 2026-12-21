@@ -56,11 +56,11 @@ from it.
 
 ## Docs as Markdown
 
-Replace `.html` with `.md` for an individual page. For a section index, replace the trailing slash with `.md`.
+Add `.md` to the URL of an individual page. For a section index, replace the trailing slash with `.md`.
 
-| HTML | Markdown |
+| Page | Markdown |
 |---|---|
-| `https://dex.razorjack.net/operation/callbacks.html` | `https://dex.razorjack.net/operation/callbacks.md` |
+| `https://dex.razorjack.net/operation/callbacks` | `https://dex.razorjack.net/operation/callbacks.md` |
 | `https://dex.razorjack.net/operation/` | `https://dex.razorjack.net/operation.md` |
 
 [llms.txt](https://dex.razorjack.net/llms.txt) lists the pages and their descriptions. [llms-full.txt](https://dex.razorjack.net/llms-full.txt) contains the text of the site in one file.

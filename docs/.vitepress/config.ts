@@ -22,7 +22,7 @@ const SECTION_TITLES: Record<string, string> = {
 }
 
 const SECTION_ENTRY_PATHS: Record<string, string> = {
-  guide: '/guide/introduction.html',
+  guide: '/guide/introduction',
   operation: '/operation/',
   func: '/func/',
   form: '/form/',
@@ -30,8 +30,8 @@ const SECTION_ENTRY_PATHS: Record<string, string> = {
   event: '/event/',
   query: '/query/',
   tool: '/tool/',
-  tooling: '/tooling/registry.html',
-  utilities: '/utilities/prefixed-ids.html'
+  tooling: '/tooling/registry',
+  utilities: '/utilities/prefixed-ids'
 }
 
 function sectionFor(relativePath: string): string | null {
@@ -43,7 +43,7 @@ function pagePathFor(relativePath: string): string {
   if (!relativePath || relativePath === 'index.md') return '/'
   if (relativePath.endsWith('/index.md')) return `/${relativePath.replace(/index\.md$/, '')}`
 
-  return `/${relativePath.replace(/\.md$/, '.html')}`
+  return `/${relativePath.replace(/\.md$/, '')}`
 }
 
 function canonicalUrlFor(relativePath: string): string {
@@ -161,6 +161,7 @@ export default defineConfig({
   title: 'dexkit',
   description: SITE_DESCRIPTION,
   appearance: 'dark',
+  cleanUrls: true,
   srcExclude: ['**/AGENTS.md', '**/CLAUDE.md'],
   lastUpdated: true,
   vite: {
