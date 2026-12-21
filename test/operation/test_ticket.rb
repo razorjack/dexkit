@@ -592,12 +592,10 @@ class TestOperationTicket < Minitest::Test
 
       ticket = op_class.new(name: "Test").async.call
 
-      assert_raises(Dex::Error) do
-        Dex::Operation::TicketJob.new.perform(
-          class_name: "TestTicketRoundTripErr",
-          record_pk: ticket.record.id.to_s
-        )
-      end
+      Dex::Operation::TicketJob.new.perform(
+        class_name: "TestTicketRoundTripErr",
+        record_pk: ticket.record.id.to_s
+      )
 
       ticket.reload
       result = ticket.outcome

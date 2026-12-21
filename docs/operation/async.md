@@ -113,6 +113,34 @@ When a principal is present, Dex sends its type and ID. If the loader returns `n
 
 For a protected operation, missing loader configuration raises `ArgumentError` at enqueue. Dex checks [authorization](/operation/authorization) before enqueue and again in the worker.
 
+## Retries
+
+A business error from `error!` is the operation's answer, so the job ends there: Dex discards it instead of letting the backend retry it. A denial is discarded the same way. Any other exception propagates to the job backend.
+
+Declare `retries` for operations that talk to flaky services. Dex re-enqueues the job on the same queue after the wait.
+
+```ruby
+class Order::SyncToErp < Dex::Operation
+  retries 5, wait: ->(attempt) { 2**attempt }
+
+  prop :order, _Ref(Order)
+
+  def perform
+    Erp::Client.new.push(order)
+  end
+end
+```
+
+| `wait:` | Delay before retry number `attempt` |
+|---|---|
+| omitted | `2**(attempt - 1)` seconds |
+| a number | that many seconds |
+| a Proc | the Proc's result for `attempt` |
+
+Each retry is a new job, so the backend records the failed run as a success. Dex emits [`:operation_retrying`](/tooling/instrumentation) with the class, `execution_id`, attempt number, delay and exception for every retried run. After the last retry the exception reaches the backend, which applies its own retry policy. A stored ticket goes back to `"pending"` while a retry waits, and to `"failed"` after the last attempt.
+
+`retries` applies only to async runs. Subclasses inherit it and can declare their own.
+
 ## Enqueue notification
 
 A successful enqueue emits [`:operation_enqueued`](/tooling/instrumentation) with the class, queue, schedule and `ticketed:` flag. A stored ticket also supplies `execution_id`.
@@ -312,7 +340,7 @@ Both methods block the calling thread. Prefer polling for long jobs so a request
 
 ## Error handling
 
-The job backend handles uncaught exceptions according to its retry policy. Stored tickets distinguish three outcomes when the operation doesn't succeed.
+Business errors and denials end the job. Other exceptions follow [`retries`](#retries), then the job backend's retry policy. Stored tickets distinguish three outcomes when the operation doesn't succeed.
 
 - Business errors (`error!`) set status to `"error"` with `error_code`, `error_message`, and `error_details`
 - Unhandled exceptions set status to `"failed"` with `error_code` (exception class) and `error_message`

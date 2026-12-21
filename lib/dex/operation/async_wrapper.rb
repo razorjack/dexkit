@@ -76,6 +76,13 @@ module Dex
           AsyncWrapper.validate_merged_schedule!(settings_for(:async).merge(options), self)
           set(:async, **options)
         end
+
+        # Re-enqueues a failed async run up to count times. Business
+        # errors and denials are never retried.
+        def retries(count, **options)
+          validate_options!(options, %i[wait], :retries)
+          set(:async, retries: Dex::RetryPolicy.config(count, **options))
+        end
       end
 
       extend Dex::Concern

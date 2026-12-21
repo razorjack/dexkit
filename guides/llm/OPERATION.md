@@ -561,6 +561,14 @@ Class-level defaults: `async queue: "mailers"`. Runtime options override. `queue
 
 Dex converts dates, times, decimals, symbols and references for the job (`Symbol`, `Date`, `Time`, `DateTime`, `BigDecimal`, `_Ref`, and `_Array`/`_Nilable` of those). Every other prop type (`Hash`, bare `Array`, `_Hash`, `_Union`, ...) reaches the worker exactly as JSON parses it, so its value must already be JSON data with String keys and no Symbols. `async.call` checks each value before enqueueing and raises `ArgumentError` naming the prop and path – a bare `Array` of models or a Symbol-keyed Hash would otherwise arrive changed. It also rejects a `DateTime` in a `Date` prop, a `_Ref` record without an ID, and a value that the prop's coercion block would change when the worker runs it again (blocks must be idempotent). Times keep nanoseconds and `BigDecimal` keeps `Infinity`. `Dex::Wire::Strict` also checks the metadata.
 
+**Retries.** `error!` business errors and denials end the job: Dex discards them instead of letting the backend retry. Other exceptions propagate to the backend unless the class declares `retries count, wait:` (same DSL as event handlers; `wait:` is seconds or `->(attempt) { ... }`, default `2**(attempt - 1)`). Dex then re-enqueues on the same queue, emits `:operation_retrying` (`class:`, `execution_id:`, `attempt_number:`, `delay:`, `error:`), and raises to the backend after the last retry. A ticket returns to `pending` during a retry and becomes `failed` after the last one.
+
+```ruby
+class Order::SyncToErp < Dex::Operation
+  retries 5, wait: ->(attempt) { 2**attempt }
+end
+```
+
 ### Ticket
 
 After a successful enqueue, `async.call` returns a `Dex::Operation::Ticket` with `job` and an optional `record`. If Active Job reports failure, Dex removes the pending record and raises `ActiveJob::EnqueueError`.

@@ -10,8 +10,11 @@ module Dex
     # resolve under the fresh authority) → instantiate → execute (the
     # evaluator re-runs under current policy state).
     #
-    # Denials are discarded, never retried — instrumentation has already
-    # fired. Loader exceptions propagate raw: an outage is retryable,
+    # Denials and business errors (Dex::Error) are discarded, never
+    # retried — instrumentation has already fired, and the same input
+    # produces the same outcome. Other exceptions retry when the operation
+    # declares `retries`; once those run out, they propagate to the queue
+    # backend. Loader exceptions propagate raw: an outage is retryable,
     # a revocation is not, and the two must never blur.
     def self.const_missing(name)
       return super unless defined?(ActiveJob::Base)
@@ -22,7 +25,12 @@ module Dex
           discard_on Dex::NotAuthorized
           discard_on Dex::Authorize::ScopedRefNotFound
 
-          def perform(class_name:, params:, trace: nil, meta: nil, identity: nil)
+          def perform(class_name:, params:, trace: nil, meta: nil, identity: nil, attempt_number: 1)
+            # A frozen copy, so an attempt that mutates its inputs cannot
+            # change what the retry receives.
+            payload = Dex::Deep.frozen_copy(
+              { class_name: class_name, params: params, trace: trace, meta: meta, identity: identity }.compact
+            )
             klass = class_name.constantize
             Dex::Identity.restore_worker(trace: trace, identity: identity, operation: class_name) do
               op = klass.new(**klass.send(:_coerce_serialized_hash, params))
@@ -31,6 +39,15 @@ module Dex
           rescue Dex::Authorize::ScopedRefNotFound => e
             Operation.notify_worker_denial(class_name, e, trace, identity: identity)
             raise
+          rescue Dex::NotAuthorized
+            raise
+          rescue Dex::Error
+            # The operation's answer, not a failure of the job. Matched here
+            # rather than with discard_on, which also matches exceptions
+            # whose cause is a Dex::Error.
+            nil
+          rescue => e
+            raise e unless Operation.retry_async(self, klass, e, attempt_number, payload: payload, execution_id: nil)
           end
         end)
       when :TicketJob
@@ -38,7 +55,10 @@ module Dex
           discard_on Dex::NotAuthorized
           discard_on Dex::Authorize::ScopedRefNotFound
 
-          def perform(class_name:, record_pk:, trace: nil, meta: nil, identity: nil)
+          def perform(class_name:, record_pk:, trace: nil, meta: nil, identity: nil, attempt_number: 1)
+            payload = Dex::Deep.frozen_copy(
+              { class_name: class_name, record_pk: record_pk, trace: trace, meta: meta, identity: identity }.compact
+            )
             klass = class_name.constantize
             record = Dex.ticket_class.find(record_pk)
 
@@ -70,16 +90,29 @@ module Dex
               error_code: e.code.to_s,
               error_message: e.message,
               error_details: Dex::Wire::Sanitizer.call(e.details))
-            raise
+            nil
           rescue => e
-            safe_update(record,
-              status: "failed",
-              error_code: e.class.name,
-              error_message: e.message)
-            raise
+            begin
+              retried = Operation.retry_async(self, klass, e, attempt_number,
+                payload: payload, execution_id: record&.execution_id) do
+                # Before enqueueing, so a fast retry's own status update wins.
+                safe_update(record, status: "pending") if record
+              end
+            rescue
+              record_failure(record, e)
+              raise
+            end
+            return if retried
+
+            record_failure(record, e)
+            raise e
           end
 
           private
+
+          def record_failure(record, error)
+            safe_update(record, status: "failed", error_code: error.class.name, error_message: error.message)
+          end
 
           # Safe reconstruction data only: operation name, action, reduced
           # actor identity, target descriptor, execution/trace ids.
@@ -106,6 +139,35 @@ module Dex
       else
         super
       end
+    end
+
+    # Re-enqueues a failed async run when the operation declares `retries`
+    # and attempts remain. The block runs before the retry is enqueued.
+    # Like handler retries, each retry is a fresh job, so the queue backend
+    # records the failed run as a success; :operation_retrying, emitted once
+    # the retry is enqueued, is its only failure signal. Returns false when
+    # no retry was enqueued.
+    def self.retry_async(job, klass, error, attempt_number, payload:, execution_id:)
+      config = klass.respond_to?(:settings_for) ? klass.settings_for(:async)[:retries] : nil
+      return false unless config && attempt_number <= config[:count]
+
+      delay = Dex::RetryPolicy.delay(config, attempt_number)
+      yield if block_given?
+
+      # queue_name already carries any configured queue prefix; `set(queue:)`
+      # would add it a second time.
+      retry_job = job.class.new(**payload, attempt_number: attempt_number + 1)
+      retry_job.queue_name = job.queue_name
+      retry_job.priority = job.priority
+      return false unless retry_job.enqueue(wait: delay)
+
+      Dex::Instrumentation.notify(:operation_retrying,
+        class: klass,
+        execution_id: execution_id,
+        attempt_number: attempt_number,
+        delay: delay,
+        error: error)
+      true
     end
 
     # A scoped-ref miss in a worker is a denial, not a crash — report it

@@ -363,7 +363,11 @@ class WebhookDslTest < Minitest::Test
     assert_match(/retries count must be a positive Integer/, error.message)
 
     error = assert_raises(ArgumentError) { build_webhook { retries 3, wait: "soon" } }
-    assert_match(/wait: must be Numeric or Proc/, error.message)
+    assert_match(/wait: must be a non-negative finite number of seconds or a Proc/, error.message)
+
+    [-1, Float::INFINITY, Float::NAN].each do |wait|
+      assert_raises(ArgumentError) { build_webhook { retries 3, wait: wait } }
+    end
   end
 
   def test_retry_config_is_nil_when_the_effective_mode_is_inline

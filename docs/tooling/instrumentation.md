@@ -31,6 +31,7 @@ Subscribers run synchronously in registration order. A slow subscriber delays th
 | `:operation_started` | Before an operation or func runs | `class:`, `execution_id:`, `trace_id:`, `params:` |
 | `:operation_finished` | After an operation or func returns | `class:`, `execution_id:`, `trace_id:`, `outcome:`, `duration_ms:`, `params:` |
 | `:operation_enqueued` | After an operation is enqueued via `async` | `class:`, `execution_id:` (the ticket's id, or `nil` for fire-and-forget), `queue:`, `scheduled_in:`, `scheduled_at:`, `ticketed:`, `trace_id:` |
+| `:operation_retrying` | When an async operation run fails and its [`retries`](/operation/async#retries) schedule another attempt | `class:`, `execution_id:` (the ticket's id, or `nil` for fire-and-forget), `attempt_number:`, `delay:`, `error:` |
 | `:event_published` | After local persistence, before handlers run | `event:`, `trace_id:` |
 | `:event_received` | When an event arrives via `Dex::Event.dispatch_received` | `event:`, `origin:`, `trace_id:` |
 | `:handler_started` | Before an event handler runs | `class:`, `execution_id:`, `event_class:`, `event_id:` |
