@@ -75,7 +75,28 @@ module Dex
           return serialized_id.respond_to?(:as_json) ? serialized_id.as_json : serialized_id
         end
 
+        scalar = _serialize_scalar(type, value)
+        return scalar unless scalar.nil?
+
         value.respond_to?(:as_json) ? value.as_json : value
+      end
+
+      # Explicit forms for the classes _serialized_coercions parses back.
+      # Times keep nanoseconds (as_json keeps milliseconds) and BigDecimal
+      # keeps non-finite values (as_json turns them into nil). nil means
+      # "no explicit form", so the caller falls back to as_json.
+      def _serialize_scalar(type, value)
+        return unless type.is_a?(Class)
+
+        if type == Time || (defined?(DateTime) && type == DateTime)
+          value.iso8601(9) if value.respond_to?(:iso8601)
+        elsif defined?(Date) && type == Date
+          value.iso8601 if value.is_a?(Date)
+        elsif defined?(BigDecimal) && type == BigDecimal
+          value.to_s("F") if value.is_a?(BigDecimal)
+        elsif type == Symbol
+          value.to_s if value.is_a?(Symbol)
+        end
       end
 
       def _coerce_serialized_hash(hash)

@@ -57,16 +57,38 @@ A conflict raises `ArgumentError` when you declare the setting or call `async`. 
 
 ## Serialization
 
-Dex serializes the inputs for the job and reconstructs them in the worker. Use values Dex can encode as JSON. The following types have built-in conversions.
+Dex serializes the inputs for the job and reconstructs them in the worker. The worker rebuilds each prop from JSON, so the value `perform` receives must be the value you passed. The following types have built-in conversions.
 
 | Type | Serialized as | Deserialized back to |
 |---|---|---|
-| `String`, `Integer`, `Float`, `Boolean`, `nil` | themselves | themselves |
+| `String`, `Integer`, `Float`, `_Boolean`, `nil` | themselves | themselves |
 | `Symbol` | String | Symbol |
-| `Time`, `Date`, `DateTime` | ISO 8601 String | parsed back |
-| `BigDecimal` | String | BigDecimal |
+| `Time`, `DateTime` | ISO 8601 String with nanoseconds | parsed back |
+| `Date` | ISO 8601 date | parsed back |
+| `BigDecimal` | String, including `Infinity` | BigDecimal |
 | `_Ref(Model)` | model ID | loaded by ID, within the authorized scope if configured |
-| `Hash`, `Array` | JSON | Hash/Array with coerced values |
+| `_Array(...)`, `_Nilable(...)` of the above | JSON | each element converted back |
+
+Any other type – `Hash`, a bare `Array`, `_Hash`, `_Union` and the rest – reaches the worker exactly as JSON parses it. Its value must already be JSON data: String keys, and only Strings, numbers, booleans, `nil`, Arrays and Hashes inside.
+
+`async.call` checks every value before it enqueues and raises `ArgumentError` naming the prop and the path to the problem. It rejects:
+
+- values that JSON can't carry back unchanged, such as a bare `Array` of models (they would arrive as Hashes), a Symbol key (it would arrive as a String) or a `DateTime` in a `Date` prop
+- a `_Ref` record without an ID, which the worker couldn't load
+- a value that the prop's coercion block would change when the worker constructs the operation again – `{ |cents| cents * 100 }` turns 500 into 50000. A block that returns already-coerced input unchanged, such as `{ |email| email.strip.downcase }`, passes
+
+```ruby
+class Order::Export < Dex::Operation
+  prop :options, Hash
+end
+
+Order::Export.new(options: { format: :csv }).async.call
+# => ArgumentError: Order::Export cannot be enqueued: prop :options
+#    (Hash) holds Symbols at $.options, which come back from JSON as
+#    Strings. ...
+```
+
+Use `{ "format" => "csv" }`, or declare typed props such as `prop :format, Symbol`.
 
 ## Trace propagation
 

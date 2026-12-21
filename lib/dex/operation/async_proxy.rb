@@ -12,6 +12,7 @@ module Dex
         ensure_active_job_loaded!
         validate_named_class!
         validate_schedule_conflict!
+        validate_round_trip!
         authorize_enqueue!
         if Dex.ticket_class
           enqueue_with_ticket
@@ -185,6 +186,89 @@ module Dex
 
       def serialized_params
         validate_serializable!(@operation.props_to_h, "params")
+      end
+
+      # The worker rebuilds each prop from JSON and constructs the operation
+      # again, so a value must survive serialization, conversion back and
+      # the prop's coercion block unchanged. Checked before enqueueing.
+      def validate_round_trip!
+        @operation.class.literal_properties.each do |prop|
+          value = PropsSetup.read(@operation, prop)
+          path = "$.#{prop.name}"
+          problem = round_trip_problem(prop.type, value, path) || coercion_problem(prop, value, path)
+          next unless problem
+
+          raise ArgumentError,
+            "#{Dex.label(@operation.class)} cannot be enqueued: prop :#{prop.name} " \
+            "(#{Dex::TypeSerializer.to_string(prop.type)}) #{problem}. The worker rebuilds props " \
+            "from JSON, so async props must be String, Integer, Float, Symbol, Date, Time, DateTime, " \
+            "BigDecimal, _Boolean or _Ref(Model), _Array or _Nilable of those, or JSON data " \
+            "(String keys, no Symbols). Convert the value, or call the operation inline."
+        end
+      end
+
+      def round_trip_problem(type, value, path)
+        return if value.nil? || type.is_a?(Literal::Types::BooleanType)
+        return round_trip_problem(type.type, value, path) if type.is_a?(Literal::Types::NilableType)
+        return ref_problem(value, path) if type.is_a?(Dex::RefType)
+
+        if type.is_a?(Literal::Types::ArrayType) && value.is_a?(Array)
+          value.each_with_index do |element, index|
+            problem = round_trip_problem(type.type, element, "#{path}[#{index}]")
+            return problem if problem
+          end
+          return
+        end
+
+        # The worker converts these classes back from their JSON form. Any
+        # other type receives the JSON value as-is, so its value must
+        # already be JSON data that parses back unchanged.
+        return scalar_problem(type, value, path) if type.is_a?(Class) && op_class._serialized_coercions.key?(type)
+
+        json_problem(value, path)
+      end
+
+      def ref_problem(record, path)
+        return unless record.respond_to?(:id) && record.id.nil?
+
+        "holds a record without an ID at #{path}, so the worker cannot load it. Save the record first"
+      end
+
+      def scalar_problem(type, value, path)
+        restored = op_class.send(:_coerce_value, type, op_class.send(:_serialize_value, type, value))
+        return if restored == value
+
+        "holds a #{value.class} at #{path} that JSON cannot carry exactly (it would arrive as a different value)"
+      rescue ArgumentError, TypeError
+        "holds a #{value.class} at #{path} that the worker cannot parse back"
+      end
+
+      # A prop's coercion block runs again in the worker, on the value
+      # rebuilt from JSON. A block that is not idempotent would change it.
+      # Ref props are skipped: their coercion loads records by ID.
+      def coercion_problem(prop, value, path)
+        return if prop.coercion.nil? || value.nil? || Dex::RefType.ref?(prop.type)
+
+        serialized = op_class.send(:_serialize_value, prop.type, value)
+        restored = op_class.send(:_coerce_value, prop.type, serialized)
+        return if @operation.instance_exec(restored, &prop.coercion) == value
+
+        "has a coercion block that changes the value rebuilt at #{path}. Make the block return its input " \
+          "unchanged when it is already coerced"
+      rescue
+        "has a coercion block that fails on the value rebuilt at #{path}. Make the block accept " \
+          "already-coerced input"
+      end
+
+      def op_class = @operation.class
+
+      def json_problem(value, path)
+        return if Dex::Wire::Strict.call(value) == value
+
+        "holds Symbols at #{path}, which come back from JSON as Strings"
+      rescue Dex::Wire::UnsafeValue => e
+        reason = e.message.delete_suffix(" (at #{e.path})")
+        "holds a value JSON cannot carry at #{path}#{e.path.delete_prefix("$")}: #{reason}"
       end
 
       def serialized_meta

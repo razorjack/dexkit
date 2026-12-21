@@ -370,8 +370,149 @@ class TestOperationAsync < Minitest::Test
     op = TestNonSerOp.new(data: non_serializable_class.new)
 
     error = assert_raises(ArgumentError) { op.async.call }
-    assert_match(/TestNonSerOp cannot be enqueued: async params must be JSON-serializable/, error.message)
-    assert_match(/\(at \$\.data\)/, error.message)
+    assert_match(/TestNonSerOp cannot be enqueued: prop :data \(Object\) holds a value JSON cannot carry at \$\.data:/, error.message)
+  end
+
+  def test_async_rejects_objects_in_an_untyped_array
+    item = Struct.new(:name)
+    define_operation(:TestBareArrayOp) do
+      prop :items, Array
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestBareArrayOp.new(items: ["ok", item.new("a")]).async.call }
+    assert_match(/prop :items \(Array\) holds a value JSON cannot carry at \$\.items\[1\]:/, error.message)
+    assert_empty enqueued_jobs
+  end
+
+  def test_async_rejects_symbols_in_a_hash
+    define_operation(:TestSymbolHashOp) do
+      prop :options, Hash
+      prop :modes, _Hash(String, Symbol)
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestSymbolHashOp.new(options: { mode: "fast" }, modes: {}).async.call }
+    assert_match(/prop :options \(Hash\) holds Symbols at \$\.options, which come back from JSON as Strings/, error.message)
+
+    error = assert_raises(ArgumentError) { TestSymbolHashOp.new(options: {}, modes: { "a" => :fast }).async.call }
+    assert_match(/prop :modes .* holds Symbols at \$\.modes/, error.message)
+  end
+
+  def test_async_rejects_a_date_inside_a_hash
+    define_operation(:TestDateHashOp) do
+      prop :options, Hash
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestDateHashOp.new(options: { "on" => Date.new(2026, 1, 1) }).async.call }
+    assert_match(/holds a value JSON cannot carry at \$\.options\.on: Date values are not allowed/, error.message)
+  end
+
+  def test_async_rejects_a_symbol_in_a_union
+    define_operation(:TestSymbolUnionOp) do
+      prop :mode, _Union(Symbol, String)
+      def perform = mode
+    end
+
+    assert_raises(ArgumentError) { TestSymbolUnionOp.new(mode: :fast).async.call }
+    TestSymbolUnionOp.new(mode: "fast").async.call
+    assert_equal 1, enqueued_jobs.size
+  end
+
+  def test_async_round_trips_json_data_and_coerced_types
+    performed = []
+    op_class = define_operation(:TestRoundTripTypesOp) do
+      prop :items, Array
+      prop :options, Hash
+      prop :modes, _Array(Symbol)
+      prop :due, _Nilable(_Array(Date))
+      prop :count, _Integer(1..)
+      prop :choice, _Union(String, Integer)
+      prop :flag, _Boolean
+    end
+    op_class.define_method(:perform) { performed << [items, options, modes, due, count, choice, flag] }
+
+    perform_enqueued_jobs do
+      op_class.new(items: ["a", 1, { "b" => [nil, 2.5] }], options: { "nested" => { "on" => true } },
+        modes: %i[fast slow], due: [Date.new(2026, 1, 1)], count: 3, choice: 7, flag: false).async.call
+      op_class.new(items: [], options: {}, modes: [], due: nil, count: 1, choice: "x", flag: true).async.call
+    end
+
+    assert_equal [
+      [["a", 1, { "b" => [nil, 2.5] }], { "nested" => { "on" => true } }, %i[fast slow], [Date.new(2026, 1, 1)], 3, 7, false],
+      [[], {}, [], nil, 1, "x", true]
+    ], performed
+  end
+
+  def test_async_keeps_full_time_precision_and_non_finite_decimals
+    performed = []
+    op_class = define_operation(:TestPreciseScalarsOp) do
+      prop :at, Time
+      prop :amount, BigDecimal
+    end
+    op_class.define_method(:perform) { performed << [at, amount] }
+    at = Time.at(1_700_000_000, 123_456_789, :nsec)
+
+    perform_enqueued_jobs { op_class.new(at: at, amount: BigDecimal("Infinity")).async.call }
+
+    assert_equal [[at, BigDecimal("Infinity")]], performed
+  end
+
+  def test_async_rejects_a_date_time_in_a_date_prop
+    define_operation(:TestDateTimeAsDateOp) do
+      prop :on, Date
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestDateTimeAsDateOp.new(on: DateTime.new(2026, 1, 1, 10)).async.call }
+    assert_match(/holds a DateTime at \$\.on that JSON cannot carry exactly/, error.message)
+    TestDateTimeAsDateOp.new(on: Date.new(2026, 1, 1)).async.call
+  end
+
+  def test_async_rejects_an_unsaved_ref
+    define_operation(:TestUnsavedRefOp) do
+      prop :models, _Array(_Ref(TestModel))
+      def perform = nil
+    end
+
+    saved = TestModel.create!(name: "saved")
+    error = assert_raises(ArgumentError) do
+      TestUnsavedRefOp.new(models: [saved, TestModel.new(name: "new")]).async.call
+    end
+    assert_match(/holds a record without an ID at \$\.models\[1\]/, error.message)
+  end
+
+  def test_async_rejects_a_coercion_block_that_changes_the_rebuilt_value
+    define_operation(:TestCentsOp) do
+      prop(:cents, Integer) { |value| value * 100 }
+      prop(:email, String) { |value| value.strip.downcase }
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestCentsOp.new(cents: 5, email: "a@b.c").async.call }
+    assert_match(/prop :cents .* has a coercion block that changes the value rebuilt at \$\.cents/, error.message)
+  end
+
+  def test_async_accepts_an_idempotent_coercion_block
+    performed = []
+    op_class = define_operation(:TestDowncaseOp) do
+      prop(:email, String) { |value| value.strip.downcase }
+    end
+    op_class.define_method(:perform) { performed << email }
+
+    perform_enqueued_jobs { op_class.new(email: " A@B.C ").async.call }
+    assert_equal ["a@b.c"], performed
+  end
+
+  def test_async_rejects_a_coercion_block_that_cannot_take_its_output
+    define_operation(:TestParseDateOp) do
+      prop(:on, Date) { |value| Date.strptime(value, "%m/%d/%Y") }
+      def perform = nil
+    end
+
+    error = assert_raises(ArgumentError) { TestParseDateOp.new(on: "03/09/2026").async.call }
+    assert_match(/has a coercion block that fails on the value rebuilt at \$\.on/, error.message)
   end
 
   def test_async_raises_for_meta_the_queue_cannot_carry
