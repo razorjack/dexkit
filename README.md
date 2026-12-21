@@ -1,8 +1,8 @@
 # dexkit
 
-dexkit gives Rails service objects a common way to declare inputs, return results, and report errors. You write the business logic in `perform`. Callers use `call` to handle the result or `call!` to raise on failure.
+dexkit is an application layer for Rails. It provides base classes for operations, events, queries, forms, and webhooks. You declare inputs, results, and errors in Ruby, and dexkit checks them at runtime.
 
-You can also use the [forms, queries, events, and other classes](#choosing-a-class) independently.
+The same declarations work in controllers, background jobs, tests, JSON Schema exports, and AI tools. [Choose the classes you need](#choosing-a-class) and use each one independently.
 
 [Documentation](https://dex.razorjack.net/) · [Design philosophy](https://dex.razorjack.net/guide/philosophy) · [Changelog](CHANGELOG.md)
 

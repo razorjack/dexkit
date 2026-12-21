@@ -4,7 +4,7 @@ description: "Dex::Kiosk lists operations and queries for a caller, checks the s
 
 # Kiosk
 
-A support assistant might need to search orders and cancel one without seeing payment details. Define those two actions on a `Dex::Kiosk`. Use `manifest` to list the items visible to the current principal and `call` to run one. An HTTP controller, CLI or [RubyLLM tool](/tool/) can use the same kiosk.
+An AI agent might need to search orders and cancel one without seeing payment details. Define those two actions on a `Dex::Kiosk`. Use `manifest` to list the items visible to the current principal and `call` to run one. An HTTP controller, CLI or [RubyLLM tool](/tool/) can use the same kiosk.
 
 ## Defining a kiosk
 

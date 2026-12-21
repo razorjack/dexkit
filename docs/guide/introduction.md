@@ -1,10 +1,10 @@
 ---
-description: "An overview of dexkit's building blocks – operations, functions, events, queries, forms, webhooks and tools – and how they work together in a Rails app."
+description: "An overview of dexkit's building blocks – operations, functions, events, queries, forms, webhooks, kiosks and tools – and how they work together in a Rails app."
 ---
 
 # Introduction
 
-dexkit gives your Rails app seven base classes you can use independently. You declare inputs and results in Ruby, and dexkit checks them at runtime. Equip to gain +4 DEX.
+dexkit is an application layer for Rails. It has eight base classes for the code between your controllers and models, and you can use each one independently. You declare inputs and results in Ruby, and dexkit checks them at runtime. Equip to gain +4 DEX.
 
 - **[Dex::Operation](/operation/)** – service objects with typed props, structured errors, transactions, and async execution
 - **[Dex::Func](/func/)** – calculations with the same typed inputs and errors as operations, without transactions, callbacks or background jobs
@@ -12,9 +12,10 @@ dexkit gives your Rails app seven base classes you can use independently. You de
 - **[Dex::Query](/query/)** – declarative filters and sorts for Active Record and Mongoid scopes
 - **[Dex::Form](/form/)** – form objects with typed fields, nested forms, and Rails form builder compatibility
 - **[Dex::Webhook](/webhook/)** – verify incoming requests, detect duplicate deliveries and extract typed fields from the payload
+- **[Dex::Kiosk](/tooling/kiosk)** – choose which operations and queries a caller can see and which data they receive
 - **[Dex::Tool](/tool/)** – make the operations and queries in a kiosk available to a RubyLLM chat
 
-To give an AI agent, MCP server or public API access to your app, use [Dex::Kiosk](/tooling/kiosk) to list the operations and queries available to each caller. Operations check [authorization](/operation/authorization) when they run.
+An AI agent, an MCP server and a public API can all use the same kiosk. Operations check [authorization](/operation/authorization) when they run.
 
 The [integration guide](/tooling/integration) covers [Dex::Wire](/tooling/wire-format) for exchanging results and [Dex::Instrumentation](/tooling/instrumentation) for subscribing to notifications. Extras include a [class registry with JSON Schema export](/tooling/registry), [guides for coding agents](/tooling/llm-guides) and [prefixed IDs](/utilities/prefixed-ids).
 

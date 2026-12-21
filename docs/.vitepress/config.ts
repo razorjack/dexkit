@@ -6,7 +6,7 @@ import llmstxt from 'vitepress-plugin-llms'
 const SITE_URL = 'https://dex.razorjack.net/'
 const SITE_NAME = 'dexkit'
 const SITE_DESCRIPTION =
-  'Use dexkit to write Rails service objects, handle events and webhooks, validate forms and build queries.'
+  'dexkit is an application layer for Rails. Declare operations, events, queries, forms and webhooks as Ruby classes with typed inputs.'
 
 const SECTION_TITLES: Record<string, string> = {
   guide: 'Guide',
