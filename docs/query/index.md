@@ -63,7 +63,7 @@ prop? :salary_min, Integer           # optional integer
 
 Properties become instance methods with public readers by default.
 
-Reserved names that can't be used as props: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`, plus the ActiveModel form-binding methods `to_model`, `to_key`, `to_param`, and `to_partial_path`.
+Reserved names that can't be used as props: `scope`, `sort`, `sort_name`, `sort_direction`, `resolve`, `call`, `with`, `from_params`, `to_params`, `param_key`, plus the ActiveModel form-binding methods `to_model`, `to_key`, `to_param`, and `to_partial_path`.
 
 ## Description
 
@@ -143,6 +143,20 @@ query.name   # => "ali"
 query.sort   # => "-name"
 result = query.resolve
 ```
+
+## Deriving a query with `with`
+
+`with` returns a copy of the query with some props or the sort replaced. The injected scope and every other value carry over, so one search can produce variants for tabs, counts or links.
+
+```ruby
+query = Employee::Query.from_params(params, scope: policy_scope(Employee))
+
+query.with(status: "active").resolve
+query.with(status: nil).resolve.count
+query.with(sort: "-salary").to_params
+```
+
+Dex builds the copy from the original constructor input, so coercion blocks and defaults run once. Pass `nil` to clear a prop, or `sort: nil` to return to the default sort. Unknown keys raise `ArgumentError`, and so does `scope:` – an injected scope often carries authorization, so a copy can't replace it. Build a new query for a different scope.
 
 ## Scope injection
 

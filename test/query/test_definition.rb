@@ -272,4 +272,19 @@ class TestQueryDefinition < Minitest::Test
     assert_equal "Corrected", child.prop_descriptions[:role]
     assert_same hook, query_class._coercion_for(:role)
   end
+
+  def test_sort_param_cannot_collide_with_sort_or_a_prop
+    error = assert_raises(ArgumentError) { build_query { sort_param direction: :sort } }
+    assert_match(/sort_param direction: :sort collides with the sort param/, error.message)
+
+    query_class = build_query { prop? :direction, String }
+    error = assert_raises(ArgumentError) { query_class.sort_param direction: :direction }
+    assert_match(/collides with prop :direction/, error.message)
+    assert_nil query_class.sort_param
+
+    child = Class.new(build_query { sort_param direction: :dir })
+    error = assert_raises(ArgumentError) { child.prop? :dir, String }
+    assert_match(/prop :dir collides with `sort_param direction: :dir`/, error.message)
+    refute child.literal_properties.any? { |prop| prop.name == :dir }
+  end
 end

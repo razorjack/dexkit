@@ -341,4 +341,31 @@ class TestQuerySorting < Minitest::Test
 
     assert_equal %w[Alice Bob Charlie], query_class.call.map(&:name)
   end
+
+  # --- sort_name / sort_direction ---
+
+  def test_sort_name_and_direction
+    query_class = build_query(scope_model: QueryUser) do
+      sort :name, :age, default: "-age"
+      sort(:newest) { |scope| scope.order(created_at: :desc) }
+    end
+
+    assert_equal [:age, :desc], [query_class.new.sort_name, query_class.new.sort_direction]
+    assert_equal [:name, :asc], [query_class.new(sort: "name").sort_name, query_class.new(sort: "name").sort_direction]
+    assert_equal [:newest, :asc], [query_class.new(sort: "newest").sort_name, query_class.new(sort: "newest").sort_direction]
+  end
+
+  def test_sort_name_and_direction_are_nil_when_unsorted
+    query = build_query(scope_model: QueryUser) { sort :name }.new
+
+    assert_nil query.sort_name
+    assert_nil query.sort_direction
+  end
+
+  def test_sort_name_and_direction_are_reserved_prop_names
+    %i[sort_name sort_direction].each do |name|
+      error = assert_raises(ArgumentError) { build_query { prop name, String } }
+      assert_match(/reserved/, error.message)
+    end
+  end
 end

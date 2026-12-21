@@ -76,7 +76,17 @@ end
 # => sort "-salary"
 ```
 
-Dex recognizes `desc` regardless of case. Other values leave the column ascending. An invalid combination, such as `desc` on a one-argument custom sort, falls back to the default sort. Subclasses inherit this setting. `to_params` still writes a single value such as `"-salary"`.
+The direction param can't be named `sort` or share a prop's name. Dex recognizes `desc` regardless of case. Other values leave the column ascending. An invalid combination, such as `desc` on a one-argument custom sort, falls back to the default sort. Subclasses inherit this setting. [`to_params`](#to-params) writes the same two params back.
+
+`sort_name` and `sort_direction` give a table header what it needs to mark the active column and link to the opposite direction.
+
+```erb
+<% next_direction = @query.sort_direction == :asc ? "desc" : "asc" %>
+<%= link_to "Salary", employees_path(
+      @query.to_params.merge(sort: "salary", direction: next_direction)
+    ) %>
+<%= "▲" if @query.sort_name == :salary && @query.sort_direction == :asc %>
+```
 
 ## Custom coercion
 
@@ -128,6 +138,18 @@ Use `to_params` to keep non-nil filters and the current sort in pagination links
 ```ruby
 query = Employee::Query.new(name: "ali", sort: "-name")
 query.to_params  # => { name: "ali", sort: "-name" }
+```
+
+With a [direction param](#sort-direction-param), the sort goes out as two values that `from_params` reads back.
+
+```ruby
+query.to_params  # => { name: "ali", sort: "name", direction: "desc" }
+```
+
+To link to a variant of the current search, build it with [`with`](/query/#deriving-a-query-with-with) first.
+
+```ruby
+employees_path(@query.with(status: "active").to_params)
 ```
 
 ```erb

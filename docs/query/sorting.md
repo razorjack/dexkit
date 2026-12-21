@@ -90,6 +90,19 @@ end
 
 Each class may declare one default. A second declaration on the same class raises `ArgumentError`.
 
+## Reading the current sort
+
+`sort` returns the token, such as `"-salary"`. `sort_name` and `sort_direction` split it for sortable table headers. Both return `nil` when the query has no sort.
+
+```ruby
+query = Employee::Query.new(sort: "-salary")
+query.sort            # => "-salary"
+query.sort_name       # => :salary
+query.sort_direction  # => :desc
+```
+
+A custom sort without a direction parameter always reports `:asc`.
+
 ## Introspection
 
 ```ruby

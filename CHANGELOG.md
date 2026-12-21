@@ -15,6 +15,8 @@ The [original release notes](https://github.com/razorjack/dexkit/blob/befeb9a75c
 - Column and compound sorts used to append to an order from the `scope` block, so the requested column only broke ties. They now use `reorder` and replace it. Without a sort, the scope's order still applies. Custom sort blocks still receive the scope's order; call `reorder` in the block to replace it.
 - For an optional prop, every filter now skips an empty Array or Set, like `nil`. Custom blocks used to receive them. Remove `next if value.empty?` guards from optional props. A required prop's empty list still reaches the block, so declare the prop with `prop` when `[]` should match no records.
 - `from_params` now strips surrounding whitespace from strings, array elements and `sort`, and a whitespace-only value clears an optional prop like a blank one. A `coerce:` hook receives the stripped value. `from_serialized` keeps values as given.
+- With `sort_param direction:`, `to_params` used to write the signed token (`sort: "-email"`). It now writes `sort: "email", direction: "desc"`, the form `from_params` reads. A direction param named `sort` or after a prop now raises `ArgumentError`; previously one value overwrote the other.
+- `with`, `sort_name` and `sort_direction` are now reserved query prop names. Rename props that use them.
 
 #### Events, context and declarations
 
@@ -41,6 +43,8 @@ The [original release notes](https://github.com/razorjack/dexkit/blob/befeb9a75c
 - **Duplicates and recovery.** Declare a delivery key with `dedup` or opt out with `dedup false`. Active Record and Mongoid stores use renewable leases and rotating tokens. Concurrent deliveries get 503 with `Retry-After`. A stale worker cannot overwrite another worker's result. Schedule `dex:webhooks:recover` for expired leases and due retries, and `dex:webhooks:prune` for retention.
 - **Background jobs.** `mode :async` returns 202 only after storing the claim and snapshot together and confirming enqueue. Workers revalidate the payload against the current class, restore the trace and rebuild the default actor from `source`. Custom actors need `principal_loader`. Configure `queue` and `retries` per webhook.
 - **Testing and inspection.** [Delivery helpers](https://dex.razorjack.net/webhook/testing) support raw fixtures, verification, receipt assertions and an in-memory store. [Export](https://dex.razorjack.net/webhook/contracts) concrete webhooks and payload paths with `dex:export SECTION=webhooks`. [Notifications](https://dex.razorjack.net/tooling/instrumentation) cover receipt, completion, failure, retries, lease takeovers, recovery and pruning.
+
+- **Query variants and sort state.** `query.with(status: "active")` returns a copy with some props or the sort replaced, keeping the injected scope. `sort_name` and `sort_direction` split the current sort for table headers.
 
 ### Fixed
 

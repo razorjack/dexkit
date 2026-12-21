@@ -476,4 +476,42 @@ class TestQueryFromParams < Minitest::Test
 
     assert_equal " admin ", query_class.from_serialized({ "role" => " admin " }).role
   end
+
+  # --- to_params with sort_param ---
+
+  def test_to_params_writes_name_and_direction_with_sort_param
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String
+      sort_param direction: :dir
+      sort :name, :age, default: "-age"
+    end
+
+    assert_equal({ sort: "age", dir: "desc" }, query_class.new.to_params)
+    assert_equal({ role: "user", sort: "name", dir: "asc" }, query_class.new(role: "user", sort: "name").to_params)
+  end
+
+  def test_to_params_round_trips_through_from_params_with_sort_param
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      prop? :role, String
+      sort_param direction: :direction
+      sort :name, :age
+    end
+
+    query = query_class.new(role: "user", sort: "-name")
+    params = ActionController::Parameters.new(user_search: query.to_params)
+
+    assert_equal query.to_params, query_class.from_params(params).to_params
+    assert_equal "-name", query_class.from_params(params).sort
+  end
+
+  def test_to_params_sort_values_are_frozen_with_sort_param
+    query_class = define_query(:UserSearch, scope_model: QueryUser) do
+      sort_param direction: :direction
+      sort :name, default: "name"
+    end
+
+    params = query_class.new.to_params
+    assert params[:sort].frozen?
+    assert params[:direction].frozen?
+  end
 end

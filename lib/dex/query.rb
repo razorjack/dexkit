@@ -14,7 +14,7 @@ module Dex
     # form binding — a prop with one of those names would silently break
     # form_with and URL generation.
     RESERVED_PROP_NAMES = %i[
-      scope sort resolve call from_params to_params param_key
+      scope sort sort_name sort_direction resolve call with from_params to_params param_key
       to_model to_key to_param to_partial_path
     ].to_set.freeze
 
@@ -47,6 +47,11 @@ module Dex
       # prop. The hook is recorded only after the prop itself is accepted.
       def prop(name, type, kind = :keyword, coerce: nil, **options, &block)
         _validate_coercion!(name, coerce)
+        if (name.is_a?(Symbol) || name.is_a?(String)) && name.to_sym == sort_param
+          raise ArgumentError,
+            "#{Dex.label(self)} prop :#{name} collides with `sort_param direction: :#{name}`. " \
+            "Rename the prop or the direction param."
+        end
         result = super(name, type, kind, **options, &block)
         _register_coercion(name, coerce)
         result
@@ -66,6 +71,12 @@ module Dex
             raise ArgumentError, "sort_param direction: must be a Symbol or String, got #{direction.inspect}."
           end
           raise ArgumentError, "sort_param direction: must not be blank." if direction.to_s.strip.empty?
+
+          if direction.to_sym == :sort || literal_properties.any? { |prop| prop.name == direction.to_sym }
+            raise ArgumentError,
+              "#{Dex.label(self)} sort_param direction: :#{direction} collides with " \
+              "#{(direction.to_sym == :sort) ? "the sort param" : "prop :#{direction}"}. Choose another name."
+          end
 
           @_sort_direction_param = direction.to_sym
         end
@@ -88,7 +99,7 @@ module Dex
         Sorting.validate!(self, sort_str) if sort_str
 
         instance = super(**kwargs)
-        instance.send(:_init_query_state, scope, sort_str)
+        instance.send(:_init_query_state, scope, sort_str, Dex::Deep.frozen_copy(kwargs))
         instance
       end
 
@@ -314,6 +325,44 @@ module Dex
       _current_sort
     end
 
+    # The current sort without its direction prefix, nil when unsorted.
+    def sort_name
+      sort_value = _current_sort
+      sort_value && Query::Sorting.parse(sort_value).first
+    end
+
+    # :asc or :desc for the current sort, nil when unsorted.
+    def sort_direction
+      sort_value = _current_sort
+      return unless sort_value
+
+      Query::Sorting.parse(sort_value).last ? :desc : :asc
+    end
+
+    # A copy of this query with some props or the sort replaced. The
+    # injected scope carries over and cannot be replaced: it often holds
+    # authority, so a copy must not widen it.
+    def with(**changes)
+      klass = self.class
+      if changes.key?(:scope)
+        raise ArgumentError,
+          "#{Dex.label(klass)}#with cannot replace the injected scope. Build a new query " \
+          "with #{Dex.label(klass)}.new(scope: ...) instead."
+      end
+
+      names = klass.literal_properties.map(&:name)
+      unknown = changes.keys - names - [:sort]
+      unless unknown.empty?
+        raise ArgumentError,
+          "#{Dex.label(klass)}#with received unknown key(s) #{unknown.map(&:inspect).join(", ")}. " \
+          "Valid keys: #{(names + [:sort]).map(&:inspect).join(", ")}."
+      end
+
+      # Rebuilt from the original input, so coercion blocks and defaults
+      # apply once, as they did for this query.
+      klass.new(scope: @_injected_scope || NO_SCOPE, sort: @_sort_value, **@_input, **changes)
+    end
+
     def to_params
       result = {}
 
@@ -326,9 +375,7 @@ module Dex
         result[prop.name] = value unless value.nil?
       end
 
-      s = _current_sort
-      result[:sort] = s if s
-
+      _write_sort_params(result)
       result
     end
 
@@ -341,13 +388,28 @@ module Dex
     # Called by Query.new — scope: and sort: live outside the Literal-built
     # initializer because they are call options, not props. The scope
     # arrives validated and normalized, or nil when none was injected.
-    def _init_query_state(injected_scope, sort_value)
+    def _init_query_state(injected_scope, sort_value, input)
       @_injected_scope = injected_scope
       @_sort_value = sort_value
+      @_input = input
     end
 
     def _current_sort
       @_sort_value || self.class._sort_default
+    end
+
+    # With a declared direction param, the sort goes out the way
+    # from_params reads it: a bare name plus "asc" or "desc".
+    def _write_sort_params(result)
+      return unless _current_sort
+
+      direction_param = self.class.sort_param
+      if direction_param
+        result[:sort] = sort_name.name
+        result[direction_param] = sort_direction.name
+      else
+        result[:sort] = _current_sort
+      end
     end
 
     def _evaluate_scope

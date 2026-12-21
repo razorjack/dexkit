@@ -91,7 +91,7 @@ prop? :roles,   _Array(String)       # optional array
 prop? :age_min, Integer              # optional integer
 ```
 
-Reserved prop names: `scope`, `sort`, `resolve`, `call`, `from_params`, `to_params`, `param_key`, `to_model`, `to_key`, `to_param`, `to_partial_path`.
+Reserved prop names: `scope`, `sort`, `sort_name`, `sort_direction`, `resolve`, `call`, `with`, `from_params`, `to_params`, `param_key`, `to_model`, `to_key`, `to_param`, `to_partial_path`.
 
 `reader: :private` props work with filters and `to_params` (Dex reads them through the reader, honoring an override; `reader: false` reads the instance variable).
 
@@ -221,6 +221,8 @@ UserSearch.call(sort: "-created_at") # DESC
 
 Column and compound sorts use `reorder`, so they replace any order from the `scope` block. Without a sort, the scope's order stays. Custom sort blocks receive the scope with its order intact.
 
+`query.sort_name` (`:created_at`) and `query.sort_direction` (`:asc`/`:desc`) split the current sort for table headers; both are `nil` when unsorted. A one-argument custom sort reports `:asc`.
+
 ### Compound Sorts (tiebreakers)
 
 `then:` adds tiebreak columns that travel with the primary sort and inherit its direction. The `-` prefix flips the whole group:
@@ -301,6 +303,17 @@ query.sort    # => "-name"
 result = query.resolve
 ```
 
+### `with`
+
+Returns a copy with some props or the sort replaced. The injected scope and the other values carry over.
+
+```ruby
+query.with(status: "active").resolve
+query.with(status: nil, sort: "-created_at").to_params
+```
+
+`nil` clears a prop, `sort: nil` returns to the default. The copy is built from the original constructor input, so coercion blocks and defaults apply once. Unknown keys raise `ArgumentError`. `scope:` raises too – the injected scope may carry authorization, so build a new query instead.
+
 ---
 
 ## Rails search forms with `from_params`
@@ -354,7 +367,7 @@ end
 # ?user_search[sort]=email&user_search[direction]=desc => sort "-email"
 ```
 
-`desc` selects descending order regardless of case. Other values leave it ascending. An invalid combination falls back to the default. `to_params` still emits a single sort name with its direction.
+`desc` selects descending order regardless of case. Other values leave it ascending. An invalid combination falls back to the default. With `sort_param`, `to_params` writes the same two params back: `{ sort: "email", direction: "desc" }`. The direction param can't be named `sort` or share a prop's name; either declaration order raises `ArgumentError`.
 
 ### Custom Coercion
 
@@ -435,6 +448,8 @@ Returns a hash of non-nil prop values + current sort. `_Ref` props are skipped (
 ```ruby
 query = UserSearch.new(name: "ali", sort: "-name")
 query.to_params  # => { name: "ali", sort: "-name" }
+# with sort_param direction: :direction
+query.to_params  # => { name: "ali", sort: "name", direction: "desc" }
 ```
 
 ### `persisted?`
