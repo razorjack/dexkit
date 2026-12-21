@@ -311,4 +311,34 @@ class TestQuerySorting < Minitest::Test
     assert query_class._sort_registry[:name].tiebreak.frozen?
     assert query_class._sort_registry[:age].tiebreak.frozen?
   end
+
+  # --- Scope order ---
+
+  def test_column_sort_replaces_scope_order
+    query_class = build_query do
+      scope { QueryUser.order(:name) }
+      sort :age, :status, default: "-age"
+    end
+
+    assert_equal %w[Charlie Alice Bob], query_class.call.map(&:name)
+    assert_equal %w[Bob Alice Charlie], query_class.call(sort: "age").map(&:name)
+  end
+
+  def test_tiebreak_sort_replaces_scope_order
+    query_class = build_query do
+      scope { QueryUser.order(:name) }
+      sort :status, then: :age
+    end
+
+    assert_equal %w[Alice Charlie Bob], query_class.call(sort: "status").map(&:name)
+  end
+
+  def test_scope_order_applies_without_a_sort
+    query_class = build_query do
+      scope { QueryUser.order(:name) }
+      sort :age
+    end
+
+    assert_equal %w[Alice Bob Charlie], query_class.call.map(&:name)
+  end
 end

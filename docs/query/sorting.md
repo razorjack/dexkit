@@ -19,6 +19,16 @@ Employee::Query.call(sort: "name")          # ORDER BY name ASC
 Employee::Query.call(sort: "-created_at")   # ORDER BY created_at DESC
 ```
 
+A column sort replaces any order the `scope` block applies, so the requested column always comes first. Without a sort, the scope's order stays.
+
+```ruby
+scope { Employee.order(:name) }
+sort :salary
+
+Employee::Query.call                   # ORDER BY name
+Employee::Query.call(sort: "-salary")  # ORDER BY salary DESC
+```
+
 ## Compound sorts
 
 Use `then:` to order records that share a value, for example employees with the same last name.
@@ -46,6 +56,8 @@ sort(:relevance) { |scope| scope.order(Arel.sql("LENGTH(name)")) }
 ```
 
 Like filter blocks, sort blocks run in instance context, so props are accessible inside them.
+
+A custom sort receives the scope with its order intact. Use `reorder` in the block to replace it.
 
 A one-argument block defines a fixed order. Passing `sort: "-relevance"` to `call` raises `ArgumentError`. To support both directions, give the block a second parameter. Dex passes `true` for descending order.
 

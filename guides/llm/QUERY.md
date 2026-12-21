@@ -219,6 +219,8 @@ UserSearch.call(sort: "name")        # ASC
 UserSearch.call(sort: "-created_at") # DESC
 ```
 
+Column and compound sorts use `reorder`, so they replace any order from the `scope` block. Without a sort, the scope's order stays. Custom sort blocks receive the scope with its order intact.
+
 ### Compound Sorts (tiebreakers)
 
 `then:` adds tiebreak columns that travel with the primary sort and inherit its direction. The `-` prefix flips the whole group:

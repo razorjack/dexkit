@@ -320,6 +320,16 @@ class TestQueryMongoidBackend < Minitest::Test
     assert_equal %w[Charlie Alice Bob], query_class.call(sort: "-by_age").map(&:name)
   end
 
+  def test_column_sort_replaces_scope_order
+    query_class = build_query do
+      scope { MongoQueryUser.order_by(name: :asc) }
+      sort :age, then: :name
+    end
+
+    assert_equal %w[Alice Bob Charlie], query_class.call.map(&:name)
+    assert_equal %w[Charlie Alice Bob], query_class.call(sort: "-age").map(&:name)
+  end
+
   private
 
   def seed_query_users

@@ -233,10 +233,12 @@ module Dex
             instance_exec(scope, &sort_def.block)
           end
         else
+          # The requested sort replaces any order the scope block applied.
+          # Appending to it would leave the requested column as a tiebreak.
           dir = desc ? :desc : :asc
           order = { bare => dir }
           sort_def.tiebreak.each { |col| order[col] = dir }
-          scope.order(order)
+          scope.reorder(order)
         end
       end
     end
