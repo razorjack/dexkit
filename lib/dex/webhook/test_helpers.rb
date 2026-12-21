@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../test_subject"
+
 module Dex
   class Webhook
     # Test helpers for webhook classes.
@@ -26,20 +28,9 @@ module Dex
       FixtureRequest = Data.define(:body, :headers, :method, :url, :content_type)
 
       module ClassMethods
-        def testing(webhook_class)
-          unless webhook_class.is_a?(Class) && webhook_class < Dex::Webhook
-            raise ArgumentError,
-              "testing expects a Dex::Webhook subclass, got #{webhook_class.inspect}."
-          end
+        include Dex::TestSubject
 
-          @_dex_webhook_subject = webhook_class
-        end
-
-        def _dex_webhook_subject
-          return @_dex_webhook_subject if defined?(@_dex_webhook_subject) && @_dex_webhook_subject
-
-          superclass.respond_to?(:_dex_webhook_subject) ? superclass._dex_webhook_subject : nil
-        end
+        def _dex_test_subject_bases = super | [Dex::Webhook]
       end
 
       # Runs the real flow, verification included.
@@ -86,7 +77,7 @@ module Dex
       private
 
       def _dex_webhook_owner(explicit)
-        subject = explicit || self.class._dex_webhook_subject
+        subject = explicit || self.class._dex_test_subject(Dex::Webhook)
         unless subject
           raise ArgumentError,
             "No webhook class to deliver to. Declare `testing MyWebhook` in the test class " \

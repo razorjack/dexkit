@@ -41,7 +41,7 @@ class WebhookTestHelpersTest < Minitest::Test
     assert_handled receipt
     assert_equal ChargeSucceeded, receipt.webhook_class
   ensure
-    self.class.instance_variable_set(:@_dex_webhook_subject, nil)
+    self.class.remove_instance_variable(:@_dex_test_subjects)
   end
 
   def test_deliver_verified_still_runs_extraction

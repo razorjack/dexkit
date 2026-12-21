@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../test_log"
+require_relative "../test_subject"
 
 module Dex
   class Operation
@@ -174,21 +175,15 @@ module Dex
       end
 
       module ClassMethods
-        def testing(klass)
-          @_dex_test_subject = klass
-        end
+        include Dex::TestSubject
 
-        def _dex_test_subject
-          return @_dex_test_subject if defined?(@_dex_test_subject) && @_dex_test_subject
-
-          superclass._dex_test_subject if superclass.respond_to?(:_dex_test_subject)
-        end
+        def _dex_test_subject_bases = super | [Dex::Operation]
       end
 
       private
 
       def _dex_test_subject
-        self.class._dex_test_subject
+        self.class._dex_test_subject(Dex::Operation)
       end
     end
   end

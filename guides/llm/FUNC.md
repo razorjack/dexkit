@@ -352,7 +352,7 @@ class Minitest::Test
 end
 ```
 
-Or use `Dex::TestHelpers` which includes Operation, Event, and Func helpers.
+Or use `Dex::TestHelpers`, which includes the Operation, Event, Func and Webhook helpers. `testing` accepts an operation, func or webhook class and keeps one subject of each kind.
 
 ### Test Helpers
 

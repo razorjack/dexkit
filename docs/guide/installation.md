@@ -230,6 +230,8 @@ class Minitest::Test
 end
 ```
 
+`testing` then accepts an operation, function or webhook class. A test class can set one default of each kind.
+
 ## AI coding agents
 
 On `master`, `bin/rails dex:guides` prints the locations of the bundled guides. In 0.14.0 it writes files into your application. For the listing task, put the following block in your root `AGENTS.md` or `CLAUDE.md` and remove patterns your app doesn't use.

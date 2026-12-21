@@ -55,11 +55,10 @@ class TestFuncExecution < Minitest::Test
     assert result.ok?
     assert_equal "default", result.value
   ensure
-    self.class.testing(nil)
+    self.class.remove_instance_variable(:@_dex_test_subjects)
   end
 
   def test_call_func_without_subject_raises
-    self.class.instance_variable_set(:@_dex_func_test_subject, nil)
     err = assert_raises(ArgumentError) { call_func }
     assert_match(/No func class specified/, err.message)
   end
