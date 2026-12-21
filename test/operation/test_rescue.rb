@@ -86,12 +86,34 @@ class TestOperationRescue < Minitest::Test
 
   def test_dex_error_passes_through_untouched
     op = build_operation do
+      error :my_error
       rescue_from RuntimeError, as: :runtime_failure
       def perform = error!(:my_error, "explicit failure")
     end
     err = assert_raises(Dex::Error) { op.new.call! }
     assert_equal :my_error, err.code
     assert_equal "explicit failure", err.message
+  end
+
+  def test_rescue_from_code_enables_code_checks
+    undeclared = build_operation do
+      rescue_from RuntimeError, as: :runtime_failure
+      def perform = error!(:other)
+    end
+    error = assert_raises(ArgumentError) { undeclared.call }
+    assert_match(/undeclared code :other. Declared codes: \[:runtime_failure\]/, error.message)
+
+    rescue_code = build_operation do
+      rescue_from RuntimeError, as: :runtime_failure
+      def perform = error!(:runtime_failure)
+    end
+    assert_equal :runtime_failure, rescue_code.call.code
+
+    raised = build_operation do
+      rescue_from RuntimeError, as: :runtime_failure
+      def perform = raise Dex::Error.new(:other)
+    end
+    assert_raises(ArgumentError) { raised.call }
   end
 
   def test_unhandled_exception_propagates

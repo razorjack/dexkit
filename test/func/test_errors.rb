@@ -118,4 +118,18 @@ class TestFuncErrors < Minitest::Test
     message_only = assert_raises(ArgumentError) { build_func { error "Just a message" } }
     assert_match(/requires at least one Symbol code/, message_only.message)
   end
+
+  def test_nested_error_with_an_undeclared_code_raises
+    inner = build_func do
+      error :missing
+      def perform = error!(:missing)
+    end
+    outer = build_func do
+      error :invalid
+      define_method(:perform) { inner.call! }
+    end
+
+    error = assert_raises(ArgumentError) { outer.call }
+    assert_match(/let Dex::Error :missing escape from perform/, error.message)
+  end
 end

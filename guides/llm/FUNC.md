@@ -96,7 +96,7 @@ Outside the class body (e.g., in tests), use `Dex::RefType.new(Model)` instead o
 error :embargoed_country, :oversized
 ```
 
-Without `error` declaration, any code is accepted. Error codes inherit from parent class.
+Without `error` declaration, any code is accepted. Error codes inherit from parent class. With declared codes, a `Dex::Error` escaping `perform` from a nested `call!` or a `raise` must also use a declared code; otherwise `call` and `call!` raise `ArgumentError`.
 
 ### Raising errors
 

@@ -146,6 +146,8 @@ error :not_found, "No such order"   # optional default message
 
 A trailing String supplies the default message for exactly one code. `error :a, :b, "msg"` raises. Codes and messages are inherited. Guards declare their codes automatically. With no declared codes, `error!` accepts any Symbol.
 
+The same check applies to a `Dex::Error` that escapes `perform` another way (a nested `call!`, a direct `raise`): with declared codes, an undeclared escaping code raises `ArgumentError` from both `call` and `call!` instead of becoming an `Err`. `rescue_from` codes count as declared. Declare the inner code, or `rescue Dex::Error` and call `error!` with your own.
+
 - `error!(code)` uses the explicit call-site message, then the nearest `error code, "msg"`, then the effective guard's message, then `code.to_s`.
 - A failing guard uses its own message, then the declared message, then the code in `callable`, `explain` and `call`. A replacement guard without a message discards the parent guard's text.
 - `rescue_from message:` applies only to converted exceptions and defaults to the exception's message.

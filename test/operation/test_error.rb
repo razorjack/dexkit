@@ -259,4 +259,92 @@ class TestOperationError < Minitest::Test
     assert_equal [:other], op.contract.errors
     assert_equal "try later", catalog_message(op, :unavailable)
   end
+
+  # --- Dex::Error escaping from perform ---
+
+  def nested_sold_out
+    build_operation do
+      error :sold_out
+      def perform = error!(:sold_out, "Sold out")
+    end
+  end
+
+  def test_nested_error_with_a_declared_code_propagates
+    inner = nested_sold_out
+    outer = build_operation do
+      error :sold_out
+      define_method(:perform) { inner.call! }
+    end
+
+    result = outer.call
+    assert_equal [:sold_out, "Sold out"], [result.code, result.message]
+  end
+
+  def test_nested_error_with_an_undeclared_code_raises
+    inner = nested_sold_out
+    outer = define_operation(:TestOuterCheckout) do
+      error :payment_declined
+      define_method(:perform) { inner.call! }
+    end
+
+    error = assert_raises(ArgumentError) { outer.call }
+    assert_match(/TestOuterCheckout let Dex::Error :sold_out escape from perform/, error.message)
+    assert_match(/declares only \[:payment_declined\]/, error.message)
+    assert_match(/Declare it with `error :sold_out`/, error.message)
+    assert_instance_of Dex::Error, error.cause
+    assert_raises(ArgumentError) { outer.call! }
+  end
+
+  def test_raised_dex_error_with_an_undeclared_code_raises
+    outer = build_operation do
+      error :payment_declined
+      def perform = raise Dex::Error.new(:sold_out)
+    end
+
+    assert_raises(ArgumentError) { outer.call }
+  end
+
+  def test_nested_error_passes_through_without_declarations
+    inner = nested_sold_out
+    outer = build_operation { define_method(:perform) { inner.call! } }
+
+    assert_equal :sold_out, outer.call.code
+  end
+
+  def test_rescue_from_code_counts_as_declared
+    outer = build_operation do
+      error :payment_declined
+      rescue_from IOError, as: :unavailable
+      def perform = raise IOError, "down"
+    end
+
+    assert_equal :unavailable, outer.call.code
+  end
+
+  def test_guard_code_counts_as_declared
+    inner = build_operation do
+      error :closed
+      def perform = error!(:closed)
+    end
+    outer = build_operation do
+      guard(:closed) { false }
+      define_method(:perform) { inner.call! }
+    end
+
+    assert_equal :closed, outer.call.code
+  end
+
+  def test_rescued_nested_error_can_be_translated
+    inner = nested_sold_out
+    outer = build_operation do
+      error :unavailable
+      define_method(:perform) do
+        inner.call!
+      rescue Dex::Error
+        error!(:unavailable)
+      end
+    end
+
+    assert_equal :unavailable, outer.call.code
+  end
 end

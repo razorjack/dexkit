@@ -119,6 +119,8 @@ class Leave::Balance < Dex::Func
 end
 ```
 
+Once a func declares errors, a `Dex::Error` from a nested `call!` must use a declared code too. An undeclared one raises `ArgumentError`, the same as `error!` with an undeclared code. See [errors from nested operations](/operation/errors#errors-from-nested-operations).
+
 Use `success!` to return a value early.
 
 ```ruby

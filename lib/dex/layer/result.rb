@@ -11,6 +11,13 @@ module Dex
         inherited_list(klass, :@_error_definitions).map { |entry| entry[:code] }.uniq
       end
 
+      # Every code the class may produce: `error` declarations, guards and
+      # rescue_from handlers. Once any exist, error! and a Dex::Error
+      # escaping perform must use one of them.
+      def self.allowed_codes(klass)
+        (declared_errors(klass) + Rescue.handlers(klass).map { |handler| handler[:code] }).uniq
+      end
+
       # The default message for a code, shared by error! and the catalog:
       # the nearest `error code, "message"` declaration, then the effective
       # guard's message. nil when neither gives one. A subclass guard that
@@ -104,11 +111,11 @@ module Dex
               "Error codes must be Symbols, e.g. error!(:not_found)."
           end
 
-          declared = Result.declared_errors(self.class)
-          if declared.any? && !declared.include?(code)
+          allowed = Result.allowed_codes(self.class)
+          if allowed.any? && !allowed.include?(code)
             raise ArgumentError,
               "#{Dex.label(self.class)} called error! with undeclared code #{code.inspect}. " \
-              "Declared codes: #{declared.inspect}. Declare it with `error #{code.inspect}` " \
+              "Declared codes: #{allowed.inspect}. Declare it with `error #{code.inspect}` " \
               "or use a declared code."
           end
 
@@ -132,7 +139,12 @@ module Dex
       end
 
       def call(ctx, &next_step)
-        interceptor = Dex::HaltInterceptor.new { next_step.call }
+        interceptor = Dex::HaltInterceptor.new do
+          next_step.call
+        rescue Dex::Error => e
+          validate_escaping_error!(ctx, e)
+          raise
+        end
         if interceptor.error?
           h = interceptor.halt
           raise Dex::Error.new(h.error_code, h.error_message, details: h.error_details)
@@ -142,6 +154,20 @@ module Dex
       end
 
       private
+
+      # error! checks its code against the allowed codes, but a Dex::Error
+      # raised below this layer (a nested call!, a raise in perform) skips
+      # that check.
+      def validate_escaping_error!(ctx, error)
+        klass = ctx.operation.class
+        allowed = Result.allowed_codes(klass)
+        return if allowed.empty? || allowed.include?(error.code)
+
+        raise ArgumentError,
+          "#{Dex.label(klass)} let Dex::Error #{error.code.inspect} escape from perform (a nested " \
+          "call! or a raised Dex::Error), but declares only #{allowed.inspect}. Declare it with " \
+          "`error #{error.code.inspect}`, or rescue it and call error! with a declared code."
+      end
 
       def validate_success_type!(ctx, value)
         success_type = Result.success_type(ctx.operation.class)

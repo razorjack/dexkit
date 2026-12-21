@@ -97,6 +97,37 @@ end
 
 Until the first declaration, `error!` accepts any code. Once an operation declares a code through `error`, `guard` or `rescue_from`, using an undeclared code raises `ArgumentError`.
 
+### Errors from nested operations
+
+The same check covers a `Dex::Error` that leaves `perform` some other way, such as a nested `call!` or a direct `raise`. When the code isn't declared, Dex raises `ArgumentError` instead of returning an `Err` that the contract doesn't list. Codes from `rescue_from` handlers count as declared.
+
+```ruby
+class Order::Place < Dex::Operation
+  prop :order, _Ref(Order)
+  error :payment_declined
+
+  def perform
+    Inventory::Reserve.new(order: order).call!  # raises :out_of_stock
+    # => ArgumentError: Order::Place let Dex::Error :out_of_stock escape
+    #    from perform (a nested call! or a raised Dex::Error), but
+    #    declares only [:payment_declined]. ...
+  end
+end
+```
+
+Declare the code with `error :out_of_stock` to pass it through, or rescue it and call `error!` with a code of your own. That code needs a declaration too: `error :payment_declined, :unavailable`.
+
+```ruby
+def perform
+  Inventory::Reserve.new(order: order).call!
+rescue Dex::Error => e
+  error!(:unavailable, e.message) if e.code == :out_of_stock
+  raise
+end
+```
+
+An operation without declarations passes every code through.
+
 ### Default messages
 
 Give a code a default message to use at each call site.
